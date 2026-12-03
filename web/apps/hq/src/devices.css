@@ -94,3 +94,94 @@
     align-items: stretch;
   }
 }
+/* Store device screen and device detail (pranchas 008 e 035–042). */
+.devices-page {
+  display: grid;
+  gap: 16px;
+}
+.device-store-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  align-items: start;
+  gap: 16px;
+}
+.device-column {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.device-setup-panel form {
+  display: grid;
+  gap: 12px;
+}
+.device-setup-panel label {
+  display: grid;
+  gap: 6px;
+  font-weight: 500;
+}
+.device-code-box {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 20px 16px;
+  margin-bottom: 16px;
+  border: 1px solid var(--ds-border);
+  border-radius: 6px;
+  text-align: center;
+}
+.device-code-box small {
+  color: var(--ds-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 12px;
+}
+.device-pairing-code {
+  font:
+    600 32px/40px ui-monospace,
+    Menlo,
+    monospace;
+  letter-spacing: 0.12em;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.device-actions-end {
+  justify-content: flex-end;
+}
+.device-empty {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 24px 16px;
+  border: 1px dashed var(--ds-border);
+  border-radius: 6px;
+  text-align: center;
+}
+.device-empty p {
+  margin: 0;
+  color: var(--ds-muted);
+}
+.device-steps {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+.device-note {
+  display: block;
+  margin-top: 4px;
+}
+.devices-table th .devices-id {
+  font-size: 11px;
+  color: var(--ds-muted);
+  font-weight: 400;
+}
+.qg-shell button.device-danger {
+  background: transparent;
+  border-color: #f1c0c0;
+  color: #b02a2a;
+}
+.device-detail label {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}

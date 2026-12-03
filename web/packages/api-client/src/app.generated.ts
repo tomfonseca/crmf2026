@@ -882,6 +882,8 @@ export interface components {
             /** Format: uuid */
             store_id: string;
             name: string;
+            /** Format: int32 */
+            source_store?: number;
             /** @enum {string} */
             status: "pending" | "paired" | "active" | "cancelled" | "revoked";
             /** Format: date-time */

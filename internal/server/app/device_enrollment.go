@@ -25,6 +25,7 @@ type DeviceRegistration struct {
 	ID               uuid.UUID           `json:"id"`
 	StoreID          uuid.UUID           `json:"store_id"`
 	Name             string              `json:"name"`
+	SourceStore      *int32              `json:"source_store,omitempty"`
 	Status           string              `json:"status"`
 	CreatedAt        time.Time           `json:"created_at"`
 	PairedAt         *time.Time          `json:"paired_at,omitempty"`
@@ -132,10 +133,10 @@ func (s *StoreCatalog) DeviceRegistrations(ctx context.Context, store, after uui
 	if s.enrollments == nil {
 		return zero, ErrStoreUnavailable
 	}
-	rows, e := s.pool.Query(ctx, `SELECT devices.id,devices.store_id,devices.name,devices.status,devices.created_at,devices.paired_at,devices.expires_at,d.agent_version,d.last_heartbeat_at,o.telemetry->'inventory' FROM (
- SELECT e.id,e.store_id,e.name,CASE WHEN d.status='revoked' THEN 'revoked' WHEN d.id IS NOT NULL THEN 'active' ELSE e.status END status,e.created_at,d.paired_at,c.expires_at
+	rows, e := s.pool.Query(ctx, `SELECT devices.id,devices.store_id,devices.name,devices.source_store,devices.status,devices.created_at,devices.paired_at,devices.expires_at,d.agent_version,d.last_heartbeat_at,o.telemetry->'inventory' FROM (
+ SELECT e.id,e.store_id,e.name,e.source_store,CASE WHEN d.status='revoked' THEN 'revoked' WHEN d.id IS NOT NULL THEN 'active' ELSE e.status END status,e.created_at,d.paired_at,c.expires_at
  FROM core.device_enrollments e JOIN core.pairing_codes c ON c.id=e.pairing_id LEFT JOIN core.devices d ON d.id=e.id AND d.store_id=e.store_id WHERE e.store_id=$1
- UNION ALL SELECT d.id,d.store_id,'Dispositivo existente',d.status,d.created_at,d.paired_at,NULL::timestamptz FROM core.devices d WHERE d.store_id=$1 AND NOT EXISTS(SELECT 1 FROM core.device_enrollments e WHERE e.id=d.id)
+ UNION ALL SELECT d.id,d.store_id,'Dispositivo existente',NULL::integer,d.status,d.created_at,d.paired_at,NULL::timestamptz FROM core.devices d WHERE d.store_id=$1 AND NOT EXISTS(SELECT 1 FROM core.device_enrollments e WHERE e.id=d.id)
  ) devices LEFT JOIN core.devices d ON d.id=devices.id AND d.store_id=devices.store_id LEFT JOIN core.device_observations o ON o.device_id=d.id WHERE devices.id>$2 ORDER BY devices.id LIMIT 101`, store, after)
 	if e != nil {
 		return zero, ErrStoreUnavailable
@@ -145,7 +146,7 @@ func (s *StoreCatalog) DeviceRegistrations(ctx context.Context, store, after uui
 	for rows.Next() {
 		var d DeviceRegistration
 		var rawInventory []byte
-		if rows.Scan(&d.ID, &d.StoreID, &d.Name, &d.Status, &d.CreatedAt, &d.PairedAt, &d.PairingExpiresAt, &d.AgentVersion, &d.LastContact, &rawInventory) != nil {
+		if rows.Scan(&d.ID, &d.StoreID, &d.Name, &d.SourceStore, &d.Status, &d.CreatedAt, &d.PairedAt, &d.PairingExpiresAt, &d.AgentVersion, &d.LastContact, &rawInventory) != nil {
 			return zero, ErrStoreUnavailable
 		}
 		if report, e := machineinfo.Decode(rawInventory); e == nil {

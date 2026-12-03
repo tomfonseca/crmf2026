@@ -114,6 +114,7 @@ function registration(d: DeviceRegistration, store: string) {
         "id",
         "store_id",
         "name",
+        "source_store",
         "status",
         "created_at",
         "paired_at",
@@ -141,7 +142,8 @@ function registration(d: DeviceRegistration, store: string) {
       (typeof d.agent_version === "string" &&
         d.agent_version.length > 0 &&
         d.agent_version.length <= 96)) &&
-    (d.inventory === undefined || inventoryValid(d.inventory))
+    (d.inventory === undefined || inventoryValid(d.inventory)) &&
+    (d.source_store === undefined || integer(d.source_store, 1, 2147483647))
   );
 }
 export function createDeviceSetupClient(

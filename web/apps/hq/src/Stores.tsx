@@ -5,7 +5,10 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useScope } from "@crmf/auth";
-import { Devices } from "./Devices";
+import { DeviceSetupPanel } from "./DeviceSetupPanel";
+import { DeviceDetail } from "./DeviceDetail";
+import { Heading } from "./NetworkPresentation";
+import "./devices.css";
 import type { DeviceClient } from "./device-client";
 import { NetworkFailure, type NetworkClient } from "./networks-client";
 import {
@@ -166,18 +169,45 @@ export function Stores({
       throw e;
     }
   }
-  // Old "/pairing" links open the device screen, the only pairing flow now.
-  if ((path.endsWith("/devices") || path.endsWith("/pairing")) && record)
-    return (
-      <Devices
-        key={record.id}
-        initialStore={record}
+  const section = path.split("/")[3],
+    deviceID = path.split("/")[4] ?? "";
+  if (section === "devices" && isStoreID(deviceID) && record)
+    return devices?.setup ? (
+      <DeviceDetail
+        key={deviceID}
+        store={record}
+        deviceId={deviceID}
+        setup={devices.setup}
+        devices={devices}
         canWrite={canWrite}
-        stores={client}
-        client={devices}
         navigate={navigate}
         onExpired={onExpired}
       />
+    ) : (
+      <p role="alert">Serviço de dispositivos não configurado.</p>
+    );
+  // Old "/pairing" links open the device screen, the only pairing flow now.
+  if ((section === "devices" || section === "pairing") && record)
+    return (
+      <section className="devices-page">
+        <Heading
+          title="Dispositivo da loja"
+          trail={`CLIENTES › LOJAS › ${record.name.toUpperCase()}`}
+          subtitle={`${record.name} · ${record.network_name}`}
+        />
+        {devices?.setup ? (
+          <DeviceSetupPanel
+            key={record.id}
+            store={record}
+            client={devices.setup}
+            canWrite={canWrite}
+            onExpired={onExpired}
+            navigate={navigate}
+          />
+        ) : (
+          <p role="alert">Serviço de dispositivos não configurado.</p>
+        )}
+      </section>
     );
   return (
     <>

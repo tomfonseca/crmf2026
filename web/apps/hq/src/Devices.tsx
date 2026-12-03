@@ -193,118 +193,121 @@ export function Devices({
           Atualizar dispositivos
         </button>
       </NetworkCard>
-      {!hidden && (
-        <NetworkCard title="Dispositivos cadastrados">
-          {store && client?.setup ? (
-            <DeviceSetupPanel
-              key={store.id}
-              store={store}
-              client={client.setup}
-              canWrite={canWrite}
-              onExpired={onExpired}
-            />
-          ) : (
-            <>
-              <p>
-                Somente consulta nesta etapa. A situação do cadastro não
-                comprova que o dispositivo esteja online ou coletando.
-              </p>
-              {!client && (
-                <p role="alert">Serviço de dispositivos não configurado.</p>
-              )}
-              {!store && (
-                <p>Selecione uma loja para consultar os dispositivos.</p>
-              )}
-              {busy && <p role="status">Consultando cadastro…</p>}
-              {devices.isError && (
-                <p role="alert">{deviceMessage(devices.error)}</p>
-              )}
-              {store && page?.items.length === 0 && (
-                <p>Nenhum dispositivo cadastrado nesta loja.</p>
-              )}
-              {store && page && page.items.length > 0 && (
-                <div
-                  className="hq-table-wrap"
-                  tabIndex={0}
-                  role="region"
-                  aria-label="Tabela com rolagem horizontal"
-                >
-                  <table aria-label="Dispositivos cadastrados">
-                    <thead>
-                      <tr>
-                        {[
-                          "Dispositivo",
-                          "Situação do cadastro",
-                          "Pareado em",
-                          "Versão",
-                          "Último contato",
-                        ].map((s) => (
-                          <th scope="col" key={s}>
-                            {s}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {page.items.map((d) => (
-                        <tr key={d.id}>
-                          <th scope="row">
-                            <code className="devices-id">{d.id}</code>
-                          </th>
-                          <td>
-                            {d.status === "active"
-                              ? "Ativo no cadastro"
-                              : "Revogado"}
-                            {d.revoked_at && (
-                              <small> · {time(d.revoked_at)}</small>
-                            )}
-                          </td>
-                          <td>
-                            <time dateTime={d.paired_at}>
-                              {time(d.paired_at)}
-                            </time>
-                          </td>
-                          <td>Não informado</td>
-                          <td>Não informado</td>
+      {!hidden && store && client?.setup ? (
+        <DeviceSetupPanel
+          key={store.id}
+          store={store}
+          client={client.setup}
+          canWrite={canWrite}
+          onExpired={onExpired}
+          navigate={navigate}
+        />
+      ) : (
+        !hidden && (
+          <NetworkCard title="Dispositivos cadastrados">
+            {
+              <>
+                <p>
+                  Somente consulta nesta etapa. A situação do cadastro não
+                  comprova que o dispositivo esteja online ou coletando.
+                </p>
+                {!client && (
+                  <p role="alert">Serviço de dispositivos não configurado.</p>
+                )}
+                {!store && (
+                  <p>Selecione uma loja para consultar os dispositivos.</p>
+                )}
+                {busy && <p role="status">Consultando cadastro…</p>}
+                {devices.isError && (
+                  <p role="alert">{deviceMessage(devices.error)}</p>
+                )}
+                {store && page?.items.length === 0 && (
+                  <p>Nenhum dispositivo cadastrado nesta loja.</p>
+                )}
+                {store && page && page.items.length > 0 && (
+                  <div
+                    className="hq-table-wrap"
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Tabela com rolagem horizontal"
+                  >
+                    <table aria-label="Dispositivos cadastrados">
+                      <thead>
+                        <tr>
+                          {[
+                            "Dispositivo",
+                            "Situação do cadastro",
+                            "Pareado em",
+                            "Versão",
+                            "Último contato",
+                          ].map((s) => (
+                            <th scope="col" key={s}>
+                              {s}
+                            </th>
+                          ))}
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              <p className="hq-muted">
-                Versão e último contato ainda não são informados pelo agente.
-              </p>
-              {store && (history.length > 0 || page?.next_cursor) && (
-                <nav
-                  className="pairing-actions"
-                  aria-label="Paginação de dispositivos"
-                >
-                  <button
-                    disabled={busy || !page || !history.length}
-                    onClick={() => {
-                      setAfter(history.at(-1) ?? "");
-                      setHistory((h) => h.slice(0, -1));
-                    }}
+                      </thead>
+                      <tbody>
+                        {page.items.map((d) => (
+                          <tr key={d.id}>
+                            <th scope="row">
+                              <code className="devices-id">{d.id}</code>
+                            </th>
+                            <td>
+                              {d.status === "active"
+                                ? "Ativo no cadastro"
+                                : "Revogado"}
+                              {d.revoked_at && (
+                                <small> · {time(d.revoked_at)}</small>
+                              )}
+                            </td>
+                            <td>
+                              <time dateTime={d.paired_at}>
+                                {time(d.paired_at)}
+                              </time>
+                            </td>
+                            <td>Não informado</td>
+                            <td>Não informado</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <p className="hq-muted">
+                  Versão e último contato ainda não são informados pelo agente.
+                </p>
+                {store && (history.length > 0 || page?.next_cursor) && (
+                  <nav
+                    className="pairing-actions"
+                    aria-label="Paginação de dispositivos"
                   >
-                    Página anterior
-                  </button>
-                  <button
-                    disabled={busy || !page?.next_cursor}
-                    onClick={() => {
-                      if (page?.next_cursor) {
-                        setHistory((h) => [...h, after]);
-                        setAfter(page.next_cursor);
-                      }
-                    }}
-                  >
-                    Próxima página
-                  </button>
-                </nav>
-              )}
-            </>
-          )}
-        </NetworkCard>
+                    <button
+                      disabled={busy || !page || !history.length}
+                      onClick={() => {
+                        setAfter(history.at(-1) ?? "");
+                        setHistory((h) => h.slice(0, -1));
+                      }}
+                    >
+                      Página anterior
+                    </button>
+                    <button
+                      disabled={busy || !page?.next_cursor}
+                      onClick={() => {
+                        if (page?.next_cursor) {
+                          setHistory((h) => [...h, after]);
+                          setAfter(page.next_cursor);
+                        }
+                      }}
+                    >
+                      Próxima página
+                    </button>
+                  </nav>
+                )}
+              </>
+            }
+          </NetworkCard>
+        )
       )}
     </section>
   );

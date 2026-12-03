@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { DeviceHardware } from "./DeviceHardware";
 import { useQuery } from "@tanstack/react-query";
+import { NetworkCard } from "./NetworkPresentation";
 import type { HQStore } from "./stores-client";
 import { StoreFailure } from "./stores-client";
 import type {
@@ -10,16 +10,31 @@ import type {
   DeviceSetupClient,
 } from "./device-setup-client";
 
-const status = {
-  pending: "Aguardando instalação",
-  paired: "Pareado",
-  active: "Ativo",
-  cancelled: "Cancelado",
-  revoked: "Revogado",
+export const deviceStatus: Record<
+  DeviceRegistration["status"],
+  [string, string]
+> = {
+  pending: ["Aguardando instalação", "warn"],
+  paired: ["Pareado", "ok"],
+  active: ["Pareado", "ok"],
+  cancelled: ["Cancelado", "neutral"],
+  revoked: ["Revogado", "danger"],
 };
 
 function validERPStore(value: string) {
   return /^[1-9][0-9]*$/.test(value) && Number(value) <= 2147483647;
+}
+export function formatPairCode(code: string) {
+  return code.length === 8 ? code.slice(0, 4) + "-" + code.slice(4) : code;
+}
+export function dateTime(value: string | undefined, timezone: string) {
+  return value
+    ? new Date(value).toLocaleString("pt-BR", {
+        timeZone: timezone,
+        dateStyle: "short",
+        timeStyle: "short",
+      })
+    : "—";
 }
 
 export function DeviceSetupPanel({
@@ -27,15 +42,16 @@ export function DeviceSetupPanel({
   client,
   canWrite,
   onExpired,
+  navigate,
 }: {
   store: HQStore;
   client: DeviceSetupClient;
   canWrite: boolean;
   onExpired: () => void;
+  navigate?: (path: string) => void;
 }) {
   const [after, setAfter] = useState(""),
     [history, setHistory] = useState<string[]>([]),
-    [creating, setCreating] = useState(false),
     [renewal, setRenewal] = useState<{
       device: DeviceRegistration;
       invitation: DevicePairingMetadata;
@@ -46,6 +62,7 @@ export function DeviceSetupPanel({
     [busy, setBusy] = useState(false),
     [uncertain, setUncertain] = useState(false),
     [message, setMessage] = useState(""),
+    [copied, setCopied] = useState(false),
     [receipt, setReceipt] = useState<DeviceEnrollmentReceipt>();
   const pending = useRef<AbortController | null>(null),
     mounted = useRef(false);
@@ -68,12 +85,10 @@ export function DeviceSetupPanel({
       onExpired();
   }, [query.error, onExpired]);
   const page = !query.isFetching && !query.isError ? query.data : undefined;
-  const blocked =
-    !canWrite ||
-    busy ||
-    uncertain ||
-    !page ||
-    page.items.some((d) => ["pending", "paired", "active"].includes(d.status));
+  const current = page?.items.find((d) =>
+    ["pending", "paired", "active"].includes(d.status),
+  );
+  const blocked = !canWrite || busy || uncertain || !page || !!current;
   const validSource = validERPStore(sourceStore);
 
   async function run<T>(
@@ -120,14 +135,14 @@ export function DeviceSetupPanel({
       (r) => {
         setReceipt(r);
         setRenewed(false);
-        setCreating(false);
+        setCopied(false);
         setName("");
         setSourceStore("");
       },
       (e) => {
         if (e instanceof StoreFailure && e.status === 409) {
           setMessage(
-            "Esta loja já tem um dispositivo. Atualize a lista para vê-lo.",
+            "Esta loja já tem um dispositivo, ou a filial já está em uso. Atualize a lista.",
           );
           return;
         }
@@ -167,6 +182,7 @@ export function DeviceSetupPanel({
       (r) => {
         setReceipt(r);
         setRenewed(true);
+        setCopied(false);
         setRenewal(undefined);
       },
       () => {
@@ -178,237 +194,319 @@ export function DeviceSetupPanel({
     );
   }
 
-  return (
-    <div className="device-setup-panel">
-      <p>
-        Cada loja tem um dispositivo: o computador onde roda o ERP. Crie o
-        dispositivo aqui e use o código no instalador do agente.
-      </p>
-      {query.isFetching && <p role="status">Carregando dispositivos…</p>}
-      {query.isError && (
-        <p role="alert">Não foi possível carregar os dispositivos.</p>
-      )}
-      {message && <p role="alert">{message}</p>}
-      <div className="pairing-actions">
+  function refresh() {
+    setRenewal(undefined);
+    setUncertain(false);
+    setMessage("");
+    void query.refetch();
+  }
+
+  const left = receipt ? (
+    <NetworkCard
+      title="Código de pareamento"
+      subtitle="8 caracteres · válido por 72 horas · uso único"
+    >
+      <div className="device-code-box">
+        <small>
+          {renewed ? "Novo código" : "Código de pareamento"} ·{" "}
+          {receipt.device.name}
+        </small>
+        <strong className="device-pairing-code">
+          {formatPairCode(receipt.code)}
+        </strong>
         <button
-          disabled={busy || query.isFetching || !!receipt}
+          className="qg-primary"
           onClick={() => {
-            setCreating(false);
-            setRenewal(undefined);
-            setUncertain(false);
-            setMessage("");
+            void navigator.clipboard
+              ?.writeText(receipt.code)
+              .then(() => mounted.current && setCopied(true))
+              .catch(() => undefined);
+          }}
+        >
+          {copied ? "Código copiado" : "Copiar código"}
+        </button>
+        {receipt.device.pairing_expires_at && (
+          <span className="qg-pill warn">
+            Válido até{" "}
+            {dateTime(receipt.device.pairing_expires_at, store.timezone)} · uso
+            único
+          </span>
+        )}
+      </div>
+      <p className="qg-banner">
+        O código fica nesta tela até você clicar em Concluir. Ele não some ao
+        trocar de aba.
+      </p>
+      <div className="pairing-actions device-actions-end">
+        <button
+          disabled={busy}
+          onClick={() => {
+            setReceipt(undefined);
+            setAfter("");
+            setHistory([]);
             void query.refetch();
           }}
         >
-          Atualizar lista
+          Concluir
         </button>
-        {canWrite && (
-          <button
-            disabled={blocked || !!receipt}
-            onClick={() => setCreating(true)}
-          >
-            Novo dispositivo
-          </button>
-        )}
       </div>
-      {!canWrite && (
-        <p>Somente administradores da plataforma podem criar dispositivos.</p>
-      )}
-      {creating && (
-        <form
-          data-dirty={name.trim() || sourceStore ? "true" : "false"}
-          data-saving={busy ? "true" : "false"}
-          onSubmit={(e) => {
-            e.preventDefault();
-            create();
-          }}
+    </NetworkCard>
+  ) : renewal ? (
+    <NetworkCard title="Gerar novo código" subtitle={renewal.device.name}>
+      <p>
+        O código atual deixa de valer. Use quando o código expirou ou se perdeu
+        antes da instalação.
+      </p>
+      <div className="pairing-actions">
+        <button disabled={busy} onClick={() => setRenewal(undefined)}>
+          Cancelar
+        </button>
+        <button
+          className="qg-primary"
+          disabled={busy || uncertain}
+          onClick={() => renewPairing()}
         >
-          <label>
-            Nome do dispositivo
-            <input
-              autoFocus
-              maxLength={100}
-              placeholder="Servidor da loja"
-              value={name}
-              disabled={busy || uncertain}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
-          <label>
-            Filial no ERP
-            <input
-              inputMode="numeric"
-              maxLength={10}
-              placeholder="4"
-              value={sourceStore}
-              disabled={busy || uncertain}
-              aria-invalid={sourceStore !== "" && !validSource}
-              onChange={(e) => setSourceStore(e.target.value)}
-            />
-          </label>
-          <p>
-            Número da filial desta loja no Linx Big (campo filial_id), não o
-            código da loja no CRMF. Não pode ser alterado depois.
+          {busy ? "Gerando…" : "Confirmar novo código"}
+        </button>
+      </div>
+    </NetworkCard>
+  ) : current ? (
+    <NetworkCard
+      title="Dispositivo da loja"
+      subtitle="Uma loja tem um único dispositivo"
+    >
+      <p>
+        Esta loja já tem o dispositivo <strong>{current.name}</strong>.
+        {current.status === "pending"
+          ? " Ele está aguardando a instalação do agente. Se o código se perdeu ou expirou, gere um novo na lista."
+          : " Para trocar de computador, use Reinstalar agente na página da loja."}
+      </p>
+    </NetworkCard>
+  ) : canWrite ? (
+    <NetworkCard title="Novo dispositivo" subtitle="Um dispositivo por loja">
+      <form
+        data-dirty={name.trim() || sourceStore ? "true" : "false"}
+        data-saving={busy ? "true" : "false"}
+        onSubmit={(e) => {
+          e.preventDefault();
+          create();
+        }}
+      >
+        <label>
+          Nome do dispositivo
+          <input
+            maxLength={100}
+            placeholder="Servidor da loja"
+            value={name}
+            disabled={busy || uncertain}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        <label>
+          Filial no ERP
+          <input
+            inputMode="numeric"
+            maxLength={10}
+            placeholder="12"
+            value={sourceStore}
+            disabled={busy || uncertain}
+            aria-invalid={sourceStore !== "" && !validSource}
+            onChange={(e) => setSourceStore(e.target.value)}
+          />
+        </label>
+        <p className="hq-muted">
+          Número da filial desta loja no Linx Big (filial_id), não o código da
+          loja no CRMF. Não pode ser alterado depois.
+        </p>
+        <div className="pairing-actions device-actions-end">
+          <button
+            className="qg-primary"
+            disabled={blocked || !name.trim() || !validSource}
+            type="submit"
+          >
+            {busy ? "Criando…" : "Criar dispositivo"}
+          </button>
+        </div>
+      </form>
+    </NetworkCard>
+  ) : (
+    <NetworkCard title="Novo dispositivo" subtitle="Um dispositivo por loja">
+      <p>Somente administradores da plataforma podem criar dispositivos.</p>
+    </NetworkCard>
+  );
+
+  return (
+    <div className="device-setup-panel device-store-grid">
+      <div className="device-column">
+        {message && (
+          <p role="alert" className="qg-banner danger">
+            {message}
           </p>
-          <div className="pairing-actions">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setCreating(false);
-                setName("");
-                setSourceStore("");
-              }}
-            >
-              Cancelar
-            </button>
-            <button
-              disabled={blocked || !name.trim() || !validSource}
-              type="submit"
-            >
-              {busy ? "Criando…" : "Criar dispositivo"}
-            </button>
-          </div>
-        </form>
-      )}
-      {renewal && !receipt && (
-        <section className="stores-notice" aria-label="Gerar novo código">
-          <h3>Novo código para {renewal.device.name}</h3>
-          <p>
-            O código atual deixa de valer. Use esta opção quando o código
-            expirou ou se perdeu antes da instalação.
-          </p>
-          <div className="pairing-actions">
-            <button disabled={busy} onClick={() => setRenewal(undefined)}>
-              Cancelar
-            </button>
-            <button
-              disabled={busy || uncertain}
-              onClick={() => renewPairing()}
-            >
-              {busy ? "Gerando…" : "Confirmar novo código"}
-            </button>
-          </div>
-        </section>
-      )}
-      {receipt && (
-        <section
-          className="stores-notice"
-          aria-label="Código de instalação"
-        >
-          <h3>
-            {renewed ? "Novo código para" : "Dispositivo criado:"}{" "}
-            {receipt.device.name}
-          </h3>
-          <p>Código de pareamento (mostrado só agora — anote ou copie):</p>
-          <strong className="device-pairing-code">{receipt.code}</strong>
-          {receipt.device.pairing_expires_at && (
-            <p>
-              Vale até{" "}
-              {new Date(receipt.device.pairing_expires_at).toLocaleString(
-                "pt-BR",
-                { timeZone: store.timezone },
-              )}
-              .
+        )}
+        {left}
+      </div>
+      <div className="device-column">
+        {receipt && (
+          <NetworkCard
+            title="Instruções de instalação"
+            subtitle="Copiáveis; não contêm senhas nem chaves"
+          >
+            <ol className="device-steps">
+              <li>
+                No computador onde roda o ERP, execute{" "}
+                <strong>CRMF-Agente-x64.msi</strong> como administrador. Use o
+                instalador fornecido pela equipe CRMF.
+              </li>
+              <li>
+                Na tela <strong>Conectar à loja</strong>, digite este código e a
+                senha do usuário de leitura do ERP. Porta 3306 e usuário{" "}
+                <code>crmf_leitura</code> já vêm preenchidos.
+              </li>
+              <li>
+                Ao final aparece <strong>Loja conectada</strong>, e o
+                dispositivo fica <strong>Pareado</strong> aqui.
+              </li>
+              <li>
+                Se algo falhar: menu Iniciar → CRMF →{" "}
+                <strong>Configurar CRMF</strong> para tentar de novo.
+              </li>
+            </ol>
+            <p className="hq-muted">
+              A senha do ERP é digitada só no instalador e fica protegida no
+              computador da loja. Ela nunca é enviada ao QG.
             </p>
+          </NetworkCard>
+        )}
+        <NetworkCard
+          title="Dispositivos da loja"
+          subtitle="Uma loja tem um único dispositivo"
+          action={
+            <button
+              disabled={busy || query.isFetching || !!receipt}
+              onClick={refresh}
+            >
+              Atualizar lista
+            </button>
+          }
+        >
+          {query.isFetching && <p role="status">Carregando dispositivos…</p>}
+          {query.isError && (
+            <p role="alert">Não foi possível carregar os dispositivos.</p>
           )}
-          <ol>
-            <li>
-              No computador do ERP da loja, rode o instalador
-              CRMF-Agente.msi.
-            </li>
-            <li>
-              Na tela Conectar à loja, digite este código e a senha do usuário
-              de leitura do ERP.
-            </li>
-            <li>
-              Ao final aparece Loja conectada, e o dispositivo fica Pareado
-              nesta lista.
-            </li>
-          </ol>
-          <button
-            disabled={busy}
-            onClick={() => {
-              setReceipt(undefined);
-              setAfter("");
-              setHistory([]);
-              void query.refetch();
-            }}
-          >
-            Concluir
-          </button>
-        </section>
-      )}
-      {!receipt && page?.items.length === 0 && (
-        <p>Nenhum dispositivo cadastrado nesta loja.</p>
-      )}
-      {!receipt &&
-        page?.items.map((d) => (
-          <article className="device-record" key={d.id}>
-            <div>
-              <h3>{d.name}</h3>
-              <code className="devices-id">{d.id}</code>
-              <p>{status[d.status]}</p>
-              <p>
-                Criado em:{" "}
-                {new Date(d.created_at).toLocaleString("pt-BR", {
-                  timeZone: store.timezone,
-                })}
-              </p>
-              {d.status === "pending" && d.pairing_expires_at && (
-                <p>
-                  Código vale até:{" "}
-                  {new Date(d.pairing_expires_at).toLocaleString("pt-BR", {
-                    timeZone: store.timezone,
-                  })}
-                </p>
-              )}
-              <DeviceHardware device={d} timezone={store.timezone} />
-              {d.paired_at && (
-                <p>
-                  Pareado em:{" "}
-                  {new Date(d.paired_at).toLocaleString("pt-BR", {
-                    timeZone: store.timezone,
-                  })}
-                </p>
-              )}
+          {page?.items.length === 0 && (
+            <div className="device-empty">
+              <strong>Nenhum dispositivo nesta loja</strong>
+              <p>Crie o dispositivo para gerar o código de pareamento.</p>
             </div>
-            {d.status === "pending" && canWrite && (
-              <div className="pairing-actions">
-                <button
-                  disabled={busy || uncertain || !!renewal || query.isFetching}
-                  onClick={() => prepareRenewal(d)}
-                >
-                  Gerar novo código
-                </button>
-              </div>
-            )}
-          </article>
-        ))}
-      {!receipt && page && (history.length > 0 || page.next_cursor) && (
-        <nav className="pairing-actions" aria-label="Paginação de dispositivos">
-          <button
-            disabled={busy || !history.length}
-            onClick={() => {
-              setAfter(history.at(-1) ?? "");
-              setHistory((h) => h.slice(0, -1));
-            }}
-          >
-            Página anterior
-          </button>
-          <button
-            disabled={busy || !page.next_cursor}
-            onClick={() => {
-              if (page.next_cursor) {
-                setHistory((h) => [...h, after]);
-                setAfter(page.next_cursor);
-              }
-            }}
-          >
-            Próxima página
-          </button>
-        </nav>
-      )}
+          )}
+          {page && page.items.length > 0 && (
+            <div className="devices-table-scroll">
+              <table
+                className="devices-table"
+                aria-label="Dispositivos da loja"
+              >
+                <thead>
+                  <tr>
+                    {[
+                      "Dispositivo",
+                      "Filial no ERP",
+                      "Situação",
+                      "Pareado em",
+                      "Ações",
+                    ].map((c) => (
+                      <th scope="col" key={c}>
+                        {c}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {page.items.map((d) => {
+                    const [label, tone] = deviceStatus[d.status];
+                    const detail = `/stores/${store.id}/devices/${d.id}`;
+                    return (
+                      <tr key={d.id}>
+                        <th scope="row">
+                          {d.status !== "pending" && navigate ? (
+                            <a
+                              href={detail}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                navigate(detail);
+                              }}
+                            >
+                              {d.name}
+                            </a>
+                          ) : (
+                            d.name
+                          )}
+                          <code className="devices-id">
+                            {d.id.slice(0, 8)}…
+                          </code>
+                        </th>
+                        <td>{d.source_store ?? "—"}</td>
+                        <td>
+                          <span className={`qg-pill ${tone}`}>{label}</span>
+                          {d.status === "pending" && d.pairing_expires_at && (
+                            <small className="hq-muted device-note">
+                              Código vale até{" "}
+                              {dateTime(d.pairing_expires_at, store.timezone)}
+                            </small>
+                          )}
+                        </td>
+                        <td>{dateTime(d.paired_at, store.timezone)}</td>
+                        <td>
+                          {d.status === "pending" && canWrite && (
+                            <button
+                              disabled={
+                                busy ||
+                                uncertain ||
+                                !!renewal ||
+                                !!receipt ||
+                                query.isFetching
+                              }
+                              onClick={() => prepareRenewal(d)}
+                            >
+                              Gerar novo código
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {page && (history.length > 0 || page.next_cursor) && (
+            <nav
+              className="pairing-actions"
+              aria-label="Paginação de dispositivos"
+            >
+              <button
+                disabled={busy || !history.length}
+                onClick={() => {
+                  setAfter(history.at(-1) ?? "");
+                  setHistory((h) => h.slice(0, -1));
+                }}
+              >
+                Página anterior
+              </button>
+              <button
+                disabled={busy || !page.next_cursor}
+                onClick={() => {
+                  if (page.next_cursor) {
+                    setHistory((h) => [...h, after]);
+                    setAfter(page.next_cursor);
+                  }
+                }}
+              >
+                Próxima página
+              </button>
+            </nav>
+          )}
+        </NetworkCard>
+      </div>
     </div>
   );
 }

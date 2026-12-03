@@ -122,7 +122,7 @@ export function CatalogHost(props: {
             navigate={navigate}
             onExpired={props.onExpired}
           />
-        ) : /^\/stores(?:\/new|\/[^/?]+(?:\/(?:edit|pairing|devices))?)?(?:\?.*)?$/.test(
+        ) : /^\/stores(?:\/new|\/[^/?]+(?:\/(?:edit|pairing|devices(?:\/[^/?]+)?))?)?(?:\?.*)?$/.test(
             path,
           ) ? (
           <Stores

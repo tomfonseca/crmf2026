@@ -1232,6 +1232,7 @@ components:
         id: {type: string, format: uuid}
         store_id: {type: string, format: uuid}
         name: {type: string, minLength: 1, maxLength: 100}
+        source_store: {type: integer, format: int32, minimum: 1}
         status: {type: string, enum: [pending, paired, active, cancelled, revoked]}
         created_at: {type: string, format: date-time}
         paired_at: {type: string, format: date-time}

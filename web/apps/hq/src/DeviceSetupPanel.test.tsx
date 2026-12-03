@@ -67,8 +67,7 @@ function setup(items: DeviceRegistration[] = [], writable = true) {
   return client;
 }
 async function openForm() {
-  await screen.findByText("Nenhum dispositivo cadastrado nesta loja.");
-  fireEvent.click(screen.getByRole("button", { name: "Novo dispositivo" }));
+  await screen.findByText("Nenhum dispositivo nesta loja");
   fireEvent.change(
     screen.getByRole("textbox", { name: "Nome do dispositivo" }),
     { target: { value: device.name } },
@@ -81,7 +80,7 @@ test("creates a device with the ERP store and shows the code with MSI instructio
     target: { value: "17" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Criar dispositivo" }));
-  await screen.findByText("ABCDEFGH");
+  await screen.findByText("ABCD-EFGH");
   expect(client.create).toHaveBeenCalledTimes(1);
   expect(client.create).toHaveBeenCalledWith(
     store.id,
@@ -94,10 +93,10 @@ test("creates a device with the ERP store and shows the code with MSI instructio
     },
     expect.any(AbortSignal),
   );
-  expect(screen.getByText(/CRMF-Agente.msi/)).toBeVisible();
+  expect(screen.getByText(/CRMF-Agente-x64\.msi/)).toBeVisible();
   expect(screen.queryByText(/perfil/i)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Concluir" }));
-  await waitFor(() => expect(screen.queryByText("ABCDEFGH")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("ABCD-EFGH")).toBeNull());
 });
 test("the ERP store is required and must be a positive 32-bit number", async () => {
   const client = setup();
@@ -129,11 +128,13 @@ test("an unconfirmed creation asks for a refresh instead of a blind retry", asyn
 });
 test("a pending device blocks a second one; support cannot create", async () => {
   const client = setup([device], false);
-  await screen.findByText(device.name);
+  await screen.findByRole("table", { name: "Dispositivos da loja" });
   expect(screen.getByText("Aguardando instalação")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Novo dispositivo" })).toBeNull();
   expect(
-    screen.getByText("Inventário do servidor ainda não informado."),
-  ).toBeVisible();
+    screen.queryByRole("button", { name: "Criar dispositivo" }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Gerar novo código" }),
+  ).toBeNull();
   expect(client.create).not.toHaveBeenCalled();
 });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, test, vi } from "vitest";
 import { DeviceSetupPanel } from "./DeviceSetupPanel";
@@ -77,7 +77,7 @@ test("renews the observed invitation once without creating a device", async () =
   const submit = await openRenewal();
   fireEvent.click(submit);
   fireEvent.click(submit);
-  await screen.findByText("LLLLLLLL");
+  await screen.findByText("LLLL-LLLL");
   expect(client.renewPairing).toHaveBeenCalledTimes(1);
   expect(client.renewPairing).toHaveBeenCalledWith(
     store.id,
@@ -100,9 +100,7 @@ test("an unconfirmed renewal cannot be resubmitted", async () => {
 });
 test("support cannot renew", async () => {
   setup(false);
-  await waitFor(() =>
-    expect(screen.getByText(device.name)).toBeInTheDocument(),
-  );
+  await screen.findByRole("table", { name: "Dispositivos da loja" });
   expect(
     screen.queryByRole("button", { name: "Gerar novo código" }),
   ).toBeNull();
