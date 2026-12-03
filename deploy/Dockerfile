@@ -5,6 +5,7 @@ RUN go mod download
 COPY cmd/ cmd/
 COPY internal/ internal/
 COPY migrations/ migrations/
+COPY connectors/linxbig/sold-subset/v1/ connectors/linxbig/sold-subset/v1/
 RUN mkdir -p /out/tenant-credentials && chmod 700 /out/tenant-credentials
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/server ./cmd/server \

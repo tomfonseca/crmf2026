@@ -16,7 +16,7 @@ type CaptureAuthorization struct {
 
 func DecodeCapture(data []byte) (CaptureAuthorization, error) {
 	var a CaptureAuthorization
-	if len(data) > 4096 || json.Unmarshal(data, &a) != nil || !a.Identity.Valid() || a.SourceStore <= 0 || a.Connector != "linxbig-sold-map-v1" || (a.Track != "hot" && a.Track != "cold") {
+	if len(data) > 4096 || json.Unmarshal(data, &a) != nil || !a.Valid() || a.SourceStore <= 0 || a.Connector != "linxbig-sold-map-v1" || (a.Track != "hot" && a.Track != "cold") {
 		return a, ErrInvalid
 	}
 	d, e := time.Parse("2006-01-02", a.Day)

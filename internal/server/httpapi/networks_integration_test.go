@@ -232,7 +232,7 @@ func TestHQNetworkQueueProvisionRetryAndAuthorization(t *testing.T) {
 		t.Fatal("stale retry accepted")
 	}
 	ready := wait(appcontract.Ready)
-	if ready.Id != id || ready.Generation != 2 || ready.SchemaVersion != 2 {
+	if ready.Id != id || ready.Generation != 2 || ready.SchemaVersion != 3 {
 		t.Fatal("retry created a different network")
 	}
 	var actor uuid.UUID

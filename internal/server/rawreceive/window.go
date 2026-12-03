@@ -45,7 +45,7 @@ func (s *Service) CaptureAuthorization(ctx context.Context, token string) (rawpr
 
 func (s *Service) WithWindow(w Window) (*Service, error) {
 	day, e := time.Parse("2006-01-02", w.Day)
-	if s == nil || !w.Identity.Valid() || e != nil || day.Year() < 2000 || day.Year() > 2100 || (w.Track != "hot" && w.Track != "cold") {
+	if s == nil || !w.Valid() || e != nil || day.Year() < 2000 || day.Year() > 2100 || (w.Track != "hot" && w.Track != "cold") {
 		return nil, ErrInvalid
 	}
 	copy := *s
