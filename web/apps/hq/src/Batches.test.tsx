@@ -25,6 +25,7 @@ const base: SalesBatch = {
   store_name: "HIPER 331",
   device_id: "00000000-0000-7000-8000-000000000003",
   device_name: "Servidor HIPER 331",
+  attempts: [],
   state: "processed",
   received_at: "2026-12-03T11:10:00Z",
   processed_at: "2026-12-03T11:10:05Z",
@@ -76,6 +77,36 @@ test("rejects batches with unexpected fields or inconsistent state", () => {
   expect(() => checkedBatch({ ...base, rows: [] } as never)).toThrow();
   expect(() => checkedBatch({ ...base, processed_at: undefined })).toThrow();
   expect(() => checkedBatch({ ...base, sha256: "x" })).toThrow();
+  const attempt = {
+    step: "upload" as const,
+    outcome: "refused" as const,
+    code: "future_code",
+    occurred_at: base.received_at,
+    duration_ms: 12,
+  };
+  expect(
+    checkedBatch({
+      ...received,
+      state: "failed",
+      attempts: [attempt],
+      last_error_code: "future_code",
+    }).state,
+  ).toBe("failed");
+  for (const value of [
+    null,
+    { ...attempt, secret: "x" },
+    { ...attempt, step: "bad" },
+    { ...attempt, outcome: "bad" },
+    { ...attempt, duration_ms: -1 },
+    { ...attempt, occurred_at: "x" },
+  ]) {
+    expect(() =>
+      checkedBatch({ ...received, attempts: [value] } as never),
+    ).toThrow();
+  }
+  expect(() =>
+    checkedBatch({ ...received, attempts: Array(21).fill(attempt) }),
+  ).toThrow();
 });
 
 test("monitor lists batches and filters by situation", async () => {
@@ -83,6 +114,7 @@ test("monitor lists batches and filters by situation", async () => {
     list: vi
       .fn()
       .mockResolvedValue({ items: [base, received], truncated: false }),
+    freshness: vi.fn().mockResolvedValue({ items: [], truncated: false }),
     get: vi.fn(),
   };
   const navigate = vi.fn();
@@ -116,6 +148,7 @@ test("monitor lists batches and filters by situation", async () => {
 
 test("detail shows steps and an honest pending banner", async () => {
   const client: BatchClient = {
+    freshness: vi.fn(),
     list: vi.fn(),
     get: vi.fn().mockResolvedValue(received),
   };
@@ -136,5 +169,94 @@ test("detail shows steps and an honest pending banner", async () => {
   expect(screen.getByText("sha256:7c41…e09a")).toBeTruthy();
   expect(screen.getByRole("list", { name: "Etapas" }).textContent).toContain(
     "Aguardando",
+  );
+});
+
+test("freshness highlights only known overdue intervals and supports failed/stalled filters", async () => {
+  const failed: SalesBatch = {
+    ...received,
+    state: "failed",
+    attempts: [],
+    last_error_code: "hash_mismatch",
+  };
+  const stalled: SalesBatch = { ...received, id: base.id, state: "stalled" };
+  const store = {
+    store_id: base.store_id,
+    tenant_id: base.tenant_id,
+    store_code: "1",
+    store_name: "Atrasada",
+    interval_seconds: 60,
+    last_sent_at: new Date(now - 181000).toISOString(),
+  };
+  const client: BatchClient = {
+    list: vi
+      .fn()
+      .mockResolvedValue({ items: [failed, stalled], truncated: false }),
+    get: vi.fn(),
+    freshness: vi.fn().mockResolvedValue({
+      items: [
+        store,
+        {
+          ...store,
+          store_id: base.id,
+          store_name: "Sem intervalo",
+          interval_seconds: 0,
+        },
+      ],
+      truncated: false,
+    }),
+  };
+  wrap(
+    <SalesMonitor
+      client={client}
+      navigate={() => {}}
+      onExpired={() => {}}
+      now={() => now}
+    />,
+  );
+  const table = await screen.findByRole("table", { name: "Lotes" });
+  expect(table.textContent).toContain("Falhou");
+  expect(table.textContent).toContain("Parado");
+  expect(await screen.findByText("Envio atrasado")).toBeTruthy();
+  expect(screen.getAllByText("Envio atrasado")).toHaveLength(1);
+  fireEvent.change(screen.getByLabelText("Situação"), {
+    target: { value: "failed" },
+  });
+  expect(table.textContent).not.toContain("Parado");
+});
+
+test("detail displays unknown event codes and honest failed stage", async () => {
+  const client: BatchClient = {
+    list: vi.fn(),
+    freshness: vi.fn(),
+    get: vi.fn().mockResolvedValue({
+      ...received,
+      state: "failed",
+      last_error_code: "future_code",
+      attempts: [
+        {
+          step: "upload",
+          outcome: "error",
+          code: "future_code",
+          occurred_at: received.received_at,
+          duration_ms: 42,
+        },
+      ],
+    }),
+  };
+  wrap(
+    <SalesBatchDetail
+      client={client}
+      id={received.id}
+      navigate={() => {}}
+      onExpired={() => {}}
+    />,
+  );
+  expect(
+    (await screen.findByRole("list", { name: "Tentativas" })).textContent,
+  ).toContain("future_code");
+  expect(screen.getByRole("status").textContent).toContain("Falhou");
+  expect(screen.getByRole("list", { name: "Etapas" }).textContent).toContain(
+    "Recebimento não concluído",
   );
 });

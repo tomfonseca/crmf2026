@@ -678,6 +678,25 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Network'}
         default: {$ref: '#/components/responses/NetworkProblem'}
+  /v1/hq/stores/freshness:
+    get:
+      operationId: listHQStoreFreshness
+      security: [{PlatformSession: []}]
+      parameters:
+        - {name: tenant_id, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Freshness of at most 100 stores; successful upload only counts as a send
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, truncated]
+                properties:
+                  items: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/HQStoreFreshness'}}
+                  truncated: {type: boolean}
+        default: {$ref: '#/components/responses/CatalogError'}
   /v1/hq/batches:
     get:
       operationId: listHQSalesBatches
@@ -1061,10 +1080,36 @@ components:
         amount: {type: string}
         validation: {type: string, enum: [unvalidated, complete, unavailable]}
         group_key: {type: [string, 'null']}
+    HQBatchAttempt:
+      type: object
+      additionalProperties: false
+      required: [step, outcome, code, occurred_at, duration_ms]
+      properties:
+        step: {type: string, enum: [capture_authorization, reserve, upload, complete, inspect]}
+        outcome:
+          type: string
+          enum: [ok, refused, error]
+          x-enum-varnames: [AttemptOK, AttemptRefused, AttemptError]
+        code: {type: string, pattern: '^[a-z0-9_]{1,40}$'}
+        occurred_at: {type: string, format: date-time}
+        duration_ms: {type: integer, minimum: 0, maximum: 2147483647}
+    HQStoreFreshness:
+      type: object
+      additionalProperties: false
+      required: [store_id, tenant_id, store_code, store_name, interval_seconds]
+      properties:
+        store_id: {type: string, format: uuid}
+        tenant_id: {type: string, format: uuid}
+        store_code: {type: string}
+        store_name: {type: string}
+        interval_seconds: {type: integer, minimum: 0}
+        last_sent_at: {type: string, format: date-time}
+        last_event_at: {type: string, format: date-time}
+        last_error_code: {type: string, pattern: '^[a-z0-9_]{1,40}$'}
     HQSalesBatch:
       type: object
-      description: Operational metadata of one raw sales reception. Processing failures are not recorded yet.
-      required: [id, tenant_id, network_name, store_id, store_code, store_name, device_id, device_name, state, received_at, window_from, window_to, size_bytes, row_count, connector_version, sha256]
+      description: Operational metadata and the 20 newest reception events, newest first.
+      required: [id, tenant_id, network_name, store_id, store_code, store_name, device_id, device_name, state, received_at, window_from, window_to, size_bytes, row_count, connector_version, sha256, attempts]
       properties:
         id: {type: string, format: uuid}
         tenant_id: {type: string, format: uuid}
@@ -1074,7 +1119,12 @@ components:
         store_name: {type: string}
         device_id: {type: string, format: uuid}
         device_name: {type: string}
-        state: {type: string, enum: [receiving, received, processed]}
+        state:
+          type: string
+          enum: [receiving, received, processed, failed, stalled]
+          x-enum-varnames: [HQSalesBatchStateReceiving, HQSalesBatchStateReceived, HQSalesBatchStateProcessed, HQSalesBatchStateFailed, HQSalesBatchStateStalled]
+        attempts: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/HQBatchAttempt'}}
+        last_error_code: {type: string, pattern: '^[a-z0-9_]{1,40}$'}
         received_at: {type: string, format: date-time}
         processed_at: {type: string, format: date-time}
         window_from: {type: string}

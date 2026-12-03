@@ -87,3 +87,65 @@ func (q *Queries) ListDeviceRawEvents(ctx context.Context, arg ListDeviceRawEven
 	}
 	return items, nil
 }
+
+const listHQStoreFreshness = `-- name: ListHQStoreFreshness :many
+SELECT s.id AS store_id,s.tenant_id,s.code AS store_code,s.name AS store_name,
+ COALESCE((sub.overrides->>'sync_interval_seconds')::int,p.sync_interval_seconds,0)::int AS interval_seconds,
+ sent.occurred_at AS last_sent_at, latest.occurred_at AS last_event_at,
+ COALESCE(failure.code,'')::text AS last_error_code
+FROM (SELECT id, tenant_id, code, name, cnpj, city, uf, timezone, erp, status, created_at, updated_at, version FROM core.stores
+ WHERE ($1::uuid IS NULL OR tenant_id=$1)
+ ORDER BY id LIMIT 101) s
+LEFT JOIN core.subscriptions sub ON sub.tenant_id=s.tenant_id
+LEFT JOIN core.plans p ON p.id=sub.plan_id
+LEFT JOIN LATERAL (SELECT occurred_at FROM core.raw_reception_events
+ WHERE tenant_id=s.tenant_id AND store_id=s.id AND outcome='ok' AND step='upload'
+ ORDER BY occurred_at DESC,id DESC LIMIT 1) sent ON true
+LEFT JOIN LATERAL (SELECT occurred_at FROM core.raw_reception_events
+ WHERE tenant_id=s.tenant_id AND store_id=s.id
+ ORDER BY occurred_at DESC,id DESC LIMIT 1) latest ON true
+LEFT JOIN LATERAL (SELECT code FROM core.raw_reception_events
+ WHERE tenant_id=s.tenant_id AND store_id=s.id AND outcome<>'ok'
+ ORDER BY occurred_at DESC,id DESC LIMIT 1) failure ON true
+ORDER BY s.id
+`
+
+type ListHQStoreFreshnessRow struct {
+	StoreID         pgtype.UUID
+	TenantID        pgtype.UUID
+	StoreCode       string
+	StoreName       string
+	IntervalSeconds int32
+	LastSentAt      pgtype.Timestamptz
+	LastEventAt     pgtype.Timestamptz
+	LastErrorCode   string
+}
+
+func (q *Queries) ListHQStoreFreshness(ctx context.Context, tenantID pgtype.UUID) ([]ListHQStoreFreshnessRow, error) {
+	rows, err := q.db.Query(ctx, listHQStoreFreshness, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListHQStoreFreshnessRow
+	for rows.Next() {
+		var i ListHQStoreFreshnessRow
+		if err := rows.Scan(
+			&i.StoreID,
+			&i.TenantID,
+			&i.StoreCode,
+			&i.StoreName,
+			&i.IntervalSeconds,
+			&i.LastSentAt,
+			&i.LastEventAt,
+			&i.LastErrorCode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

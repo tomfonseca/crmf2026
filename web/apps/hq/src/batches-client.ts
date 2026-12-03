@@ -3,6 +3,8 @@ import { createAuthClient } from "@crmf/auth";
 import { isStoreID, StoreFailure } from "./stores-client";
 
 export type SalesBatch = AppComponents["schemas"]["HQSalesBatch"];
+export type StoreFreshness = AppComponents["schemas"]["HQStoreFreshness"];
+export type FreshnessPage = { items: StoreFreshness[]; truncated: boolean };
 export type SalesBatchPage = { items: SalesBatch[]; truncated: boolean };
 export type SalesBatchFilter = {
   from: string;
@@ -11,6 +13,10 @@ export type SalesBatchFilter = {
   storeId?: string;
 };
 export interface BatchClient {
+  freshness(
+    tenantId: string | undefined,
+    signal: AbortSignal,
+  ): Promise<FreshnessPage>;
   list(filter: SalesBatchFilter, signal: AbortSignal): Promise<SalesBatchPage>;
   get(id: string, signal: AbortSignal): Promise<SalesBatch>;
 }
@@ -33,12 +39,54 @@ const keys = [
   "row_count",
   "connector_version",
   "sha256",
+  "attempts",
+  "last_error_code",
 ];
 const day = /^\d{4}-\d{2}-\d{2}$/;
 const time = (v: unknown) =>
   typeof v === "string" && Number.isFinite(Date.parse(v));
 const count = (v: unknown) =>
   typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+
+const code = (v: unknown) =>
+  typeof v === "string" && /^[a-z0-9_]{1,40}$/.test(v);
+const steps = [
+  "capture_authorization",
+  "reserve",
+  "upload",
+  "complete",
+  "inspect",
+];
+export function checkedFreshness(b: StoreFreshness): StoreFreshness {
+  if (
+    !b ||
+    typeof b !== "object" ||
+    Object.keys(b).some(
+      (k) =>
+        ![
+          "store_id",
+          "tenant_id",
+          "store_code",
+          "store_name",
+          "interval_seconds",
+          "last_sent_at",
+          "last_event_at",
+          "last_error_code",
+        ].includes(k),
+    ) ||
+    ![b.store_id, b.tenant_id].every(
+      (v) => typeof v === "string" && isStoreID(v),
+    ) ||
+    typeof b.store_code !== "string" ||
+    typeof b.store_name !== "string" ||
+    !count(b.interval_seconds) ||
+    (b.last_sent_at !== undefined && !time(b.last_sent_at)) ||
+    (b.last_event_at !== undefined && !time(b.last_event_at)) ||
+    (b.last_error_code !== undefined && !code(b.last_error_code))
+  )
+    throw new StoreFailure(502);
+  return b;
+}
 
 export function checkedBatch(b: SalesBatch | undefined): SalesBatch {
   if (
@@ -55,7 +103,29 @@ export function checkedBatch(b: SalesBatch | undefined): SalesBatch {
       b.device_name,
       b.connector_version,
     ].every((s) => typeof s === "string") ||
-    !["receiving", "received", "processed"].includes(b.state) ||
+    !["receiving", "received", "processed", "failed", "stalled"].includes(
+      b.state,
+    ) ||
+    !Array.isArray(b.attempts) ||
+    b.attempts.length > 20 ||
+    b.attempts.some(
+      (a) =>
+        !a ||
+        typeof a !== "object" ||
+        Object.keys(a).some(
+          (k) =>
+            !["step", "outcome", "code", "occurred_at", "duration_ms"].includes(
+              k,
+            ),
+        ) ||
+        !steps.includes(a.step) ||
+        !["ok", "refused", "error"].includes(a.outcome) ||
+        !code(a.code) ||
+        !time(a.occurred_at) ||
+        !count(a.duration_ms) ||
+        a.duration_ms > 2147483647,
+    ) ||
+    (b.last_error_code !== undefined && !code(b.last_error_code)) ||
     !time(b.received_at) ||
     (b.processed_at !== undefined && !time(b.processed_at)) ||
     (b.state === "processed") !== (b.processed_at !== undefined) ||
@@ -100,6 +170,32 @@ export function createBatchClient(
     }
   }
   return {
+    freshness: (tenantId, signal) =>
+      guard(async () => {
+        if (tenantId !== undefined && !isStoreID(tenantId))
+          throw new StoreFailure(400);
+        const r = await api.GET("/v1/hq/stores/freshness", {
+          ...opts(signal),
+          params: { query: tenantId ? { tenant_id: tenantId } : {} },
+        });
+        if (!r.response.ok)
+          throw new StoreFailure(r.response.status, r.error?.type);
+        const v = r.data;
+        if (
+          !v ||
+          Object.keys(v).some((k) => k !== "items" && k !== "truncated") ||
+          !Array.isArray(v.items) ||
+          v.items.length > 100 ||
+          typeof v.truncated !== "boolean"
+        )
+          throw new StoreFailure(502);
+        v.items.forEach((item) => {
+          checkedFreshness(item);
+          if (tenantId && item.tenant_id !== tenantId)
+            throw new StoreFailure(502);
+        });
+        return v;
+      }),
     list: (f, signal) =>
       guard(async () => {
         if (

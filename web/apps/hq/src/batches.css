@@ -86,6 +86,45 @@
 .batch-steps small {
   color: var(--ds-muted);
 }
+.batch-freshness {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.batch-freshness article {
+  padding: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.batch-freshness h2 {
+  font-size: 16px;
+}
+.batch-freshness .freshness-stale {
+  border: 2px solid #b54708;
+}
+.batch-freshness strong {
+  color: #b54708;
+}
+.qg-timeline.batches-timeline i.danger,
+.batches-legend i.danger {
+  background: #b42318;
+}
+.qg-timeline.batches-timeline i.stalled,
+.batches-legend i.stalled {
+  background: #6b46a1;
+}
+.qg-pill.stalled {
+  color: #573582;
+  background: #eee6f7;
+}
+.batch-attempts {
+  padding-left: 24px;
+  overflow-wrap: anywhere;
+}
+.batch-attempts li {
+  padding: 8px;
+}
 .batches-note {
   font-size: 12px;
   margin-top: 16px;
