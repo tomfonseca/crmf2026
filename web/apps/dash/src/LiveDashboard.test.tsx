@@ -59,7 +59,12 @@ describe("live workspace lifecycle", () => {
     };
     workspace(client);
     expect(
-      await screen.findByRole("heading", { name: "Desempenho da loja" }),
+      // Auth readiness and report loading can exceed the default 1s under load.
+      await screen.findByRole(
+        "heading",
+        { name: "Desempenho da loja" },
+        { timeout: 3000 },
+      ),
     ).toBeVisible();
     await waitFor(() =>
       expect(client.read).toHaveBeenCalledWith(

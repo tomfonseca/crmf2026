@@ -14,7 +14,9 @@ for pair in processing:./internal/server/salesingest reception:./internal/server
 done
 root=$(pwd)
 if pwd -W >/dev/null 2>&1; then root=$(pwd -W); fi
-image=sha256:e1e9c270edcb6932a13b8daab656a14e939b1420dbe230a5bf9f6ee1149e82ea
+# Recoverable registry digest: postgres:16-bookworm (PostgreSQL 16.16).
+# docker run may pull this exact manifest when it is not cached locally.
+image=postgres@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37
 MSYS_NO_PATHCONV=1 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 999:999 --memory=768m --cpus=2 --pids-limit=128 \
  --tmpfs /tmp:rw,nosuid,nodev,noexec,size=192m,mode=1777 \
  --mount "type=bind,source=$root/$out,target=/tests,readonly" \

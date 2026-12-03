@@ -151,13 +151,29 @@ func TestSCMStopCancelsActiveOperationalQueueRead(t *testing.T) {
 	requests := make(chan svc.ChangeRequest, 1)
 	updates := make(chan svc.Status, 8)
 	done := make(chan uint32, 1)
+	finished := make(chan struct{})
+	// Registered after serviceFixture: quiesce the service before TempDir and
+	// the TLS peer are cleaned up, including when a readiness assertion fails.
+	t.Cleanup(func() {
+		close(requests)
+		select {
+		case <-finished:
+		case <-time.After(60 * time.Second):
+			t.Error("service did not finish before fixture cleanup")
+		}
+	})
 	go func() {
+		defer close(finished)
 		_, code := (&queueService{root: root, roots: roots}).Execute(nil, requests, updates)
 		done <- code
 	}()
 	select {
 	case <-blocked:
-	case <-time.After(8 * time.Second):
+	case code := <-done:
+		t.Fatal("service exited before queue config", code)
+	// Startup permits 30s to open managed state and 25s for initial presence.
+	// Do not confuse a loaded host with the cancellation bound checked below.
+	case <-time.After(60 * time.Second):
 		t.Fatal("queue config not reached")
 	}
 	requests <- svc.ChangeRequest{Cmd: svc.Stop}

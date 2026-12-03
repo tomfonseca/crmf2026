@@ -7,13 +7,15 @@ if [[ -z ${GO_BIN:-} && -f .tools/go/bin/go.exe ]]; then go_bin=.tools/go/bin/go
 out=.tools/agent-portable
 mkdir -p "$out"
 export GOOS=linux GOARCH=amd64 CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOMAXPROCS=2
-for pair in agent:./cmd/agent updater:./cmd/updater custody:./internal/agent/custody managed:./internal/agent/managed release:./internal/agent/release runlog:./internal/agent/runlog source:./internal/agent/source spool:./internal/agent/spool update:./internal/agent/update deviceclient:./internal/shared/deviceclient agentcontrol:./internal/shared/agentcontrol connector:./internal/agent/connector; do
+for pair in agent:./cmd/agent custody:./internal/agent/custody managed:./internal/agent/managed runlog:./internal/agent/runlog source:./internal/agent/source spool:./internal/agent/spool deviceclient:./internal/shared/deviceclient agentcontrol:./internal/shared/agentcontrol connector:./internal/agent/connector; do
  name=${pair%%:*}; package=${pair#*:}
  "$go_bin" test -p 1 -c -o "$out/$name.test" "$package"
 done
-# Current updater CLI might have no portable tests before the next increment.
-# Do not claim absent binaries as executed suites.
-image=sha256:e1e9c270edcb6932a13b8daab656a14e939b1420dbe230a5bf9f6ee1149e82ea
+# Compile every existing suite listed above; removed installer updater packages
+# are not portable suites. Execute only test binaries actually produced.
+# Recoverable registry digest: postgres:16-bookworm (PostgreSQL 16.16).
+# docker run may pull this exact manifest when it is not cached locally.
+image=postgres@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37
 root=$(pwd)
 if pwd -W >/dev/null 2>&1; then root=$(pwd -W); fi
 MSYS_NO_PATHCONV=1 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 999:999 --memory=768m --cpus=2 --pids-limit=128 \

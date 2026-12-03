@@ -112,7 +112,7 @@ func AcquireParents(path string) (*ParentLease, error) {
 	}
 	owner, _, e := sd.Owner()
 	installer, _, _, _ := windows.LookupSID("", `NT SERVICE\TrustedInstaller`)
-	if e != nil || owner == nil || !(owner.IsWellKnown(windows.WinLocalSystemSid) || owner.IsWellKnown(windows.WinBuiltinAdministratorsSid) || installer != nil && owner.Equals(installer)) {
+	if e != nil || owner == nil || !owner.IsWellKnown(windows.WinLocalSystemSid) && !owner.IsWellKnown(windows.WinBuiltinAdministratorsSid) && (installer == nil || !owner.Equals(installer)) {
 		return nil, ErrPrivate
 	}
 	programDataPins.Lock()

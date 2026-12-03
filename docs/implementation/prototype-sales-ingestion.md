@@ -64,6 +64,11 @@ bash tests/integration/sales-ingestion.sh
 ```
 
 O harness usa somente fixtures sintéticas e PostgreSQL descartável sem rede.
+Tanto esse script quanto `tests/integration/agent-portable.sh` fixam a referência
+recuperável `postgres@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37`
+(postgres:16-bookworm, PostgreSQL 16.16), não um ID de imagem local. O Docker
+pode baixar esse manifesto se não estiver em cache; depois o contêiner executa
+com rede desativada. É necessário um daemon Docker disponível.
 Esses testes **não** são demonstração com dados reais nem aceite financeiro.
 
 ## Execução real assistida na central
