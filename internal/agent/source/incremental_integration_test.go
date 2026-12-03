@@ -17,11 +17,12 @@ import (
 	"github.com/crmf/crmf/internal/linxbig/soldcore"
 )
 
-// TestIncrementalMariaDB uses the same pinned, owned synthetic tmpfs fixture as
-// TestMariaDBDiagnosticTCP, never a configurable ERP or an existing container.
-// No build tag is needed: the explicit environment gate is sufficient so the
-// operator can run CRMF_AGENT_SOURCE_FIXTURE=1 go test ./internal/agent/source -run Incremental.
-func TestIncrementalMariaDB(t *testing.T) {
+// sourceMariaDBFixture shares the E10 pinned, owned synthetic tmpfs fixture,
+// never a configurable ERP or an existing container. The explicit gate lets
+// operators run CRMF_AGENT_SOURCE_FIXTURE=1 go test ./internal/agent/source
+// -run 'Test(IncrementalMariaDB|CycleMariaDB)$' without a build tag.
+func sourceMariaDBFixture(t *testing.T) (Config, []byte, func(string) string) {
+	t.Helper()
 	if os.Getenv("CRMF_AGENT_SOURCE_FIXTURE") != "1" {
 		t.Skip("explicit disposable source fixture not requested")
 	}
@@ -137,6 +138,11 @@ func TestIncrementalMariaDB(t *testing.T) {
 	}
 	c := config()
 	c.Port = uint16(port)
+	return c, password, admin
+}
+
+func TestIncrementalMariaDB(t *testing.T) {
+	c, password, admin := sourceMariaDBFixture(t)
 	if id, e := Probe(t.Context(), c, password); e != nil || id != 0 {
 		t.Fatal("empty store probe", e)
 	}
@@ -145,7 +151,7 @@ func TestIncrementalMariaDB(t *testing.T) {
 		values = append(values, fmt.Sprintf("(4,%d,10,'2026-04-01 10:00:00',1,12.30,NULL,8,'S',NULL,'N',-3)", i))
 	}
 	admin("INSERT INTO gerente.movment VALUES " + strings.Join(values, ",") + ";")
-	_, e = readSource(t.Context(), c, password, openIncremental, func(ctx context.Context, tx *sql.Tx, _ soldcore.SourceMetadata) error {
+	_, e := readSource(t.Context(), c, password, openIncremental, func(ctx context.Context, tx *sql.Tx, _ soldcore.SourceMetadata) error {
 		rows, e := tx.QueryContext(ctx, "EXPLAIN "+deltaSQL(), c.SourceStore, 800, 200)
 		if e != nil {
 			return ErrCapture
