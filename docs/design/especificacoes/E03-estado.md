@@ -1,35 +1,55 @@
-# E03 — Estado da execução
+# E03 — Implementado; validação Linux pendente
+
+## Identificação
+
+- Worktree: `D:\Dev\casa\crmf-e03`.
+- Ramo: `sync/e03-eventos-recepcao`; base `cee1340`.
+- Continuação do registro de bloqueio `1b4a797`, após autorização expressa para leituras extras e uso do runner Python no Windows.
 
 ## Feito
 
-- Criado o worktree `D:\Dev\casa\crmf-e03`, ramo `sync/e03-eventos-recepcao`, a partir de `cee1340a7a4e1b7fdc25884199ed7db45437de2c`.
-- Lidos os arquivos/faixas da leitura obrigatória: receptor, janela, migração 00030, configuração sqlc, exemplo de INSERT, cabeçalho do fixture de salesingest e ocorrências de erros no handler HTTP.
-- Confirmados Go 1.27.4 (com o PATH indicado), pnpm 10.29.3, Docker Server 29.9.2 e Python 3.14.2.
-- Nenhuma mudança funcional, migração ou teste foi criado. Nenhum banco foi alterado, nenhum ambiente real/ERP foi acessado e não houve push.
+- Migração aditiva `migrations/control/00036_raw_reception_events.sql`: metadados operacionais sem payload, token, hash ou texto livre; constraints, dois índices temporais, SELECT/INSERT e USAGE da sequência para `crmf_core`, sem UPDATE/DELETE.
+- Consultas `InsertRawEvent` e `ListDeviceRawEvents` em `internal/server/db/control/queries/raw_events.sql` e gerados sqlc.
+- Eventos nas cinco operações em `internal/server/rawreceive/{service.go,window.go}`, com implementação auxiliar em `events.go`. Nenhuma alteração em `policy` ou em `charge`/`raw_reception_attempts`.
+- Transação autenticada própria após o retorno das transações de negócio. A gravação usa contexto independente, limitado a dois segundos; falha apenas emite log constante, sem erro bruto, IDs ou credenciais. O resultado da operação não muda.
+- Códigos de vocabulário fechado; `storage_uncertain` acrescentado conforme autorização. Hash/tamanho divergentes são observados pelo receptor no mesmo fluxo consumido por Put, sem pré-leitura, novo envio ou alteração dos erros HTTP. Leitura incompleta/com erro ou cancelamento não vira falso mismatch.
+- Nenhum evento quando o contador de 120/min barra a operação. A negativa legada de CaptureAuthorization sem janela permanece a mesma; sua tentativa só é registrada se passar pelo contador autenticado.
+- Testes unitários e `internal/server/deviceauth/raw_events_integration_test.go` (integration && linux): reserva, correlação, hash/tamanho divergentes, ausência de avanço para raw_received e de replay, janela inválida, conclusão, inspeção, autorização de captura, exclusão de eventos de rate limit, falha de INSERT sem mudar HTTP 201 e permissões append-only.
+- Script reproduzível `scripts/test_raw_events_migration.py`: contêiner nonce-owned, PostgreSQL 16, rede desativada, sem portas/volumes persistentes, removido com seu volume anônimo em finally.
 
-## Bloqueios e motivo da parada
+## Validação executada
 
-A regra comum 1 do prompt determina parar e registrar quando for necessário ler além da lista. A implementação segura exige as consultas adicionais abaixo, que não foram feitas:
+- `pnpm --dir web install --frozen-lockfile`: passou; necessário para o gerador OpenAPI local. Nenhuma alteração web/lockfile.
+- `python scripts/tasks.py gen`: passou após instalar as dependências; a primeira tentativa terminou por timeout e a seguinte detectou a falta de openapi-typescript. Gerados finais incluídos no ramo.
+- `python scripts/test_raw_events_migration.py`: passou. Aplicou todas as migrações control disponíveis até 00036 (00001–00034 e 00036; 00035 pertence a E01 e não foi criada). Verificou constraints, defaults/IDs opcionais, índices, SELECT/INSERT, uso da sequência e falha real de UPDATE/DELETE com SET ROLE crmf_core. Contêiner removido.
+- `GOOS=linux go vet -tags=integration ./internal/server/deviceauth/...`: passou; GOOS definido somente para esse comando, sem persistência.
+- `go test -count=1 ./internal/server/rawreceive/... ./internal/server/deviceauth/... ./internal/server/httpapi/...`: passou no Windows; testes integration && linux não são executados por esse comando.
+- `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run --timeout 5m ./internal/server/rawreceive/... ./internal/server/deviceauth/...`: passou, zero problemas.
+- `python -m unittest discover -s tests -v`: passou, 72 testes, 23 skips dos cenários opt-in.
+- `python scripts/check_connector_sql.py`, `terraform fmt -check -recursive infra` e `git diff --check`: passaram.
+- `python scripts/tasks.py lint-backend`: não passou globalmente. A primeira execução encontrou o lock de outro golangci-lint; nova execução com TEMP/TMP exclusivos encontrou QF1001 em `internal/agent/privatefs/parent_lease_windows.go:115`, arquivo não alterado por E03. As verificações posteriores do alvo foram executadas separadamente e passaram.
+- `python scripts/tasks.py test-backend`: não passou em duas execuções, ambas em `cmd/agent/TestSCMStopCancelsActiveOperationalQueueRead`, `service_fixture_windows_test.go:161`, "queue config not reached" e lease.lock em uso na limpeza; arquivos não alterados por E03. Os demais pacotes passaram. O runner para antes do unittest Python nessa falha; por isso Python foi executado separadamente.
 
-1. `internal/server/deviceauth/service.go`: contrato de `WithSession`, disponibilidade do principal após rollback e mecanismos de transação independente. Isso determina como registrar recusas sem mudar autenticação ou resultado.
-2. `internal/rawbatch/store.go` e `internal/rawbatch/read.go`: erros tipados de hash/tamanho e suporte de plataforma. O receptor hoje converte a falha de `Put` em `ErrUncertain`; é necessário distinguir o código do evento sem modificar o contrato HTTP nem permitir novo envio.
-3. `internal/server/deviceauth/raw_receiver_integration_test.go` e preparação reutilizada por ele em `internal/server/deviceauth/service_integration_test.go`: fixture real de recepção, autenticação e armazenamento. O cabeçalho autorizado de salesingest só prepara um schema analítico, não uma central autenticada com papel `crmf_core`.
-4. `scripts/tasks.py`, `Makefile` e configuração do PostgreSQL descartável referenciada por eles: comandos de geração e integração, isolamento do fixture e execução dos testes no ambiente disponível.
+## Leituras adicionais autorizadas utilizadas
 
-Além disso, `make` não foi encontrado no PATH (`make --version`, `where.exe make` e busca por `mingw32-make`). Os comandos obrigatórios `make lint-backend test-backend integration` não puderam ser executados. Go, pnpm e Docker estão disponíveis; não se trata de ausência dessas ferramentas.
+- `internal/server/deviceauth/service.go`: contrato de transações e autenticação.
+- `internal/rawbatch/store.go`, `internal/rawbatch/read.go`: consumo limitado do corpo e erros de armazenamento.
+- `internal/server/deviceauth/raw_receiver_integration_test.go`, `service_integration_test.go`: fixture descartável e testes HTTP/receptor.
+- Auxiliares do mesmo pacote: `enrollment_integration_test.go` e `install_preflight_integration_test.go`, para criar a vinculação de origem obrigatória antes do pareamento.
+- `scripts/tasks.py`, `Makefile` e trecho PostgreSQL de `compose.yaml`: alvos e referência de imagem/configuração; nenhum compose foi iniciado.
+- Também foram inspecionados os novos gerados e logs dos próprios comandos de validação.
 
-## Falta
+## Pendente para o operador/líder
 
-- Autorizar as leituras adicionais e disponibilizar `make` (ou autorizar explicitamente os comandos equivalentes do runner).
-- Implementar migração aditiva 00036, consultas sqlc e gerados.
-- Implementar eventos independentes em CaptureAuthorization, Reserve, Upload, Complete e Inspect, sem tocar em policy ou no contador de taxa.
-- Implementar e executar os testes unitários e de integração exigidos, incluindo permissões e falha de INSERT sem alteração do resultado HTTP.
-- Executar geração, lint-backend, test-backend e integration. Nenhuma dessas validações foi executada nesta tentativa.
-- Documentar a necessidade de retenção/purga futura (E18); nenhuma política de purga nesta etapa.
+- No fixture Linux nonce-owned de rede desativada, com CRMF_DEVICE_TEST=1, PGHOST=/tmp/crmf-device-<nonce>, porta 55432 e cluster_name=crmf-device-fixture-v1: executar `go test -tags=integration ./internal/server/deviceauth/... -run '^TestDeviceRawEvents' -count=1 -v`. A execução real desses testes não foi realizada no Windows; somente go vet cruzado. Executar também a regressão completa do receptor nesse fixture.
+- Tratar as duas falhas globais fora do diff antes de considerar o aceite global verde. Não houve tentativa de corrigir agente/Windows nesta etapa.
+- Integrar E01/00035 e repetir as migrações no fixture da rodada. Não existe migração fictícia 00035 neste ramo.
+- Sem execução do alvo genérico integration, conforme esclarecimento do usuário: ele não executa esse fixture e iniciaria serviços não necessários.
 
-## Decisões necessárias do líder
+## Retenção — dependência E18
 
-- Ampliar a lista de leitura nos pontos acima; se os fixtures remeterem a outros auxiliares, delimitar também esses auxiliares.
-- Resolver a disponibilidade de `make` ou aprovar o runner equivalente após inspeção autorizada.
+A tabela cresce sem purga nesta etapa. E18 deve definir prazo de retenção, capacidade, monitoramento e eventual mecanismo de expurgo com papel operacional separado. Não conceder DELETE/UPDATE ao runtime para resolver retenção. Eventos são telemetria best-effort, não prova de recebimento nem autorização de reenvio/exclusão. Falha de gravação, sessão expirada/revogada antes da reautenticação ou indisponibilidade do banco podem deixar lacunas. A escrita independente acrescenta até dois segundos ao tempo da resposta, sem mudar seu status/conteúdo.
 
-Este registro é uma entrega de estado bloqueado, não uma implementação concluída ou validada de E03.
+## Fora de escopo e segurança
+
+Sem API HQ/QG, agente, salesingest, MSI, mudanças de política, deploy ou push. Não foi acessado ERP real, E:\crmf\db ou crmf-local-db-1. Migração aplicada somente no contêiner descartável próprio, nunca no ambiente real. A implementação está pronta no ramo; a validação global não está verde e a integração de execução Linux continua pendente.

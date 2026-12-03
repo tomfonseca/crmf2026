@@ -35,3 +35,17 @@ type CorePlan struct {
 	UpdatedAt           pgtype.Timestamptz
 	Version             int32
 }
+
+type CoreRawReceptionEvent struct {
+	ID          int64
+	OccurredAt  pgtype.Timestamptz
+	TenantID    pgtype.UUID
+	StoreID     pgtype.UUID
+	DeviceID    pgtype.UUID
+	RequestID   pgtype.UUID
+	ReceptionID pgtype.UUID
+	Step        string
+	Outcome     string
+	Code        string
+	DurationMs  int32
+}
