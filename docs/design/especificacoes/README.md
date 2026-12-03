@@ -37,6 +37,17 @@ Lista completa de etapas: [../sincronizacao-continua-etapas.md](../sincronizacao
 
 E06 e E11 não compartilham arquivos entre si nem com E01/E03.
 
+## Onda 3
+
+| Spec | Etapa | Toca em |
+|---|---|---|
+| [E08](E08-central-aceita-delta.md) | Central aceita delta (inclui E07) | `rawreceive`, `salesingest`, `httpapi/raw_receiver.go`, OpenAPI de ingestão, migração control **00037**, Caddyfile candidato |
+| [E09](E09-cliente-delta-no-agente.md) | Cliente delta, token em cache, repetição segura | `deviceclient`, `agent/transfer`, `agent/spool`, `agent/managed/auth.go` |
+| [E13](E13-intervalo-do-plano-no-agente.md) | Intervalo do plano no agente | `cmd/agent/service*`, `agent/managed/state.go`, `operational.go` |
+
+A E07 (histórico pelo plano) foi absorvida pela E08. E09 e E13 não tocam no servidor; E08 não toca
+no agente. O contrato do caminho curto está na spec da E08 e copiado na E09.
+
 ### O que fica para depois (depende da onda 1)
 
 E02 (depende de E01), E04 (E03), E06 (E05), E11 (E10), e as seguintes conforme a
