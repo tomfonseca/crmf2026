@@ -1,119 +1,135 @@
-# E12 — ponto de parada
+# E12 — implementação e validação local
 
-## Retomada
+## Entrega
 
-- Worktree: `D:\Dev\casa\crmf-e12`.
-- Ramo: `sync/e12-ciclo-continuo`; base: `8e35498`.
-- Commit 1 (servidor): `72f458f685cadda94c774cb5673003e3adf069c0`.
-- Sessão Pi: `01a23df9-6455-7657-b4ab-51debb7916fb` (OpenAI).
-- **Entrega parcial: E12 não atende ao aceite integral.** Parada entre commits,
-  por decisões de comportamento necessárias no algoritmo normativo, não por
-  falta de Go/pnpm/Docker ou por limite de contexto.
-- Antes do commit 2, obter decisão do líder sobre os dois bloqueios abaixo.
-  A configuração/execução do agente permanece inalterada: ele ainda não anuncia
-  `delta-sync-v1` nem executa captura contínua por essa autorização.
+Worktree `D:\Dev\casa\crmf-e12`, ramo `sync/e12-ciclo-continuo`, base `8e35498`.
+Retomada de `4e8145e` com as decisões explícitas do líder sobre sobreposição e
+paginação horária. Os bloqueios registrados naquela revisão estão resolvidos.
+Commits locais: servidor `72f458f`; planejador/estado `277e881`;
+serviço/retenção `01a355f`; testes E2E e esta atualização no commit seguinte.
+Sem push, deploy ou migração de servidor. Somente fixtures sintéticas.
 
-## Feito — commit 1
+## Contrato aprovado e implementação
 
-- `agentcontrol/capabilities.go`: um cabeçalho com lista de tokens conhecidos;
-  desconhecidos, vazios, duplicados ou cabeçalhos repetidos voltam ao legado.
-- `agentcontrol/protocol.go`: `capture_authorized=true` requer política estendida
-  completa (history/realtime/intervalo não nulos), sem comandos/conector; o digest
-  muda com a autorização e preserva os digests/bytes de observação existentes.
-- `deviceauth/operational.go`: captura delta só com capacidade por requisição e
-  `CRMF_DELTA_SYNC_ENABLED=1`; qualquer outro valor mantém o portão desligado.
-- `app/device_policy.go`: consulta sob a sessão original; exige tenant trial/active,
-  provisionamento ready, esquema >=4, assinatura trialing/active, módulo core efetivo,
-  loja ativa America/Sao_Paulo e enrollment original paired com source_store>0.
-  Critérios adicionais de loja/fuso/core seguem a admissão delta já existente.
-- Contrato OpenAPI e clientes Go/TS regenerados; testes unitários e HTTP/TLS/PG.
-- Nenhuma migração nova, mudança no endpoint inline ou instalação/deploy/push.
+- K padrão **0**, constante `deltasync.DefaultOverlap`; `Runner.Overlap` permite
+  configurar sobreposição não negativa sem alterar perfis instalados.
+- Cursor delta de leitura independente: primeira página parte de `W-K`, próximas
+  partem do maior ID lido. W persistido só muda depois de recibo processed.
+- `source.ReadHoursPage`: paginação `(data_hora,movment_id)` por hora/dia,
+  validação estrita do cursor/colunas/ordem/limites e preflight/recheck RO/RR.
+  `ReadHours` existente preservado. Cada página tem snapshot SELECT-only próprio.
+- O checksum da hora só é anexado ao último lote da última página. Soma efetiva
+  das páginas precisa coincidir com o checksum observado; se snapshots misturados
+  divergirem, a hora fica não confirmada e será relida no próximo ciclo.
+- Hora interrompida reinicia do cursor vazio, inclusive depois de reabrir SQLite.
+  Reenvios têm novas identidades quando são novas observações; tentativa do mesmo
+  lote mantém UUID, anúncio e bytes pelo caminho E09. Central faz upsert por ID.
+- `deltasync.Plan`: união por ID, separação por dia, W_from=min(ID)-1,
+  W_to=max(ID), até 1000 linhas e 256 KiB físicos por lote. O cálculo de tamanho
+  espelha exatamente o escritor Parquet da fila, inclusive flush a cada 200 linhas.
+- Bootstrap envia D0 por horas; histórico anterior ao dia inicial fica para E16.
+  Virada confere D-1 antes de passar a D0; o marcador só muda após terminar D-1.
+  Hora vazia registra observação zero, sem lote nem alegação de exclusão central.
+- Fila v5 aditiva e opt-in: estado por loja, intenções por lote, confirmação
+  idempotente/atômica de watermark + hora, e journal de coleta. Fila antiga fica
+  no schema original enquanto não usar sincronização contínua autorizada.
+- `managed`/`ObservationSession`: negociação por requisição, config fresca antes
+  do tick do serviço, portão antes de qualquer ERP/relógio, mutex por instalação,
+  pending antes de nova captura e inspection bloqueante. `cycle-arm` preservado.
+- Limites: metade do intervalo efetivo e no máximo 20 lotes, incluindo pending
+  retomado. Cancelamento preserva intenção pendente; o SCM ainda pode impor seu
+  limite externo de 90 s. I/O nativo/fsync pode terminar depois do cancelamento.
+- Serviço mantém presença enquanto a loja está bloqueada; status local deriva
+  inspection persistido e expõe erros/limite de fila. Com autorização desligada,
+  a fila antiga ignora inline e não tenta reenviá-lo pelo caminho legado.
+- Retenção: somente inline processed com checkpoint aplicado, 24h após observar
+  sua confirmação local. Nunca pending/inspection/legado. Journal permite acabar
+  unlink/limpeza de catálogo após crash; recuperação revalida elegibilidade.
+- `processed=false` não é confirmação válida, mesmo com bruto conservado.
 
-## Bloqueios normativos — decisões do líder
+Ciclo:
+`config autorizada -> inspection?/retomar pending -> relógio ERP -> ReadCycle ->`
+`D-1 na virada -> horas D0 -> delta paginado/união por ID -> lote/dia ->`
+`PrepareInline -> SendInline -> processed -> checkpoint -> retenção`.
 
-### 1. Sobreposição ocupa toda a página
+## Validação final
 
-`source.ReadCycle` chama `readDeltaTx`, que seleciona
-`movment_id > max(watermark-overlap,0) ORDER BY movment_id LIMIT limit`.
-Com watermark=1000, IDs 1..1001, K=1000 e limit=1000, retorna 1..1000 com
-`Truncated=true`. O maior ID confirmado continua 1000. Repetir a mesma chamada
-não alcança 1001: não existe cursor de leitura independente no algoritmo escrito.
-A reconciliação horária pode ocasionalmente trazer o ID novo, mas não resolve a
-paginação delta em geral nem o bloqueio 2.
+Ferramentas: Go 1.27.4 e pnpm 10.29.3; PATH com
+`D:\Dev\casa\crmf\.tools\go\bin`. Logs ignorados em `.tools/e12-final-*.log`.
 
-**Decidir:** autorizar cursor de varredura separado do watermark confirmado e
-aplicar overlap só na primeira página, ou separar a leitura de IDs novos da
-sobreposição. A página seguinte não pode reutilizar W/K indiscriminadamente.
-O watermark persistido continua avançando somente com recibo processed.
+- `python scripts/tasks.py gen`: OK, regeneração sem diff adicional.
+- `python scripts/tasks.py lint-backend`: OK, 0 issues (inclui SQL privacy/terraform).
+- `python scripts/tasks.py test-backend`: OK, Go + Python (72 testes, 23 skips previstos).
+- `python scripts/tasks.py lint-web`: OK, incluindo typecheck.
+- `python scripts/tasks.py test-web`: OK, 37 arquivos / 228 testes.
+- `go test ./cmd/agent -count=3`: OK no Windows.
+- `bash tests/integration/sales-ingestion.sh`: OK, archive/processing/reception,
+  incluindo negociação, bytes legados e `TestDeviceInlineDeltaEndToEnd` real.
+- `CRMF_AGENT_SOURCE_FIXTURE=1 go test ./internal/agent/source -run
+  '^Test(HoursPageMariaDB|IncrementalMariaDB|CycleMariaDB)$' -count=1 -v`: OK.
+- `CRMF_AGENT_SOURCE_FIXTURE=1 go test ./internal/agent/managed -run
+  '^TestContinuousMariaDBToInlineTLS$' -count=1 -v`: OK.
+- Planejador/runner: bootstrap, nenhuma mudança, sobreposição/IDs densos,
+  limites físico/linhas/20 lotes/tempo, cancelamento, D-1, exclusão física sem laço,
+  pending, inspection, single-flight, hora 2401 linhas, reinício e snapshots mistos.
+- Retenção: antes/depois de 24h, pendentes/inspection/legado preservados e
+  recuperação de interrupção entre unlink e limpeza do catálogo.
+- E2E: MariaDB sintético -> serviço/DPAPI/fila reais -> TLS/inline; ACK perdido
+  depois do commit, reabertura da fila no meio da hora, inserção/cancelamento/
+  alteração e ID atrasado abaixo do watermark convergem sem duplicar fatos.
+  Desligar autorização após sincronizar funciona mesmo revogando SELECT da fixture.
 
-### 2. Uma hora maior que 1000 linhas não tem continuação
+O harness Linux/PostgreSQL usa `--network none`, sem acesso ao loopback MariaDB
+publicado no Windows. Por isso o E2E combinado usa o fallback permitido: peer TLS
+fiel com ledger atômico UUID+anúncio+bytes, upsert por movimento e decoder,
+mapper e `salesbatch.Summarize` reais. Não simula persistência PostgreSQL; esta é
+validada separadamente pelo harness real. Não afirmar que o teste combinado usa
+SQL analítico real ou comprova homologação financeira/ERP de produção.
 
-`source.ReadHours(day,hours,limit)` ordena por `(data_hora,movment_id)` e retorna
-sempre o prefixo limitado; não aceita cursor. Uma hora com 1001 linhas produz as
-mesmas primeiras 1000 a cada chamada/ciclo. Não confirmar a hora repete o prefixo;
-confirmar o checksum completo após enviar só o prefixo perde a última linha.
-Isso impede primeira execução integral, correções e retomada depois do teto de
-lotes. Separar a chamada por hora não resolve uma única hora grande.
+Tempos por ciclo da última execução E2E (suítes locais rodando em paralelo):
 
-**Decidir:** permitir uma primitiva de paginação horária por chave composta e
-estado durável de progresso/confirmação da hora, ou definir outra estratégia
-limitada que prove cobertura. Definir como a leitura das páginas e o checksum
-observado lidam com mutações entre snapshots, sem marcar como confirmado um
-estado que não foi efetivamente enviado. Não remover os limites de memória/lote.
+| Ciclo | Tempo |
+|---|---:|
+| Portão desligado | 0,079 s |
+| Hora parcial, teto 1 lote (inclui ACK perdido/repetição segura) | 2,927 s |
+| Retomada da hora inteira, 2401 linhas | 3,659 s |
+| Sem mudanças | 0,904 s |
+| Inserir + cancelar + alterar | 3,617 s |
+| Novo ID alto | 1,878 s |
+| ID atrasado abaixo do watermark | 1,690 s |
+| Operador desliga após sincronização | 0,719 s |
 
-## Falta após as decisões
+## Limites e riscos conhecidos
 
-2. Migração local aditiva, estado/checkpoints e planejador puro com toda a matriz
-   de testes normativa, incluindo páginas >1000 e retomada entre ciclos/restarts.
-3. Integração no serviço: autorização antes do ERP, single-flight, pending antes
-   de captura, inspection bloqueante/status, recibo antes do avanço, retenção 24h
-   só inline processed, limites de tempo/lotes/disco; preservar cycle-arm.
-4. E2E MariaDB sintético -> central, inserção/cancelamento/alteração, convergência
-   dos fatos/agregados e **medição de tempo por ciclo**. Ainda não implementados.
+- A decisão de reiniciar a hora inteira é implementada literalmente. Uma hora
+  que sozinha precise de mais de 20 lotes (ou mais de metade do intervalo) não
+  consegue terminar sob esse teto e voltará a reiniciar. Avaliar volumes antes
+  de ativar; ampliar orçamento ou permitir progresso durável requer nova decisão.
+- O teto preexistente de 128 lotes/64 MiB também pode pausar captura antes das 24h;
+  a fila expõe bloqueio em vez de apagar material ainda retido.
+- Checksums CRC são detectores, não prova criptográfica de cobertura. Mudanças
+  concorrentes inconsistentes entre páginas causam releitura conservadora.
+- Backfill, reparos antigos, exclusão central física, cadastros e MSI continuam
+  fora de escopo. Nada acessou ERP real/laboratório, `E:\crmf\db` ou
+  `crmf-local-db-1`; nenhuma credencial ou evidência ERP real foi incorporada.
 
-Diagrama alvo (ainda não integrado):
-`config autorizada -> inspection?/pending -> relógio ERP -> delta + horas ->`
-`lote por dia -> PrepareInline -> SendInline -> processed -> checkpoint -> retenção`.
+## Leituras extras
 
-## Validação executada no worktree
+Além dos arquivos listados em P-E12, foram necessários:
 
-Com PATH acrescido de `D:\Dev\casa\crmf\.tools\go\bin`:
-
-- `pnpm --dir web install --frozen-lockfile`: OK (pnpm 10.29.3; Go 1.27.4).
-- `python scripts/tasks.py gen`: OK; sqlc/oapi-codegen nas versões fixadas,
-  binários de ferramentas copiados para `.tools/bin` ignorado deste worktree.
-- `python scripts/tasks.py lint-backend`: OK, 0 issues; repetido após ajuste final.
-- `python scripts/tasks.py test-backend`: OK; Go + Python (72, 23 skips previstos).
-- `python scripts/tasks.py lint-web`: OK (inclui typecheck dos clientes gerados).
-- `python scripts/tasks.py test-web`: OK, 37 arquivos/228 testes.
-- `go test ./cmd/agent -count=3`: OK, 168 execuções no Windows.
-- `bash tests/integration/sales-ingestion.sh`: OK, suítes archive/processing/reception,
-  imagem por digest já corrigida em F2; sem cópia temporária necessária.
-  Testes novos passaram em GET e POST para 18 cenários de capacidade/elegibilidade,
-  além de duas variantes de vínculo original ausente/source_store nulo.
-- Primeira execução do harness detectou erro no teste: tentativa de alterar
-  source_store imutável (SQLSTATE 23514). Corrigido construindo reservas realmente
-  sem source_store desde o início; nenhuma alteração em trigger/contrato.
-- `TestDeviceInlineDeltaEndToEnd` existente passou (0,34 s no harness final), mas
-  **isso não é tempo de ciclo E12**. Ciclos E12 ainda não foram medidos.
-- Logs locais ignorados: `.tools/e12-*.log`; `git diff --check`: OK.
-- PostgreSQL somente descartável/network-none do harness. ERP real/laboratório,
-  `E:\crmf\db` e contêiner `crmf-local-db-1` não foram acessados.
-
-## Leituras extras além da lista de P-E12
-
-Necessárias para reaproveitar elegibilidade, fixtures, contratos e geração:
-
-- `api/ingest.openapi.yaml` (faixas de config/capacidades e schemas próximos).
-- `internal/server/rawreceive/{delta_policy.go,delta_policy_test.go}`.
-- `internal/server/app/{stores.go:90-149,limits.go:1-100}`.
-- `internal/server/deviceauth/service.go:175-239`.
-- `internal/server/deviceauth/service_integration_test.go:1-120`.
-- `internal/server/deviceauth/{policy_negotiation_integration_test.go,policy_integration_test.go}`.
-- `internal/server/deviceauth/{delta_ingestion_integration_test.go:1-90,install_preflight_integration_test.go:1-55}`.
-- `internal/shared/agentcontrol/{capabilities_test.go,policy_test.go,protocol_test.go}`.
-- `internal/server/db/control/plans.sql.go:1-15`.
-- `scripts/tasks.py`, `tests/integration/sales-ingestion.sh` e logs locais da validação.
-- Spec geral da raiz para arquitetura/convenções; skills locais graphify,
-  diagnosing-bugs, caveman-commit e writing-for-agents. Sem grafo existente;
-  nenhuma geração/varredura de grafo foi feita.
+- `docs/data/README.md`, `connectors/linxbig/sold-subset/v1/{README.md,profile.yaml}`:
+  reutilização da projeção existente; nenhuma nova regra dependente de evidência real.
+- `internal/agent/source/{clock.go,diagnose_test.go,incremental_integration_test.go}`.
+- `internal/agent/spool/{inspect.go,usage.go,inline_test.go,transfer_test.go,main_windows_test.go}`.
+- `internal/agent/managed/{operational.go,observation_session.go,compatibility.go,
+  compatibility_windows_test.go,operational_windows_test.go,main_windows_test.go}`.
+- `internal/agent/transfer/main_windows_test.go`, `internal/shared/deviceclient/{operational.go,inline.go}`.
+- `internal/shared/rawprotocol/processing.go`, `internal/salesbatch/sales.go`.
+- `internal/server/salesingest/{decode.go,row.go}`, assinaturas de soldmap/salesingest.
+- Servidor: `rawreceive/{delta_policy.go,delta_policy_test.go}`, `app/{stores.go:90-149,
+  limits.go:1-100}`, `deviceauth/{service.go:175-239,service_integration_test.go:1-120,
+  policy_negotiation_integration_test.go,policy_integration_test.go,
+  delta_ingestion_integration_test.go:1-90,install_preflight_integration_test.go:1-55}`.
+- `internal/shared/agentcontrol/{capabilities_test.go,policy_test.go,protocol_test.go}`,
+  `internal/server/db/control/plans.sql.go:1-15`, `api/ingest.openapi.yaml`,
+  `scripts/tasks.py`, `tests/integration/sales-ingestion.sh` e logs de validação.

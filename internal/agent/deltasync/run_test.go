@@ -224,6 +224,18 @@ func TestDenseDeltaCursorAndRollover(t *testing.T) {
 	if st.Watermark != 2401 {
 		t.Fatal("watermark not advanced")
 	}
+	// Even an explicitly configured overlap filling the entire first page must
+	// not pin subsequent pages to the confirmed watermark.
+	r.Overlap = 1000
+	for i := 2402; i <= 3402; i++ {
+		src.rows = append(src.rows, fixtureRow(i, "2026-04-01"))
+	}
+	beforePages := src.deltaPages
+	run(t, r)
+	current, _ := r.Local.SyncState(t.Context())
+	if len(facts) != 3402 || current.Watermark != 3402 || src.deltaPages-beforePages != 2 {
+		t.Fatal("overlap pinned read cursor")
+	}
 	src.day = "2026-04-03"
 	value := "S"
 	src.rows[0].Cancelled = &value
@@ -247,9 +259,19 @@ func TestGatePendingInspectionAndSingleFlight(t *testing.T) {
 		t.Fatal("uncertain pending not preserved")
 	}
 	calls := src.calls
-	r.Send = send
+	resumed := false
+	r.Send = func(ctx context.Context, id string) (spool.InlineRecord, error) {
+		if !resumed {
+			if src.calls != calls {
+				t.Fatal("ERP read before pending was resumed")
+			}
+			resumed = true
+		}
+		return send(ctx, id)
+	}
 	run(t, r)
-	if src.calls <= calls {
+	r.Send = send
+	if !resumed || src.calls <= calls {
 		t.Fatal("did not continue after pending")
 	}
 	var wg sync.WaitGroup

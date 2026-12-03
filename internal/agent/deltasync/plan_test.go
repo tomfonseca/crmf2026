@@ -1,6 +1,7 @@
 package deltasync
 
 import (
+	"crypto/sha512"
 	"fmt"
 	"testing"
 
@@ -35,6 +36,37 @@ func TestPlanDensePagesDaysAndWatermarks(t *testing.T) {
 		t.Fatal("dedup/day/watermarks")
 	}
 }
+func TestPlanSplitsPhysicalByteCeiling(t *testing.T) {
+	var rows []rawsales.Row
+	for i := 1; i <= 1000; i++ {
+		cells := fixtureRow(i, "2026-04-01").Cells()
+		for col := range cells {
+			if col == 0 || col == 1 || col == 3 {
+				continue
+			}
+			hash := sha512.Sum512([]byte(fmt.Sprintf("synthetic/%d/%d", i, col)))
+			value := fmt.Sprintf("%x", hash)
+			cells[col] = &value
+		}
+		rows = append(rows, rawsales.FromCells(cells))
+	}
+	batches, e := Plan(rows)
+	if e != nil || len(batches) <= 1 {
+		t.Fatal("physical byte limit not exercised", e)
+	}
+	count := 0
+	for _, batch := range batches {
+		size, e := EncodedSize(batch.Rows)
+		if e != nil || size > MaxInlineBytes {
+			t.Fatal("oversized batch", e)
+		}
+		count += len(batch.Rows)
+	}
+	if count != 1000 {
+		t.Fatal("rows lost while splitting")
+	}
+}
+
 func TestChangedHourCancelDeleteAndFirstExecution(t *testing.T) {
 	row := fixtureRow(1, "2026-04-01")
 	sum := rawsales.Sum([]rawsales.Row{row})

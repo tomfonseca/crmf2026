@@ -216,7 +216,7 @@ func (s *Store) queueOnceWithOpener(ctx context.Context, roots *x509.CertPool, a
 	}
 	prepared := false
 	for _, r := range records {
-		prepared = prepared || r.State == "prepared"
+		prepared = prepared || !r.Inline && r.State == "prepared"
 	}
 	if !prepared {
 		return nil
@@ -231,7 +231,7 @@ func (s *Store) queueOnceWithOpener(ctx context.Context, roots *x509.CertPool, a
 	}
 	defer client.Close()
 	for _, lot := range report.Lots {
-		if record, ok := records[lot.ID]; ok && record.State == "prepared" {
+		if record, ok := records[lot.ID]; ok && !record.Inline && record.State == "prepared" {
 			if _, e = transfer.Send(ctx, local, lot.ID, client, token); e != nil {
 				return ErrState
 			}

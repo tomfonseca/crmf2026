@@ -48,6 +48,18 @@ func (s *Store) recoverSyncGC(ctx context.Context) error {
 		return ErrState
 	}
 	for _, id := range ids {
+		var lots, eligible, transfers int
+		if s.db.QueryRowContext(ctx, `SELECT
+   (SELECT count(*) FROM lots WHERE id=?),
+   (SELECT count(*) FROM inline_transfers t JOIN sync_intents i ON i.local_id=t.local_id WHERE t.local_id=? AND t.state='processed' AND i.applied=1),
+   (SELECT count(*) FROM transfers WHERE local_id=?)`, id, id, id).Scan(&lots, &eligible, &transfers) != nil {
+			return ErrState
+		}
+		// Either the original eligible record still exists, or the entire previous
+		// catalogue transaction committed. Never let a journal retire live work.
+		if (lots != 1 || eligible != 1 || transfers != 1) && (lots != 0 || eligible != 0 || transfers != 0) {
+			return ErrState
+		}
 		// References are deleted in one SQLite transaction, but the journal stays
 		// until the private artifact is gone. Opening can safely finish this intent.
 		tx, e := s.db.BeginTx(ctx, nil)
