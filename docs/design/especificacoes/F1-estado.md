@@ -1,6 +1,50 @@
-# F1 — estado: fixture corrigido; aceite bloqueado por produção
+# F1 — fixture e captura corrigidos; integração verde 2×
 
-## Ramo e escopo
+## Atualização após autorização explícita do líder
+
+O usuário autorizou exclusivamente a correção do anúncio interno de
+`CaptureAuthorization`. Em `internal/server/rawreceive/window.go`, a única
+mudança de produção foi acrescentar `Version: 1` ao literal existente.
+Nenhuma política, migração, dependência ou interface de produção foi alterada.
+
+Adicionado `internal/server/rawreceive/window_test.go`, com o teste unitário
+`TestCaptureAuthorizationValidWindowUsesV1Policy`, para janelas `hot` e `cold`.
+Ele chama a API real `CaptureAuthorization`, valida toda a autorização retornada
+e usa um stub do protocolo PostgreSQL em `net.Pipe`, sem servidor externo.
+Isso preserva os tipos concretos existentes, sem criar pontos de injeção em produção.
+Antes da correção, ambos os casos falharam com `raw reception request invalid`;
+depois, o pacote inteiro passou. O teste também passou com `-count=10`.
+
+### Validação desta atualização
+
+Com o mesmo PATH e a mesma cópia temporária do harness descritos abaixo:
+
+- `go test ./internal/server/rawreceive -run '^TestCaptureAuthorizationValidWindowUsesV1Policy$' -count=1 -v`: RED antes da correção (saída 1).
+- `go test ./internal/server/rawreceive -count=1 -v`: PASS depois da correção.
+- `go test ./internal/server/rawreceive -run '^TestCaptureAuthorizationValidWindowUsesV1Policy$' -count=10`: PASS.
+- Harness integral, **duas execuções consecutivas**, sem alterações entre elas: `archive` PASS, `processing` PASS, `reception` PASS em ambas; zero falhas, saídas 0.
+- Verificado que a cópia temporária difere do script versionado somente em `image=`.
+- `python scripts/tasks.py test-backend`: PASS; Go passou e Python executou 72 testes, com 23 skips previstos.
+- `python scripts/tasks.py lint-backend`: duas tentativas bloqueadas por outra execução de golangci-lint no ambiente; gofmt passou.
+- O linter fixado foi executado independentemente com `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run --timeout 5m --allow-parallel-runners`: somente o QF1001 já conhecido em `internal/agent/privatefs/parent_lease_windows.go:115`, fora do escopo. Nenhuma ocorrência nos arquivos desta tarefa.
+- `python scripts/check_connector_sql.py`, `terraform fmt -check -recursive infra` e `git diff --check`: PASS.
+- Logs externos: `capture-unit-red.log`, `capture-unit-green.log`, `capture-unit-repeat.log`, `capture-harness-1.log`, `capture-harness-2.log`, `capture-test-backend.log`, `capture-lint-backend*.log`, `capture-lint-parallel.log` e `capture-independent-checks.log`, em `/tmp/crmf-f1-wkiYlI/`.
+
+**Resultado atual:** aceite das três suítes verdes 2× atingido. Permanece apenas
+a pendência de lint Windows fora do escopo. Sem push, deploy ou acesso ao ERP.
+
+Leituras extras desta atualização: testes e implementação vizinhos de `rawreceive`;
+`deviceauth/service.go` (faixas de construção, autenticação e sessão), `deviceauth/signer.go`;
+`app/device_policy.go`, `app/stores.go:100–174`; definições SQL geradas de autenticação,
+plano e bloqueio da rede em `db/control`; `go.mod` e assinaturas do backend pgproto3
+no módulo Go já instalado. Necessárias para testar a API real sem modificar produção
+além da versão do anúncio.
+
+---
+
+## Histórico da parada anterior (superado pela atualização acima)
+
+### Ramo e escopo
 
 - Worktree: `D:\Dev\casa\crmf-f1`.
 - Ramo: `sync/f1-fixture-receptor`, base `86b0ea2`.
