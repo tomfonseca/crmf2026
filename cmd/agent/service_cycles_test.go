@@ -48,6 +48,78 @@ func (l *cycleLog) Write(e runlog.Event) error {
 	}
 	return nil
 }
+
+type gatedCycleOps struct {
+	entered chan string
+	release chan struct{}
+}
+
+func (o *gatedCycleOps) call(ctx context.Context, name string) error {
+	o.entered <- name
+	select {
+	case <-o.release:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+func (o *gatedCycleOps) Observe(ctx context.Context, _ agentcontrol.Heartbeat) (agentcontrol.Config, error) {
+	seconds := 10
+	return agentcontrol.Config{HotInterval: &seconds, HeartbeatInterval: 60}, o.call(ctx, "beat")
+}
+func (o *gatedCycleOps) QueueOnce(ctx context.Context) error { return o.call(ctx, "queue") }
+
+func TestServiceIntervalChangeNeverInterruptsOrOverlapsActiveCycle(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ops := &gatedCycleOps{entered: make(chan string, 8), release: make(chan struct{})}
+	beats, queues := make(chan time.Time, 1), make(chan time.Time, 1)
+	changed := make(chan agentcontrol.Config, 1)
+	done := make(chan error, 1)
+	go func() {
+		done <- agentCycles(ctx, ops, agentcontrol.Heartbeat{}, &cycleLog{}, beats, queues, func(c agentcontrol.Config) { changed <- c }, nil)
+	}()
+	defer func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Error("active cycle did not quiesce")
+		}
+	}()
+	for i, want := range []string{"queue", "beat", "queue"} {
+		select {
+		case got := <-ops.entered:
+			if got != want {
+				t.Fatalf("got %s, want %s", got, want)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("lost pending cycle")
+		}
+		if i == 0 {
+			beats <- time.Time{}
+			queues <- time.Time{}
+		}
+		select {
+		case extra := <-ops.entered:
+			t.Fatal("overlapping operation", extra)
+		case <-time.After(30 * time.Millisecond):
+		}
+		if i == 2 {
+			break
+		} // cancellation must also quiesce this active tick
+		ops.release <- struct{}{}
+	}
+	select {
+	case c := <-changed:
+		if c.HotInterval == nil || *c.HotInterval != 10 || c.HeartbeatInterval != 60 {
+			t.Fatal("policy not passed to clock owner", c)
+		}
+	default:
+		t.Fatal("confirmed policy not applied before next queue")
+	}
+}
+
 func TestServiceDualCadencePrioritizesPresenceAndStopsQuiescent(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -57,7 +129,7 @@ func TestServiceDualCadencePrioritizesPresenceAndStopsQuiescent(t *testing.T) {
 	beats <- time.Time{}
 	queues <- time.Time{}
 	done := make(chan error, 1)
-	go func() { done <- agentCycles(ctx, ops, agentcontrol.Heartbeat{}, logs, beats, queues, nil) }()
+	go func() { done <- agentCycles(ctx, ops, agentcontrol.Heartbeat{}, logs, beats, queues, nil, nil) }()
 	for _, want := range []string{"queue", "beat", "queue"} {
 		select {
 		case got := <-ops.calls:
@@ -95,7 +167,7 @@ func TestServiceCyclesNoHeartbeatReplayOrLogBypass(t *testing.T) {
 			beats := make(chan time.Time, 2)
 			beats <- time.Time{}
 			beats <- time.Time{}
-			if e := agentCycles(context.Background(), ops, agentcontrol.Heartbeat{}, logs, beats, make(chan time.Time), nil); e == nil {
+			if e := agentCycles(context.Background(), ops, agentcontrol.Heartbeat{}, logs, beats, make(chan time.Time), nil, nil); e == nil {
 				t.Fatal("unconfirmed work accepted")
 			}
 			close(ops.calls)
@@ -119,7 +191,7 @@ func TestServiceStopCancelsActiveCycleBeforeReturn(t *testing.T) {
 	ops := &cycleOps{calls: make(chan string, 8), block: true}
 	done := make(chan error, 1)
 	go func() {
-		done <- agentCycles(ctx, ops, agentcontrol.Heartbeat{}, &cycleLog{}, make(chan time.Time), make(chan time.Time), nil)
+		done <- agentCycles(ctx, ops, agentcontrol.Heartbeat{}, &cycleLog{}, make(chan time.Time), make(chan time.Time), nil, nil)
 	}()
 	<-ops.calls
 	cancel()

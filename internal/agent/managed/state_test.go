@@ -2,6 +2,7 @@ package managed
 
 import (
 	"github.com/crmf/crmf/internal/shared/paircode"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -16,6 +17,18 @@ func TestInvalidCodeFixtureCannotReachEnrollment(t *testing.T) {
 	}
 }
 
+func TestProfileIntervalBoundsAndLegacy(t *testing.T) {
+	for _, seconds := range []int{10, 59, 60, 5400, 86400, -1, 0, 9, 86401} {
+		t.Run(strconv.Itoa(seconds), func(t *testing.T) {
+			p, e := ReadProfile(strings.NewReader(strings.Replace(profileJSON, `5400`, strconv.Itoa(seconds), 1)))
+			valid := seconds >= 10 && seconds <= 86400
+			if (e == nil) != valid || valid && p.IntervalSeconds != seconds {
+				t.Fatalf("interval %d: profile=%+v err=%v", seconds, p, e)
+			}
+		})
+	}
+}
+
 func TestProfileStrict(t *testing.T) {
 	if _, e := ReadProfile(strings.NewReader(profileJSON)); e != nil {
 		t.Fatal(e)
@@ -26,7 +39,7 @@ func TestProfileStrict(t *testing.T) {
 		strings.Replace(profileJSON, `"source":`, `"password":"secret","source":`, 1),
 		strings.Replace(profileJSON, `"host":`, `"Host":`, 1),
 		strings.Replace(profileJSON, `"source_store":4`, `"source_store":null`, 1),
-		strings.Replace(profileJSON, `5400`, `59`, 1),
+		strings.Replace(profileJSON, `5400`, `9`, 1),
 		strings.Replace(profileJSON, `https://example.invalid`, `http://example.invalid`, 1),
 		profileJSON + `{}`, strings.Repeat(" ", 4097) + profileJSON,
 	} {

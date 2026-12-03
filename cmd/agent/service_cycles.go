@@ -17,10 +17,6 @@ type serviceOperations interface {
 }
 type eventLog interface{ Write(runlog.Event) error }
 
-func presenceCycle(ctx context.Context, ops serviceOperations, h agentcontrol.Heartbeat, logs eventLog) error {
-	_, e := presenceCycleResult(ctx, ops, h, logs)
-	return e
-}
 func presenceCycleResult(ctx context.Context, ops serviceOperations, h agentcontrol.Heartbeat, logs eventLog) (agentcontrol.Config, error) {
 	if e := logs.Write(runlog.HeartbeatStarted); e != nil {
 		return agentcontrol.Config{}, e
@@ -57,15 +53,58 @@ func preparedCycle(ctx context.Context, ops serviceOperations, logs eventLog) er
 	return e
 }
 
+// scheduledAgentCycles owns both clocks in the same goroutine as all work.
+// Policy changes reset only the queue ticker, never the active operation or an
+// unchanged ticker (which would postpone every tick after a config read).
+func scheduledAgentCycles(ctx context.Context, ops interface {
+	serviceOperations
+	QueueInterval() time.Duration
+}, h agentcontrol.Heartbeat, logs eventLog, initial agentcontrol.Config) error {
+	beats := time.NewTimer(time.Duration(initial.HeartbeatInterval) * time.Second)
+	defer beats.Stop()
+	interval := ops.QueueInterval()
+	queues := time.NewTicker(interval)
+	defer queues.Stop()
+	updateQueue := func() {
+		if next := ops.QueueInterval(); next != interval {
+			interval = next
+			queues.Reset(interval)
+		}
+	}
+	return agentCycles(ctx, ops, h, logs, beats.C, queues.C, func(c agentcontrol.Config) {
+		beats.Reset(time.Duration(c.HeartbeatInterval) * time.Second)
+		updateQueue()
+	}, updateQueue)
+}
+
 // Starts only after the initial acknowledged heartbeat/readiness, with an
 // immediate prepared queue pass. Beat has priority if both timers are pending.
-// Long bounded raw I/O can delay presence: 60s cadence is not a hard realtime SLA.
+// Long bounded raw I/O can delay presence: its cadence is not a hard realtime SLA.
 // Every unconfirmed cycle stops, preserving old fail-closed queue semantics.
-func agentCycles(ctx context.Context, ops serviceOperations, h agentcontrol.Heartbeat, logs eventLog, beats, queues <-chan time.Time, afterBeat func()) error {
+func agentCycles(ctx context.Context, ops serviceOperations, h agentcontrol.Heartbeat, logs eventLog, beats, queues <-chan time.Time, afterBeat func(agentcontrol.Config), afterQueue func()) error {
 	if e := ctx.Err(); e != nil {
 		return e
 	}
-	if e := preparedCycle(ctx, ops, logs); e != nil {
+	runQueue := func() error {
+		if e := preparedCycle(ctx, ops, logs); e != nil {
+			return e
+		}
+		if afterQueue != nil {
+			afterQueue()
+		}
+		return nil
+	}
+	runBeat := func() error {
+		c, e := presenceCycleResult(ctx, ops, h, logs)
+		if e != nil {
+			return e
+		}
+		if afterBeat != nil {
+			afterBeat(c)
+		}
+		return nil
+	}
+	if e := runQueue(); e != nil {
 		return e
 	}
 	for {
@@ -74,11 +113,8 @@ func agentCycles(ctx context.Context, ops serviceOperations, h agentcontrol.Hear
 		}
 		select {
 		case <-beats:
-			if e := presenceCycle(ctx, ops, h, logs); e != nil {
+			if e := runBeat(); e != nil {
 				return e
-			}
-			if afterBeat != nil {
-				afterBeat()
 			}
 			continue
 		default:
@@ -87,14 +123,11 @@ func agentCycles(ctx context.Context, ops serviceOperations, h agentcontrol.Hear
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-beats:
-			if e := presenceCycle(ctx, ops, h, logs); e != nil {
+			if e := runBeat(); e != nil {
 				return e
 			}
-			if afterBeat != nil {
-				afterBeat()
-			}
 		case <-queues:
-			if e := preparedCycle(ctx, ops, logs); e != nil {
+			if e := runQueue(); e != nil {
 				return e
 			}
 		}

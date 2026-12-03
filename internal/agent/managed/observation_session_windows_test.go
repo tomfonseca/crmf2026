@@ -34,16 +34,18 @@ import (
 // Synthetic trusted TLS peer; native original DPAPI/files/SQLite remain real.
 // Server clock advances synthetically; host clock and real ERP are untouched.
 type observationPeer struct {
-	mu                     sync.Mutex
-	auth, heartbeats, gets int
-	lastHeartbeat          agentcontrol.Heartbeat
-	deny, near, lost       bool
-	rawLost                string
-	reserves, uploads      int
-	raw                    rawprotocol.Status
-	public                 ed25519.PublicKey
-	identity               rawprotocol.Identity
-	at, expiry             time.Time
+	mu                           sync.Mutex
+	auth, heartbeats, gets       int
+	lastHeartbeat                agentcontrol.Heartbeat
+	configInterval, beatInterval *int
+	configIntervalOnce           bool
+	deny, near, lost             bool
+	rawLost                      string
+	reserves, uploads            int
+	raw                          rawprotocol.Status
+	public                       ed25519.PublicKey
+	identity                     rawprotocol.Identity
+	at, expiry                   time.Time
 }
 
 func sessionFixture(t *testing.T) (*Store, *ObservationSession, *observationPeer) {
@@ -80,9 +82,13 @@ func sessionFixture(t *testing.T) (*Store, *ObservationSession, *observationPeer
 				_, _ = w.Write([]byte(`{"type":"denied","title":"denied","status":401}`))
 				return
 			}
-			c := agentcontrol.Config{Schema: 1, Identity: p.identity, ServerTime: p.at, SessionExpires: p.expiry, HeartbeatInterval: 60, Commands: []string{}}
+			c := agentcontrol.Config{Schema: 1, Identity: p.identity, ServerTime: p.at, SessionExpires: p.expiry, HeartbeatInterval: 60, Commands: []string{}, HotInterval: p.configInterval}
 			c.Version = c.Digest()
 			_ = json.NewEncoder(w).Encode(c)
+			if p.configIntervalOnce {
+				p.configInterval = nil
+				p.configIntervalOnce = false
+			}
 		case "/v1/devices/heartbeat":
 			body, e := io.ReadAll(io.LimitReader(r.Body, 4097))
 			if e != nil {
@@ -104,7 +110,7 @@ func sessionFixture(t *testing.T) (*Store, *ObservationSession, *observationPeer
 				}
 				return
 			}
-			c := agentcontrol.Config{Schema: 1, Identity: p.identity, ServerTime: p.at, SessionExpires: p.expiry, HeartbeatInterval: 60, Commands: []string{}}
+			c := agentcontrol.Config{Schema: 1, Identity: p.identity, ServerTime: p.at, SessionExpires: p.expiry, HeartbeatInterval: 60, Commands: []string{}, HotInterval: p.beatInterval}
 			c.Version = c.Digest()
 			_ = json.NewEncoder(w).Encode(c)
 			if p.near {

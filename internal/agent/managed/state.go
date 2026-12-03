@@ -112,7 +112,7 @@ func exactInstallation(raw []byte, names ...string) bool {
 	return exact(raw, append(names, "expected_device_id")...)
 }
 func validProfile(p Profile) bool {
-	if p.ExpectedDeviceID != nil && *p.ExpectedDeviceID == uuid.Nil || p.ExpectedTenantID == uuid.Nil || p.ExpectedStoreID == uuid.Nil || p.Source.Validate() != nil || p.IntervalSeconds < 60 || p.IntervalSeconds > 86400 {
+	if p.ExpectedDeviceID != nil && *p.ExpectedDeviceID == uuid.Nil || p.ExpectedTenantID == uuid.Nil || p.ExpectedStoreID == uuid.Nil || p.Source.Validate() != nil || p.IntervalSeconds < 10 || p.IntervalSeconds > 86400 {
 		return false
 	}
 	c, e := deviceclient.New(deviceclient.Config{Origin: p.Origin})
