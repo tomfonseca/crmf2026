@@ -61,7 +61,7 @@ func TestDashboardMigrationFromBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 	version, err := provider.GetDBVersion(ctx)
-	if err != nil || version != 3 {
+	if err != nil || version != 4 {
 		t.Fatalf("upgrade version=%d err=%v", version, err)
 	}
 	var value string
