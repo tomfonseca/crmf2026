@@ -230,12 +230,15 @@ carregamento e erro. Veja [escopo, referências e testes da prévia](docs/design
 make gen          # sqlc, oapi-codegen, clientes TypeScript
 make test         # Go, Python e Vitest
 make integration  # bancos locais, migrações idempotentes e leitor ERP sem escrita
-make lint         # Go, ESLint, Prettier, TypeScript, privacidade e Terraform fmt
+make lint         # Go, oxlint, Prettier, TypeScript, privacidade e Terraform fmt
 make build        # binários Go e SPAs
 make agent        # agent Windows amd64 e 386 (instalador: scripts/build_simple_installer.py)
 make security     # govulncheck e pnpm audit
 make stop         # para apenas o projeto crmf-dev, sem apagar volumes
 ```
+
+O CI roda `lint`, `test`, `build` e `security` separados em `-backend` e `-web`
+(por exemplo `make lint-web`), em jobs paralelos.
 
 Todos os alvos têm equivalente `python scripts/tasks.py <alvo>` para Windows
 sem Make. Após alterar fontes, `make dev` reconstrói as imagens; para front-end

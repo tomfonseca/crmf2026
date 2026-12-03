@@ -143,22 +143,39 @@ def auth_dev():
     print("Own-auth API enabled locally; no final users are provisioned. Business dashboards remain mocked.")
 
 
-def test():
+def test_backend():
     run("go", "test", "./...")
     run("python", "-m", "unittest", "discover", "-s", "tests", "-v")
+
+
+def test_web():
     run("pnpm", "--dir", "web", "test")
 
 
-def lint():
+def test():
+    test_backend()
+    test_web()
+
+
+def lint_backend():
     result = subprocess.run([shutil.which("gofmt", path=ENV["PATH"]), "-l", "cmd", "internal", "migrations"],
                             cwd=ROOT, env=ENV, capture_output=True, text=True, check=True)
     if result.stdout.strip():
         raise RuntimeError("Unformatted Go files:\n" + result.stdout)
     tool("golangci-lint", "run", "--timeout", "5m")
-    run("pnpm", "--dir", "web", "lint")
-    run("pnpm", "--dir", "web", "typecheck")
     run("python", "scripts/check_connector_sql.py")
     run("terraform", "fmt", "-check", "-recursive", "infra")
+
+
+def lint_web():
+    # oxlint (correctness + typescript + react) and prettier, then the type check.
+    run("pnpm", "--dir", "web", "lint")
+    run("pnpm", "--dir", "web", "typecheck")
+
+
+def lint():
+    lint_backend()
+    lint_web()
 
 
 def integration():
@@ -175,9 +192,17 @@ def agent():
             "-o", f"bin/windows-{arch}/agent.exe", "./cmd/agent", env=env)
 
 
-def build():
+def build_backend():
     run("go", "build", "./...")
+
+
+def build_web():
     run("pnpm", "--dir", "web", "build")
+
+
+def build():
+    build_backend()
+    build_web()
 
 
 def fmt():
@@ -186,9 +211,17 @@ def fmt():
     run("terraform", "fmt", "-recursive", "infra")
 
 
-def security():
+def security_backend():
     tool("govulncheck", "./...")
+
+
+def security_web():
     run("pnpm", "--dir", "web", "audit", "--audit-level=high")
+
+
+def security():
+    security_backend()
+    security_web()
 
 
 def check():
@@ -200,6 +233,10 @@ def check():
 
 if __name__ == "__main__":
     commands = {"dev": dev, "auth-dev": auth_dev, "mail-dev": mail_dev, "recovery-dev": recovery_dev, "stop": lambda: run("docker", "compose", "stop"), "test": test,
+                "test-backend": test_backend, "test-web": test_web,
+                "lint-backend": lint_backend, "lint-web": lint_web,
+                "build-backend": build_backend, "build-web": build_web,
+                "security-backend": security_backend, "security-web": security_web,
                 "integration": integration, "gen": gen, "lint": lint, "fmt": fmt,
                 "agent": agent, "build": build, "check": check, "security": security}
     if len(sys.argv) != 2 or sys.argv[1] not in commands:

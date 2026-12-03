@@ -5,32 +5,17 @@ on:
     branches: [main]
 permissions:
   contents: read
+# New pushes to a pull request replace its older runs. Runs on main are never
+# cancelled mid-flight: they can end in an automatic deploy (deploy-vps.yml).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  dashboard-demo:
+  # Everything below runs in parallel; the VPS deploy waits for all of them.
+  backend:
+    name: backend (gerado, lint, testes, build, segurança)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          package_json_file: web/package.json
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
-      - run: pnpm --dir web install --frozen-lockfile
-      - run: pnpm --dir web exec playwright install --with-deps chromium
-      - run: pnpm --dir web test:e2e
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: dashboard-browser-results
-          path: web/test-results/
-          retention-days: 7
-  foundation:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -53,14 +38,46 @@ jobs:
       - run: pnpm --dir web install --frozen-lockfile
       - run: make gen
       - run: git diff --exit-code -- internal web/packages/api-client/src
-      - run: make lint test build agent
+      - run: make lint-backend test-backend build-backend agent
+      - run: make security-backend
+  integration:
+    name: integration (bancos reais e captura de e-mail)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - run: make integration
       - name: Capture synthetic auth mail locally
         run: |
           python scripts/tasks.py mail-dev
           MAILPIT_TEST_URL=http://localhost:18025 go test -tags=integration ./internal/server/auth -run '^Test(AuthMailCapture|PasswordResetKernelMailpitRoundTrip|RecoveryQueueMailpitRoundTrip)$' -count=1
           MAILPIT_TEST_URL=http://localhost:18025 go test -tags=integration ./internal/server/httpapi -run '^TestHTTPSRecoveryRequestMailpitAndSamePasskey$' -count=1
-      - run: make security
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.76.2
+          image-ref: crmf-mailpit:local
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - if: always()
+        run: docker compose -f compose.yaml -f compose.mail.yaml logs --tail=50
+      - if: always()
+        run: docker compose -f compose.yaml -f compose.mail.yaml down
+  images:
+    name: images (build, teste do edge web e Trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - run: docker build -f deploy/Dockerfile -t crmf-server:ci .
       - run: docker build -f deploy/vps/Dockerfile.web -t crmf-web-edge:ci .
       - name: Test production web edge on loopback
@@ -93,20 +110,58 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
-      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+  web:
+    name: web (oxlint, prettier, tipos, testes, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          version: v0.76.2
-          image-ref: crmf-mailpit:local
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-      - if: always()
-        run: docker compose -f compose.yaml -f compose.mail.yaml logs --tail=50
-      - if: always()
-        run: docker compose -f compose.yaml -f compose.mail.yaml down
+          python-version: "3.12"
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm --dir web install --frozen-lockfile
+      - run: make lint-web test-web build-web security-web
+  web-e2e:
+    name: web-e2e (telas no navegador)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm --dir web install --frozen-lockfile
+      - id: playwright
+        run: echo "version=$(pnpm --dir web exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      # Browsers come from the cache when present; system libraries are always checked.
+      - run: pnpm --dir web exec playwright install --with-deps chromium
+      - run: pnpm --dir web test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dashboard-browser-results
+          path: web/test-results/
+          retention-days: 7
   deploy-vps:
     name: Publish validated main to VPS
-    needs: [dashboard-demo, foundation]
+    needs: [backend, integration, images, web, web-e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/deploy-vps.yml
     secrets: inherit

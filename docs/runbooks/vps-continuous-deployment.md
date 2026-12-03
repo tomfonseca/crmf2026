@@ -3,10 +3,11 @@
 ## Política
 
 Após um merge em `main`, o evento `push` executa o CI completo. Somente com
-`dashboard-demo` **e** `foundation` verdes, `ci.yml` chama `deploy-vps.yml`.
+os cinco jobs do CI verdes (`backend`, `integration`, `images`, `web` e
+`web-e2e`, que rodam em paralelo), `ci.yml` chama `deploy-vps.yml`.
 Não há aprovação manual por release web/API: a revisão/merge passa a ser a
 aprovação de publicação. PRs nunca recebem acesso SSH nem publicam artefatos.
-Push direto também dispara o fluxo; proteger `main` com PR obrigatório e os dois
+Push direto também dispara o fluxo; proteger `main` com PR obrigatório e os cinco
 checks é uma configuração de governança do GitHub, não alterada pelo workflow.
 
 Fluxo: **main → CI → build no runner → scans → transferência SSH → readiness →
