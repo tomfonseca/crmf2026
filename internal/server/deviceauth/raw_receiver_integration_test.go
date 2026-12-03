@@ -36,10 +36,22 @@ type rawFixture struct {
 	principal   deviceauth.Principal
 }
 
+// pairBound follows installer enrollment before pairing; legacy pairing alone
+// authenticates a device but grants no authority over an ERP source store.
+func (f *fixture) pairBound(t *testing.T) deviceauth.Principal {
+	t.Helper()
+	reserved := reserveInstaller(t, f, 4)
+	p := f.pair(t)
+	if p.DeviceID() != reserved {
+		t.Fatal("pairing did not preserve the source-bound enrollment")
+	}
+	return p
+}
+
 func rawSetup(t *testing.T) *rawFixture {
 	t.Helper()
 	f := setup(t)
-	p := f.pair(t)
+	p := f.pairBound(t)
 	a := f.access(t, p)
 	root := t.TempDir()
 	if e := os.Chmod(root, 0700); e != nil {
