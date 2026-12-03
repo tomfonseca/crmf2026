@@ -45,15 +45,48 @@ func TestEmbeddedOpenAPIMatchesAnnouncement(t *testing.T) {
 	if err = schema.Value.VisitJSON(object); err == nil {
 		t.Fatal("OpenAPI allows caller-selected tenant")
 	}
-	if len(doc.Paths.Map()) != 13 || doc.Paths.Find("/healthz") == nil {
+	// Keep an explicit method/path allowlist: a stale path count must neither
+	// reject implemented handlers nor silently admit an unrelated new surface.
+	expected := map[string][]string{
+		"/healthz":                                        {"GET"},
+		"/v1/devices/pair":                                {"POST"},
+		"/v1/devices/challenge":                           {"POST"},
+		"/v1/devices/token":                               {"POST"},
+		"/v1/devices/pair-state/challenge":                {"POST"},
+		"/v1/devices/pair-state/confirm":                  {"POST"},
+		"/v1/devices/config":                              {"GET"},
+		"/v1/devices/heartbeat":                           {"POST"},
+		"/v1/devices/capture-authorization":               {"GET"},
+		"/v1/devices/install/prevalidate":                 {"POST"},
+		"/v1/devices/updater/heartbeats":                  {"POST"},
+		"/v1/devices/updater/heartbeats/{observation_id}": {"GET"},
+		"/v1/batches":                                     {"POST"},
+		"/v1/batches/by-request/{id}":                     {"GET"},
+		"/v1/batches/{id}":                                {"GET"},
+		"/v1/batches/{id}/content":                        {"PUT"},
+		"/v1/batches/{id}/complete":                       {"POST"},
+		"/v1/batches/{id}/processing":                     {"GET", "POST"},
+	}
+	if len(doc.Paths.Map()) != len(expected) {
 		t.Fatal("contract must contain only health and implemented isolated machine handlers")
+	}
+	for path, methods := range expected {
+		item := doc.Paths.Find(path)
+		if item == nil || len(item.Operations()) != len(methods) {
+			t.Fatalf("implemented contract methods differ for %s", path)
+		}
+		for _, method := range methods {
+			if item.Operations()[method] == nil {
+				t.Fatalf("implemented contract missing %s %s", method, path)
+			}
+		}
 	}
 	for _, path := range []string{"/v1/devices/pair", "/v1/devices/challenge", "/v1/devices/token", "/v1/devices/pair-state/challenge", "/v1/devices/pair-state/confirm"} {
 		if doc.Paths.Find(path) == nil {
 			t.Fatal("implemented device contract missing")
 		}
 	}
-	for _, path := range []string{"/v1/devices/config", "/v1/devices/heartbeat"} {
+	for _, path := range []string{"/v1/devices/config", "/v1/devices/heartbeat", "/v1/devices/capture-authorization", "/v1/devices/updater/heartbeats", "/v1/devices/updater/heartbeats/{observation_id}"} {
 		item := doc.Paths.Find(path)
 		if item == nil {
 			t.Fatal("implemented observation contract missing")
@@ -67,7 +100,7 @@ func TestEmbeddedOpenAPIMatchesAnnouncement(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"/v1/batches", "/v1/batches/by-request/{id}", "/v1/batches/{id}", "/v1/batches/{id}/content", "/v1/batches/{id}/complete"} {
+	for _, path := range []string{"/v1/batches", "/v1/batches/by-request/{id}", "/v1/batches/{id}", "/v1/batches/{id}/content", "/v1/batches/{id}/complete", "/v1/batches/{id}/processing"} {
 		item := doc.Paths.Find(path)
 		if item == nil {
 			t.Fatal("implemented isolated raw reception contract missing")
