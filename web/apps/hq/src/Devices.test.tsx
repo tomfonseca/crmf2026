@@ -66,7 +66,8 @@ function setup(
 }
 test("queries only the selected store and shows registration without inventing telemetry or write actions", async () => {
   const { devices } = setup(async () => ({ items: [row] }));
-  await screen.findByRole("option", { name: /S1/ });
+  // Allow initial query/render readiness on a loaded Windows host.
+  await screen.findByRole("option", { name: /S1/ }, { timeout: 3000 });
   expect(devices.list).not.toHaveBeenCalled();
   fireEvent.change(
     screen.getByRole("combobox", { name: "Loja dos dispositivos" }),
