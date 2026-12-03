@@ -84,6 +84,10 @@ func (s *Service) charge(ctx context.Context, token string) error {
 // store, core module, one civil day: hot=today, cold=yesterday. No historical
 // lookback, past_due grace, billing assumption or incomplete rule is invented.
 func (s *Service) policy(ctx context.Context, tx pgx.Tx, p deviceauth.Principal, a batchmeta.Announcement) error {
+	// v2 habilitado na E06/E08
+	if a.Version != 1 {
+		return ErrInvalid
+	}
 	limits, e := app.LockDevicePairingPolicy(ctx, tx, p.TenantID())
 	if errors.Is(e, app.ErrStoreNetworkUnavailable) {
 		return ErrDenied

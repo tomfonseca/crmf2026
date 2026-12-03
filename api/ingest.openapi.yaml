@@ -680,7 +680,7 @@ components:
       properties:
         schema_version:
           type: integer
-          enum: [1]
+          enum: [1, 2]
         stream:
           type: string
           enum: [sales_items]
@@ -709,6 +709,32 @@ components:
         connector_version:
           type: string
           pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
+        mode:
+          type: string
+          enum: [snapshot, delta]
+          description: >-
+            Required only in v2; forbidden in v1. Snapshot requires both watermarks
+            to be zero. Delta requires watermark_to > watermark_from, or equality
+            only when row_count is zero. Decode is authoritative; the receiver
+            currently accepts only v1.
+        watermark_from:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9223372036854775807
+          description: >-
+            Required only in v2; forbidden in v1. Exclusive last confirmed
+            movment_id. Must be zero in snapshot mode. Decode is authoritative.
+        watermark_to:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9223372036854775807
+          description: >-
+            Required only in v2; forbidden in v1. Inclusive largest included
+            movment_id, at least watermark_from. Must be zero in snapshot mode;
+            equality in delta is allowed only when row_count is zero.
+            Decode is authoritative.
     Health:
       type: object
       required: [status]
