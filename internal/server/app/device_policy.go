@@ -60,6 +60,36 @@ func DevicePolicy(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (*DevicePoli
 	return &DevicePolicySnapshot{IntervalSeconds: limits.SyncIntervalSeconds(), HistoryFrom: from, Realtime: limits.RequireModule("realtime") == nil}, nil
 }
 
+// DeviceDeltaCaptureAuthorized evaluates live delta eligibility under the caller's
+// WithSession binding/tenant lock. IDs must come from that session, not HTTP.
+// Keep this separate from observation policy: suspended devices can still report
+// presence. No past_due grace or implicit ERP store binding is invented here.
+func DeviceDeltaCaptureAuthorized(ctx context.Context, tx pgx.Tx, tenant, store, device uuid.UUID) (bool, error) {
+	limits, e := deviceLimits(ctx, tx, tenant)
+	if e != nil || limits == nil {
+		return false, e
+	}
+	if limits.RequireModule("core") != nil {
+		return false, nil
+	}
+	var allowed bool
+	e = tx.QueryRow(ctx, `SELECT EXISTS(
+ SELECT 1 FROM core.tenants t
+ JOIN core.tenant_provisioning provision ON provision.tenant_id=t.id
+ JOIN core.subscriptions sub ON sub.tenant_id=t.id
+ JOIN core.stores st ON st.tenant_id=t.id
+ JOIN core.device_enrollments enrollment ON enrollment.tenant_id=t.id AND enrollment.store_id=st.id
+ WHERE t.id=$1 AND st.id=$2 AND enrollment.id=$3
+ AND t.status IN ('trial','active') AND t.schema_version>=4 AND provision.state='ready'
+ AND sub.status IN ('trialing','active') AND st.status='active' AND st.timezone='America/Sao_Paulo'
+ AND enrollment.status='paired' AND enrollment.source_store>0
+ )`, tenant, store, device).Scan(&allowed)
+	if e != nil {
+		return false, ErrPlanUnavailable
+	}
+	return allowed, nil
+}
+
 func historyFrom(now time.Time, months int) (string, error) {
 	// app embeds time/tzdata, so Windows hosts do not need a zoneinfo install.
 	zone, e := time.LoadLocation("America/Sao_Paulo")

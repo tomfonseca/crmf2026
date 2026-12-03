@@ -1,4 +1,4 @@
-// Package agentcontrol defines observation-only machine configuration v1.
+// Package agentcontrol defines negotiated machine configuration v1.
 // Server time is control-plane PostgreSQL time, NOT an ERP business clock.
 package agentcontrol
 
@@ -21,8 +21,8 @@ import (
 
 var ErrInvalid = errors.New("device operational message invalid; preserve original identity and state")
 
-// V1 cannot authorize extraction, commands, connector installation or deletion.
-// Supporting such operations needs an explicitly verified, versioned contract.
+// Legacy v1 is observation-only. Extended policy may authorize delta capture
+// after explicit delta-sync-v1 negotiation; commands/connectors stay disabled.
 type Config struct {
 	Schema int `json:"schema_version"`
 	rawprotocol.Identity
@@ -81,6 +81,11 @@ func (c Config) Digest() string {
 	if c.Realtime != nil {
 		b = append(b, []byte("\x00realtime="+strconv.FormatBool(*c.Realtime))...)
 	}
+	// Preserve every observation-only digest, including effective-policy-v1.
+	// Capture authority must change the digest independently of plan fields.
+	if c.CaptureAuthorized {
+		b = append(b, []byte("\x00delta-sync-v1:capture=true")...)
+	}
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
@@ -91,7 +96,7 @@ func (c Config) Valid() bool {
 			return false
 		}
 	}
-	return c.Schema == 1 && c.Identity.Valid() && !c.ServerTime.IsZero() && !c.SessionExpires.IsZero() && c.ServerTime.Location() == time.UTC && c.SessionExpires.Location() == time.UTC && c.SessionExpires.After(c.ServerTime) && c.SessionExpires.Sub(c.ServerTime) <= 15*time.Minute && (c.HotInterval == nil || *c.HotInterval > 0 && *c.HotInterval <= 2147483647) && c.HeartbeatInterval == 60 && !c.CaptureAuthorized && !c.ConnectorAvailable && c.Commands != nil && len(c.Commands) == 0 && c.Version == c.Digest()
+	return c.Schema == 1 && c.Identity.Valid() && !c.ServerTime.IsZero() && !c.SessionExpires.IsZero() && c.ServerTime.Location() == time.UTC && c.SessionExpires.Location() == time.UTC && c.SessionExpires.After(c.ServerTime) && c.SessionExpires.Sub(c.ServerTime) <= 15*time.Minute && (c.HotInterval == nil || *c.HotInterval > 0 && *c.HotInterval <= 2147483647) && c.HeartbeatInterval == 60 && (!c.CaptureAuthorized || c.HistoryFrom != nil && c.Realtime != nil && c.HotInterval != nil) && !c.ConnectorAvailable && c.Commands != nil && len(c.Commands) == 0 && c.Version == c.Digest()
 }
 func object(data []byte, keys ...string) (map[string]json.RawMessage, error) {
 	return objectOptional(data, nil, keys...)

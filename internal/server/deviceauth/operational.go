@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"os"
 	"time"
 
 	"github.com/crmf/crmf/internal/server/app"
@@ -12,8 +13,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Configuration returns observation-only policy and a PostgreSQL clock sample,
-// never an ERP time/window, admission, signed connector or update health proof.
+// Configuration returns legacy observation-only policy and a PostgreSQL clock
+// sample. Delta capture requires explicit per-request capability negotiation.
 func (s *Service) Configuration(ctx context.Context, token string) (agentcontrol.Config, error) {
 	return s.ConfigurationWithCapabilities(ctx, token, agentcontrol.ConfigCapabilities{})
 }
@@ -70,7 +71,7 @@ func (s *Service) operational(ctx context.Context, token string, h *agentcontrol
 		var policy *app.DevicePolicySnapshot
 		var interval *int
 		var e error
-		if capabilities.EffectivePolicy {
+		if capabilities.EffectivePolicy || capabilities.DeltaSync {
 			policy, e = app.DevicePolicy(ctx, tx, p.TenantID())
 			if policy != nil {
 				interval = &policy.IntervalSeconds
@@ -93,6 +94,12 @@ func (s *Service) operational(ctx context.Context, token string, h *agentcontrol
 		if policy != nil {
 			result.HistoryFrom = &policy.HistoryFrom
 			result.Realtime = &policy.Realtime
+		}
+		if capabilities.DeltaSync && policy != nil && os.Getenv("CRMF_DELTA_SYNC_ENABLED") == "1" {
+			result.CaptureAuthorized, e = app.DeviceDeltaCaptureAuthorized(ctx, tx, p.TenantID(), p.StoreID(), p.DeviceID())
+			if e != nil {
+				return ErrUnavailable
+			}
 		}
 		result.Version = result.Digest()
 		if !result.Valid() {
