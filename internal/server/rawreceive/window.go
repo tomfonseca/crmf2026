@@ -5,6 +5,7 @@ import (
 	"github.com/crmf/crmf/internal/batchmeta"
 	"github.com/crmf/crmf/internal/server/deviceauth"
 	"github.com/crmf/crmf/internal/shared/rawprotocol"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"time"
 )
@@ -20,14 +21,19 @@ type Window struct {
 
 // CaptureAuthorization requires an explicit server window as well as current
 // device/session, subscription, store and immutable source binding admission.
-func (s *Service) CaptureAuthorization(ctx context.Context, token string) (rawprotocol.CaptureAuthorization, error) {
-	var a rawprotocol.CaptureAuthorization
+func (s *Service) CaptureAuthorization(ctx context.Context, token string) (a rawprotocol.CaptureAuthorization, resultErr error) {
+	started := time.Now()
 	if s.window == nil {
+		// Preserve the legacy denial, but never allow an uncharged event flood.
+		if s.charge(ctx, token) == nil {
+			s.record(ctx, token, "capture_authorization", started, ErrDenied, "", uuid.Nil, uuid.Nil)
+		}
 		return a, ErrDenied
 	}
 	if e := s.charge(ctx, token); e != nil {
 		return a, e
 	}
+	defer func() { s.record(ctx, token, "capture_authorization", started, resultErr, "", uuid.Nil, uuid.Nil) }()
 	_, e := s.auth.WithSession(ctx, token, func(tx pgx.Tx, p deviceauth.Principal) error {
 		w := s.window
 		announcement := batchmeta.Announcement{Track: w.Track, WindowFrom: w.Day, WindowTo: w.Day, ConnectorVersion: s.connector, Size: 1}

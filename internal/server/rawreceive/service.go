@@ -135,13 +135,16 @@ func (s *Service) policy(ctx context.Context, tx pgx.Tx, p deviceauth.Principal,
 
 // Reserve consumes no payload. RequestID must be persisted by the caller BEFORE
 // sending. A lost response is resolved with ByRequest, never automatic POST replay.
-func (s *Service) Reserve(ctx context.Context, token string, requestID uuid.UUID, input io.Reader) (Status, error) {
+func (s *Service) Reserve(ctx context.Context, token string, requestID uuid.UUID, input io.Reader) (result Status, resultErr error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	var zero Status
 	if e := s.charge(ctx, token); e != nil {
 		return zero, e
 	}
+	started := time.Now()
+	var detail string
+	defer func() { s.record(ctx, token, "reserve", started, resultErr, detail, requestID, result.BatchID) }()
 	a, e := batchmeta.Decode(input)
 	if e != nil || requestID == uuid.Nil {
 		return zero, ErrInvalid
@@ -153,6 +156,9 @@ func (s *Service) Reserve(ctx context.Context, token string, requestID uuid.UUID
 	}
 	principal, e := s.auth.WithSession(ctx, token, func(tx pgx.Tx, p deviceauth.Principal) error {
 		if e := s.policy(ctx, tx, p, a); e != nil {
+			if errors.Is(e, ErrDenied) {
+				detail = s.policyEventCode(ctx, tx, a)
+			}
 			return e
 		}
 		// All reservations count forever, including incomplete ones. No expiry,
@@ -234,7 +240,7 @@ func transition(ctx context.Context, tx pgx.Tx, id uuid.UUID, from, to string) e
 // Inspect is live-device authenticated but does not require billing admission:
 // pausing a plan must not hide an already conserved batch. Missing bytes while
 // uploading do not authorize replay. Every positive result rehashes the file.
-func (s *Service) Inspect(ctx context.Context, token string, id uuid.UUID, byRequest bool) (Status, error) {
+func (s *Service) Inspect(ctx context.Context, token string, id uuid.UUID, byRequest bool) (result Status, resultErr error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	var zero Status
@@ -242,6 +248,14 @@ func (s *Service) Inspect(ctx context.Context, token string, id uuid.UUID, byReq
 	if e := s.charge(ctx, token); e != nil {
 		return zero, e
 	}
+	started := time.Now()
+	defer func() {
+		requestID, receptionID := r.status.RequestID, id
+		if byRequest {
+			requestID, receptionID = id, r.status.BatchID
+		}
+		s.record(ctx, token, "inspect", started, resultErr, "", requestID, receptionID)
+	}()
 	if id == uuid.Nil {
 		return zero, ErrInvalid
 	}
@@ -263,13 +277,17 @@ func (s *Service) Inspect(ctx context.Context, token string, id uuid.UUID, byReq
 // uncertain attempts never revert to reserved. Keep the sealed local payload.
 // A native HTTP ingress MUST also impose read deadlines; context alone cannot
 // interrupt an arbitrary io.Reader. No replacement, range resume or body retry.
-func (s *Service) Upload(ctx context.Context, token string, id uuid.UUID, input io.Reader) (Status, error) {
+func (s *Service) Upload(ctx context.Context, token string, id uuid.UUID, input io.Reader) (result Status, resultErr error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	var zero Status
 	if e := s.charge(ctx, token); e != nil {
 		return zero, e
 	}
+	started := time.Now()
+	var detail string
+	var requestID uuid.UUID
+	defer func() { s.record(ctx, token, "upload", started, resultErr, detail, requestID, id) }()
 	if id == uuid.Nil || input == nil {
 		return zero, ErrInvalid
 	}
@@ -278,10 +296,14 @@ func (s *Service) Upload(ctx context.Context, token string, id uuid.UUID, input 
 		if e != nil {
 			return e
 		}
+		requestID = r.status.RequestID
 		if r.status.State != "reserved" {
 			return ErrConflict
 		}
 		if e = s.policy(ctx, tx, p, r.status.Announcement); e != nil {
+			if errors.Is(e, ErrDenied) {
+				detail = s.policyEventCode(ctx, tx, r.status.Announcement)
+			}
 			return e
 		}
 		if e = s.verify(ctx, &r); e != nil {
@@ -303,9 +325,14 @@ func (s *Service) Upload(ctx context.Context, token string, id uuid.UUID, input 
 			return ErrConflict
 		}
 		if e = s.policy(ctx, tx, p, r.status.Announcement); e != nil {
+			if errors.Is(e, ErrDenied) {
+				detail = s.policyEventCode(ctx, tx, r.status.Announcement)
+			}
 			return e
 		}
-		if _, e = s.raw.Put(ctx, r.ref, r.data, input); e != nil {
+		body := observeBody(input)
+		if _, e = s.raw.Put(ctx, r.ref, r.data, body); e != nil {
+			detail = body.code(ctx, r.data.Size, r.data.SHA256)
 			return ErrUncertain
 		}
 		if e = s.verify(ctx, &r); e != nil || !r.status.RawVerified {
@@ -322,7 +349,7 @@ func (s *Service) Upload(ctx context.Context, token string, id uuid.UUID, input 
 
 // Complete explicitly reconciles a sealed receipt after a failed/unknown DB
 // acknowledgement. It never uploads, adopts an orphan or restarts extraction.
-func (s *Service) Complete(ctx context.Context, token string, id uuid.UUID) (Status, error) {
+func (s *Service) Complete(ctx context.Context, token string, id uuid.UUID) (result Status, resultErr error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	var zero Status
@@ -330,6 +357,9 @@ func (s *Service) Complete(ctx context.Context, token string, id uuid.UUID) (Sta
 	if e := s.charge(ctx, token); e != nil {
 		return zero, e
 	}
+	started := time.Now()
+	var detail string
+	defer func() { s.record(ctx, token, "complete", started, resultErr, detail, r.status.RequestID, id) }()
 	if id == uuid.Nil {
 		return zero, ErrInvalid
 	}
@@ -343,6 +373,9 @@ func (s *Service) Complete(ctx context.Context, token string, id uuid.UUID) (Sta
 			return ErrConflict
 		}
 		if e = s.policy(ctx, tx, p, r.status.Announcement); e != nil {
+			if errors.Is(e, ErrDenied) {
+				detail = s.policyEventCode(ctx, tx, r.status.Announcement)
+			}
 			return e
 		}
 		if e = s.verify(ctx, &r); e != nil || !r.status.RawVerified {
