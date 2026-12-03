@@ -18,14 +18,47 @@ type SyncState struct {
 	Day       string
 	StartDay  string
 	Hours     map[string][24]ConfirmedHour
+	// Pass survives cycle/service boundaries. Its cursor advances only with a receipt.
+	Pass *HourPass `json:",omitempty"`
+	// Verify retains completed passes for a fresh checksum read next cycle,
+	// including passes finishing after their original day has rolled over.
+	Verify map[string][24]bool `json:",omitempty"`
 }
 
-// SyncPatch is attached before sending. Only a final hour page may carry Hour.
-// A missing patch after a crash is safe: confirm the watermark, repeat the hour.
+// HourPass pins the checksum observed at the beginning of this pass, not the
+// changing checksum seen by later cycles. Empty Time/ID means no confirmed rows.
+type HourPass struct {
+	Day       string
+	Hour      int
+	Reference rawsales.Checksum
+	Time      string
+	ID        int64
+}
+
+func (p HourPass) Valid() bool {
+	d, e := time.Parse(time.DateOnly, p.Day)
+	if e != nil || d.Format(time.DateOnly) != p.Day || d.Year() < 2000 || d.Year() > 2100 || p.Hour < 0 || p.Hour > 23 || p.Reference.Count < 0 || p.Reference.Count == 0 && (p.Reference.Sum != 0 || p.Reference.Xor != 0) {
+		return false
+	}
+	if p.Time == "" {
+		return p.ID == 0
+	}
+	stamp, e := time.Parse("2006-01-02 15:04:05", p.Time)
+	return e == nil && stamp.Format("2006-01-02 15:04:05") == p.Time && stamp.Format(time.DateOnly) == p.Day && stamp.Hour() == p.Hour && p.ID > 0
+}
+func (p HourPass) samePass(q HourPass) bool {
+	return p.Day == q.Day && p.Hour == q.Hour && p.Reference == q.Reference
+}
+
+// SyncPatch is attached before sending. Pass advances a durable hour cursor;
+// Finish confirms its original reference only on the last processed batch.
+// Day/Hour/Sum remain readable for pending batches produced before this fix.
 type SyncPatch struct {
-	Day  string
-	Hour *int
-	Sum  rawsales.Checksum
+	Day    string
+	Hour   *int
+	Sum    rawsales.Checksum
+	Pass   *HourPass `json:",omitempty"`
+	Finish bool      `json:",omitempty"`
 }
 
 // EnableSync is an additive, opt-in v1..v4 -> v5 migration under the spool lease.
@@ -110,6 +143,9 @@ func (s *Store) syncState(ctx context.Context) (SyncState, error) {
 	if s.db.QueryRowContext(ctx, "SELECT state FROM sync_state WHERE singleton=1").Scan(&data) != nil || json.Unmarshal([]byte(data), &state) != nil || state.Watermark < 0 || state.Hours == nil {
 		return SyncState{}, ErrState
 	}
+	if state.Pass != nil && !state.Pass.Valid() {
+		return SyncState{}, ErrState
+	}
 	return state, nil
 }
 
@@ -143,7 +179,7 @@ func (s *Store) SaveSyncObservation(ctx context.Context, day string, emptyHour *
 		}
 		previous := d.AddDate(0, 0, -1).Format(time.DateOnly)
 		for key := range st.Hours {
-			if key != day && key != previous {
+			if key != day && key != previous && st.Verify[key] == ([24]bool{}) {
 				delete(st.Hours, key)
 			}
 		}
@@ -156,6 +192,9 @@ func (s *Store) StageSync(ctx context.Context, id string, patch SyncPatch) error
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed || s.uncertain || s.schema < 5 {
+		return ErrState
+	}
+	if patch.Finish && patch.Pass == nil || patch.Pass != nil && (!patch.Pass.Valid() || patch.Hour != nil) {
 		return ErrState
 	}
 	if patch.Hour != nil {
@@ -217,6 +256,22 @@ func (s *Store) ConfirmSync(ctx context.Context, id string) error {
 		return ErrState
 	}
 	st.Watermark = max(st.Watermark, found.Announcement.WatermarkTo)
+	if patch.Pass != nil {
+		next := *patch.Pass
+		if !next.Valid() || st.Pass == nil || !st.Pass.samePass(next) || next.Day != found.Announcement.WindowFrom || next.ID <= found.Announcement.WatermarkFrom || next.ID > found.Announcement.WatermarkTo || next.Time < st.Pass.Time || (next.Time == st.Pass.Time && next.ID <= st.Pass.ID) {
+			return ErrState
+		}
+		st.Pass = &next
+		if patch.Finish {
+			h := st.Hours[next.Day]
+			h[next.Hour] = ConfirmedHour{true, next.Reference}
+			st.Hours[next.Day] = h
+			markSyncVerification(&st, next.Day, next.Hour)
+			st.Pass = nil
+		}
+	} else if patch.Finish {
+		return ErrState
+	}
 	if patch.Hour != nil {
 		if *patch.Hour < 0 || *patch.Hour > 23 {
 			return ErrState
@@ -224,6 +279,7 @@ func (s *Store) ConfirmSync(ctx context.Context, id string) error {
 		h := st.Hours[patch.Day]
 		h[*patch.Hour] = ConfirmedHour{true, patch.Sum}
 		st.Hours[patch.Day] = h
+		markSyncVerification(&st, patch.Day, *patch.Hour)
 	}
 	b, _ := json.Marshal(st)
 	tx, e := s.db.BeginTx(ctx, nil)

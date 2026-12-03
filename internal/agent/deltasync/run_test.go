@@ -20,6 +20,7 @@ import (
 
 type memorySource struct {
 	day               string
+	root              string
 	rows              []rawsales.Row
 	calls, deltaPages int
 	starts            []source.HourCursor
@@ -111,16 +112,18 @@ func (s *memorySource) HourPage(_ context.Context, day string, hour int, after s
 }
 func runnerFixture(t *testing.T) (*Runner, *memorySource, map[string]rawsales.Row) {
 	t.Helper()
-	local, e := spool.Create(t.Context(), filepath.Join(t.TempDir(), "spool"), 4)
+	root := filepath.Join(t.TempDir(), "spool")
+	local, e := spool.Create(t.Context(), root, 4)
 	if e != nil {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() { _ = local.Close() })
-	src := &memorySource{day: "2026-04-01"}
+	src := &memorySource{day: "2026-04-01", root: root}
 	facts := map[string]rawsales.Row{}
 	target := spool.TransferTarget{Origin: "https://fixture.invalid", Identity: rawprotocol.Identity{DeviceID: uuid.New(), TenantID: uuid.New(), StoreID: uuid.New()}}
 	r := &Runner{Local: local, Target: target, Source: src}
 	r.Send = func(ctx context.Context, id string) (spool.InlineRecord, error) {
+		local := r.Local
 		records, e := local.InlineTransfers(ctx)
 		if e != nil {
 			return spool.InlineRecord{}, e
@@ -153,11 +156,11 @@ func runnerFixture(t *testing.T) (*Runner, *memorySource, map[string]rawsales.Ro
 }
 func run(t *testing.T, r *Runner) {
 	t.Helper()
-	if e := r.Run(t.Context(), true, time.Minute); e != nil {
+	if e := r.Run(t.Context(), true, time.Hour); e != nil {
 		t.Fatal(e)
 	}
 }
-func TestLargeHourRestartAndNoPrematureConfirmation(t *testing.T) {
+func TestLargeHourContinuationAndNoPrematureConfirmation(t *testing.T) {
 	r, src, facts := runnerFixture(t)
 	for i := 1; i <= 2401; i++ {
 		src.rows = append(src.rows, fixtureRow(i, src.day))
@@ -179,8 +182,8 @@ func TestLargeHourRestartAndNoPrematureConfirmation(t *testing.T) {
 	src.starts = nil
 	r.BatchLimit = 20
 	run(t, r)
-	if len(src.starts) == 0 || src.starts[0] != (source.HourCursor{}) {
-		t.Fatal("interrupted hour did not restart")
+	if len(src.starts) == 0 || src.starts[0].ID != 1000 {
+		t.Fatal("interrupted hour did not continue from its confirmed cursor")
 	}
 	st, _ = r.Local.SyncState(t.Context())
 	if !st.Hours[src.day][10].Known || st.Hours[src.day][10].Sum != rawsales.Sum(src.rows) || len(facts) != 2401 {

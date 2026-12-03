@@ -25,7 +25,8 @@ type HoursPage struct {
 }
 
 // ReadHoursPage reads one bounded hour page in the usual SELECT-only RO/RR
-// session. A cycle interrupted between pages must restart the entire hour.
+// session. Cross-cycle continuation requires a durable receipt-confirmed cursor
+// and the original pass checksum; never persist the unconfirmed lookahead.
 func ReadHoursPage(ctx context.Context, c Config, password []byte, day string, hour int, after HourCursor, limit int) (HoursPage, error) {
 	return readHoursPage(ctx, c, password, day, hour, after, limit, openIncremental)
 }

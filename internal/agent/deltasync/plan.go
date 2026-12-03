@@ -56,7 +56,11 @@ func PreviousDay(day string) string {
 // Plan unions rows by movement ID (later observations win), separates civil
 // days, calculates metadata watermarks and enforces both physical batch limits.
 // Inputs are bounded pages, never an entire source day held in memory.
-func Plan(rows []rawsales.Row) ([]Batch, error) {
+func Plan(rows []rawsales.Row) ([]Batch, error) { return plan(rows, false) }
+
+// plan's chronological mode preserves contiguous hour prefixes even when a
+// page is split by the byte ceiling and IDs do not follow source timestamps.
+func plan(rows []rawsales.Row, chronological bool) ([]Batch, error) {
 	unique := map[int64]rawsales.Row{}
 	for _, r := range rows {
 		if r.Movement == nil || r.LocalTime == nil {
@@ -78,6 +82,9 @@ func Plan(rows []rawsales.Row) ([]Batch, error) {
 	}
 	sort.Slice(ids, func(i, j int) bool {
 		a, b := unique[ids[i]], unique[ids[j]]
+		if chronological && *a.LocalTime != *b.LocalTime {
+			return *a.LocalTime < *b.LocalTime
+		}
 		if (*a.LocalTime)[:10] != (*b.LocalTime)[:10] {
 			return (*a.LocalTime)[:10] < (*b.LocalTime)[:10]
 		}

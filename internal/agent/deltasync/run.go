@@ -3,6 +3,8 @@ package deltasync
 import (
 	"context"
 	"errors"
+	"sort"
+	"strconv"
 	"sync"
 	"time"
 
@@ -31,6 +33,8 @@ type Runner struct {
 	Overlap int64
 	// BatchLimit can lower (never increase) the hard limit for diagnostics/tests.
 	BatchLimit int
+	// Now is an optional monotonic cycle-budget clock, not an ERP date source.
+	Now func() time.Time
 }
 
 func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duration) (err error) {
@@ -42,19 +46,19 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 	if r.Local == nil || r.Source == nil || r.Send == nil || r.Overlap < 0 || interval <= 0 {
 		return ErrPlan
 	}
-	outer := ctx
-	ctx, cancel := context.WithTimeout(ctx, interval/2)
-	defer cancel()
-	defer func() {
-		if ctx.Err() != nil && outer.Err() == nil {
-			err = nil
-		}
-	}()
+	now := r.Now
+	if now == nil {
+		now = time.Now
+	}
+	deadline := now().Add(interval / 2)
+	// The cycle budget is a soft admission ceiling, never cancellation of the
+	// first batch. Caller/service cancellation still bounds every operation.
 	limit := r.BatchLimit
 	if limit <= 0 || limit > MaxBatches {
 		limit = MaxBatches
 	}
 	sent := 0
+	canStart := func() bool { return sent < limit && (sent == 0 || now().Before(deadline)) }
 	report, e := r.Local.Inspect(ctx)
 	if e != nil {
 		return e
@@ -91,7 +95,7 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 	// Recover every checkpoint before capturing another source snapshot.
 	for _, record := range report.Inline {
 		if record.InlineState == "pending" {
-			if sent >= limit {
+			if !canStart() {
 				return nil
 			}
 			sent++
@@ -110,7 +114,7 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 	if e = r.Local.PruneSync(ctx, time.Now()); e != nil {
 		return e
 	}
-	if sent >= limit {
+	if !canStart() {
 		return nil
 	}
 	st, e := r.Local.SyncState(ctx)
@@ -140,12 +144,12 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 	}
 	seen := map[string]bool{}
 	sendRows := func(rows []rawsales.Row, patch spool.SyncPatch) (bool, error) {
-		batches, e := Plan(rows)
+		batches, e := plan(rows, patch.Pass != nil)
 		if e != nil {
 			return false, e
 		}
 		for i, b := range batches {
-			if sent >= limit || ctx.Err() != nil {
+			if !canStart() || ctx.Err() != nil {
 				return false, ctx.Err()
 			}
 			lot, e := r.Local.Begin(ctx, b.Day)
@@ -171,7 +175,13 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 				return false, e
 			}
 			p := spool.SyncPatch{}
-			if i == len(batches)-1 {
+			if patch.Pass != nil {
+				next := *patch.Pass
+				last := b.Rows[len(b.Rows)-1]
+				next.Time = *last.LocalTime
+				next.ID, _ = strconv.ParseInt(*last.Movement, 10, 64)
+				p = spool.SyncPatch{Pass: &next, Finish: patch.Finish && i == len(batches)-1}
+			} else if i == len(batches)-1 {
 				p = patch
 			}
 			if e = r.Local.StageSync(ctx, record.LocalID, p); e != nil {
@@ -194,6 +204,61 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 		}
 		return true, nil
 	}
+	type hourKey struct {
+		day  string
+		hour int
+	}
+	completed := map[hourKey]bool{}
+	resumePass := func(pass spool.HourPass) (bool, error) {
+		cursor := source.HourCursor{Time: pass.Time, ID: pass.ID}
+		for {
+			if !canStart() || ctx.Err() != nil {
+				return false, ctx.Err()
+			}
+			page, e := r.Source.HourPage(ctx, pass.Day, pass.Hour, cursor, 1000)
+			if e != nil {
+				return false, e
+			}
+			if len(page.Rows) == 0 {
+				if page.Truncated {
+					return false, ErrPlan
+				}
+				if e = r.Local.FinishEmptySyncHour(ctx, pass); e != nil {
+					return false, e
+				}
+				completed[hourKey{pass.Day, pass.Hour}] = true
+				return true, nil
+			}
+			if page.Next == cursor {
+				return false, ErrPlan
+			}
+			done, e := sendRows(page.Rows, spool.SyncPatch{Pass: &pass, Finish: !page.Truncated})
+			if e != nil || !done {
+				return false, e
+			}
+			if !page.Truncated {
+				completed[hourKey{pass.Day, pass.Hour}] = true
+				return true, nil
+			}
+			// Read back the atomically receipt-confirmed cursor, never the lookahead.
+			state, e := r.Local.SyncState(ctx)
+			if e != nil || state.Pass == nil {
+				return false, ErrPlan
+			}
+			pass = *state.Pass
+			cursor = source.HourCursor{Time: pass.Time, ID: pass.ID}
+		}
+	}
+	// An active pass takes priority even if the ERP date or checksum changed.
+	if st.Pass != nil {
+		done, e := resumePass(*st.Pass)
+		if e != nil || !done {
+			return e
+		}
+		if !canStart() {
+			return nil
+		}
+	}
 	reconcile := func(sum source.DaySum) (bool, error) {
 		current, e := r.Local.SyncState(ctx)
 		if e != nil {
@@ -201,53 +266,60 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 		}
 		var expected [24]rawsales.Checksum
 		for _, h := range sum.Hours {
+			if h.Hour < 0 || h.Hour > 23 {
+				return false, ErrPlan
+			}
 			expected[h.Hour] = h.Sum
 		}
 		for _, hour := range ChangedHours(current, sum) {
-			cursor := source.HourCursor{}
-			var accumulated rawsales.Checksum
-			for {
-				if sent >= limit || ctx.Err() != nil {
-					return false, ctx.Err()
-				}
-				page, e := r.Source.HourPage(ctx, sum.Day, hour, cursor, 1000)
-				if e != nil {
+			if completed[hourKey{sum.Day, hour}] {
+				continue
+			}
+			if !canStart() || ctx.Err() != nil {
+				return false, ctx.Err()
+			}
+			pass, e := r.Local.BeginSyncHour(ctx, spool.HourPass{Day: sum.Day, Hour: hour, Reference: expected[hour]})
+			if e != nil {
+				return false, e
+			}
+			done, e := resumePass(pass)
+			if e != nil || !done {
+				return false, e
+			}
+		}
+		for hour, verify := range st.Verify[sum.Day] {
+			if verify && !completed[hourKey{sum.Day, hour}] {
+				if e = r.Local.AcknowledgeSyncHour(ctx, sum.Day, hour, expected[hour]); e != nil {
 					return false, e
 				}
-				add := rawsales.Sum(page.Rows)
-				accumulated.Count += add.Count
-				accumulated.Sum += add.Sum
-				accumulated.Xor ^= add.Xor
-				patch := spool.SyncPatch{}
-				// Mixed source snapshots cannot confirm a checksum they did not send.
-				final := !page.Truncated && accumulated == expected[hour]
-				if final {
-					patch = spool.SyncPatch{Day: sum.Day, Hour: &hour, Sum: expected[hour]}
-				}
-				if len(page.Rows) > 0 {
-					done, e := sendRows(page.Rows, patch)
-					if e != nil || !done {
-						return false, e
-					}
-				} else if final && accumulated.Count == 0 {
-					// No central deletion is claimed: remember the observed empty hour only.
-					if e = r.Local.SaveSyncObservation(ctx, sum.Day, &hour); e != nil {
-						return false, e
-					}
-				}
-				if !page.Truncated {
-					if !final {
-						return false, nil
-					}
-					break
-				}
-				if page.Next == cursor || len(page.Rows) == 0 {
-					return false, ErrPlan
-				}
-				cursor = page.Next
 			}
 		}
 		return true, nil
+	}
+	// A completed pass needs a later snapshot even if its day is no longer
+	// D0/D-1. Otherwise a midnight rollover could hide a changed sent prefix.
+	var verifyDays []string
+	for verifyDay, flags := range st.Verify {
+		if flags != ([24]bool{}) && verifyDay != day && (st.Day == day || verifyDay != PreviousDay(day)) {
+			verifyDays = append(verifyDays, verifyDay)
+		}
+	}
+	sort.Strings(verifyDays)
+	for _, verifyDay := range verifyDays {
+		sums, e := r.Source.DaySums(ctx, []string{verifyDay})
+		if e != nil {
+			return e
+		}
+		if len(sums) != 1 || sums[0].Day != verifyDay {
+			return ErrPlan
+		}
+		done, e := reconcile(sums[0])
+		if e != nil || !done {
+			return e
+		}
+		if !canStart() {
+			return nil
+		}
 	}
 	if st.Day != day && !first {
 		sums, e := r.Source.DaySums(ctx, []string{PreviousDay(day)})
@@ -289,7 +361,7 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 		if e != nil || !done {
 			return e
 		}
-		if !page.Truncated || sent >= limit {
+		if !page.Truncated || !canStart() {
 			return nil
 		}
 		if page.MaxID <= cursor {

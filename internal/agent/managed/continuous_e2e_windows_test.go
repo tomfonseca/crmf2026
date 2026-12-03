@@ -75,6 +75,7 @@ func TestContinuousMariaDBToInlineTLS(t *testing.T) {
 	}
 	ledger := map[uuid.UUID]accepted{}
 	rawFacts := map[string]rawsales.Row{}
+	writes := map[string]int{}
 	var summary salesbatch.Summary
 	lost := false
 	requests := 0
@@ -185,6 +186,9 @@ func TestContinuousMariaDBToInlineTLS(t *testing.T) {
 			receipt := rawprotocol.Processing{Processed: true, Receipt: rawprotocol.Status{Identity: config.Identity, BatchID: uuid.New(), RequestID: key, State: "raw_received", Announcement: a, RawOnly: true, RawVerified: true}}
 			// Atomic simulated central commit, BEFORE intentionally losing its ack.
 			rawFacts, summary = next, projected
+			for _, row := range rows {
+				writes[*row.Movement]++
+			}
 			ledger[key] = accepted{a, bytes.Clone(body), receipt}
 			if !lost {
 				lost = true
@@ -258,8 +262,8 @@ func TestContinuousMariaDBToInlineTLS(t *testing.T) {
 	mu.Lock()
 	config.CaptureAuthorized = true
 	mu.Unlock()
-	// Interrupt a real MariaDB hour at the one-batch ceiling. Reopen SQLite
-	// before the service cycle: it must restart the hour, not skip its suffix.
+	// Interrupt at one batch and restart the service/Store, not just SQLite.
+	// The next cycle must continue the suffix without replaying its first 1000 rows.
 	local, e := spool.Open(t.Context(), filepath.Join(s.root, "spool"), 4)
 	if e != nil {
 		t.Fatal(e)
@@ -278,14 +282,35 @@ func TestContinuousMariaDBToInlineTLS(t *testing.T) {
 	}
 	t.Logf("cycle partial-hour-cap1: %s", time.Since(start))
 	state, e := local.SyncState(t.Context())
-	if e != nil || state.Watermark != 1000 || state.Hours[day][10].Known {
+	if e != nil || state.Watermark != 1000 || state.Hours[day][10].Known || state.Pass == nil || state.Pass.ID != 1000 {
 		t.Fatal("premature hourly confirmation", e)
 	}
 	if e = local.Close(); e != nil {
 		t.Fatal(e)
 	}
 	rawClient.Close()
+	root := s.root
+	observations.Close()
+	if e = s.Close(); e != nil {
+		t.Fatal(e)
+	}
+	s, e = Open(t.Context(), root)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.Close()
+	observations, e = s.NewObservations(t.Context(), roots)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer observations.Close()
 	cycle("bootstrap-resume-2401")
+	mu.Lock()
+	prefixWrites := writes["1"]
+	mu.Unlock()
+	if prefixWrites != 1 {
+		t.Fatal("service restart replayed confirmed prefix", prefixWrites)
+	}
 	assert := func(rows int, net string) {
 		t.Helper()
 		mu.Lock()
