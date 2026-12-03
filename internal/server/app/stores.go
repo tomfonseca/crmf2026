@@ -44,6 +44,7 @@ type StoreCatalog struct {
 	pool        *pgxpool.Pool
 	received    *ReceivedSalesReader
 	enrollments *DeviceEnrollmentOptions
+	batchPools  StoreReadPools
 }
 
 func NewStoreCatalog(ctx context.Context, pool *pgxpool.Pool) (*StoreCatalog, error) {

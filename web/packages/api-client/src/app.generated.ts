@@ -480,6 +480,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/hq/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listHQSalesBatches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/batches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHQSalesBatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/hq/stores": {
         parameters: {
             query?: never;
@@ -710,6 +742,35 @@ export interface components {
             /** @enum {string} */
             validation: "unvalidated" | "complete" | "unavailable";
             group_key?: string | null;
+        };
+        /** @description Operational metadata of one raw sales reception. Processing failures are not recorded yet. */
+        HQSalesBatch: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tenant_id: string;
+            network_name: string;
+            /** Format: uuid */
+            store_id: string;
+            store_code: string;
+            store_name: string;
+            /** Format: uuid */
+            device_id: string;
+            device_name: string;
+            /** @enum {string} */
+            state: "receiving" | "received" | "processed";
+            /** Format: date-time */
+            received_at: string;
+            /** Format: date-time */
+            processed_at?: string;
+            window_from: string;
+            window_to: string;
+            /** Format: int64 */
+            size_bytes: number;
+            /** Format: int64 */
+            row_count: number;
+            connector_version: string;
+            sha256: string;
         };
         /** @description Operator-selected prototype batch; store totals, not personal KPIs or full-day coverage. */
         ReceivedSales: {
@@ -2285,6 +2346,58 @@ export interface operations {
                 };
             };
             default: components["responses"]["NetworkProblem"];
+        };
+    };
+    listHQSalesBatches: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                tenant_id?: string;
+                store_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest sales receptions in the period (at most 31 days); metadata only, no sales rows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["HQSalesBatch"][];
+                        truncated: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    getHQSalesBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One sales reception and its processing state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HQSalesBatch"];
+                };
+            };
+            default: components["responses"]["CatalogError"];
         };
     };
     listHQStores: {

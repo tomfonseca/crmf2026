@@ -678,6 +678,40 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Network'}
         default: {$ref: '#/components/responses/NetworkProblem'}
+  /v1/hq/batches:
+    get:
+      operationId: listHQSalesBatches
+      security: [{PlatformSession: []}]
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date-time}}
+        - {name: to, in: query, required: true, schema: {type: string, format: date-time}}
+        - {name: tenant_id, in: query, schema: {type: string, format: uuid}}
+        - {name: store_id, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Newest sales receptions in the period (at most 31 days); metadata only, no sales rows
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, truncated]
+                properties:
+                  items: {type: array, maxItems: 500, items: {$ref: '#/components/schemas/HQSalesBatch'}}
+                  truncated: {type: boolean}
+        default: {$ref: '#/components/responses/CatalogError'}
+  /v1/hq/batches/{id}:
+    get:
+      operationId: getHQSalesBatch
+      security: [{PlatformSession: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: One sales reception and its processing state
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HQSalesBatch'}
+        default: {$ref: '#/components/responses/CatalogError'}
   /v1/hq/stores:
     get:
       operationId: listHQStores
@@ -1027,6 +1061,28 @@ components:
         amount: {type: string}
         validation: {type: string, enum: [unvalidated, complete, unavailable]}
         group_key: {type: [string, 'null']}
+    HQSalesBatch:
+      type: object
+      description: Operational metadata of one raw sales reception. Processing failures are not recorded yet.
+      required: [id, tenant_id, network_name, store_id, store_code, store_name, device_id, device_name, state, received_at, window_from, window_to, size_bytes, row_count, connector_version, sha256]
+      properties:
+        id: {type: string, format: uuid}
+        tenant_id: {type: string, format: uuid}
+        network_name: {type: string}
+        store_id: {type: string, format: uuid}
+        store_code: {type: string}
+        store_name: {type: string}
+        device_id: {type: string, format: uuid}
+        device_name: {type: string}
+        state: {type: string, enum: [receiving, received, processed]}
+        received_at: {type: string, format: date-time}
+        processed_at: {type: string, format: date-time}
+        window_from: {type: string}
+        window_to: {type: string}
+        size_bytes: {type: integer, format: int64}
+        row_count: {type: integer, format: int64}
+        connector_version: {type: string}
+        sha256: {type: string}
     ReceivedSales:
       type: object
       description: Operator-selected prototype batch; store totals, not personal KPIs or full-day coverage.

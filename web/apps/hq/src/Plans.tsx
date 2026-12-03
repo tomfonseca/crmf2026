@@ -26,6 +26,8 @@ import { Networks } from "./Networks";
 import { Stores } from "./Stores";
 import { Devices } from "./Devices";
 import type { DeviceClient } from "./device-client";
+import type { BatchClient } from "./batches-client";
+import { SalesBatchDetail, SalesMonitor } from "./Batches";
 import { type StoreClient } from "./stores-client";
 import type { NetworkClient } from "./networks-client";
 import { Shell, type WorkspaceActions } from "./Shell";
@@ -63,6 +65,7 @@ export function CatalogHost(props: {
   networks?: NetworkClient;
   stores?: StoreClient;
   devices?: DeviceClient;
+  batches?: BatchClient;
   client: PlanClient;
   onExpired: () => void;
   theme: string;
@@ -119,6 +122,22 @@ export function CatalogHost(props: {
             canWrite={!support}
             stores={props.stores}
             client={props.devices}
+            navigate={navigate}
+            onExpired={props.onExpired}
+          />
+        ) : path.split("?")[0] === "/batches" ? (
+          <SalesMonitor
+            client={props.batches}
+            networks={props.networks}
+            stores={props.stores}
+            navigate={navigate}
+            onExpired={props.onExpired}
+          />
+        ) : /^\/batches\/[^/?]+$/.test(path) ? (
+          <SalesBatchDetail
+            key={path}
+            client={props.batches}
+            id={path.split("/")[2]}
             navigate={navigate}
             onExpired={props.onExpired}
           />

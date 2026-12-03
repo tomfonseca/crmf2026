@@ -72,6 +72,9 @@ func (r *ReceivedSalesReader) Read(ctx context.Context, store uuid.UUID) *Receiv
 func (s *StoreCatalog) WithReceivedSales(r *ReceivedSalesReader) *StoreCatalog {
 	copy := *s
 	copy.received = r
+	if r != nil {
+		copy.batchPools = r.pools
+	}
 	return &copy
 }
 func (d *Dashboard) WithReceivedSales(r *ReceivedSalesReader) *Dashboard {
