@@ -1,4 +1,4 @@
-# E03 — Implementado; validação Linux executada com falhas de regressão
+# E03 — Implementado; onze falhas Linux reproduzidas na base
 
 ## Identificação
 
@@ -56,9 +56,42 @@ Após autorização expressa, foi executada a suíte completa do script sales-in
 - Os três testes novos passaram: `TestDeviceRawEventsOutcomesAndNoReplay`, `TestDeviceRawEventsInsertFailureDoesNotChangeHTTP` e `TestDeviceRawEventsAppendOnlyRole`.
 - Os oito testes antigos TestDeviceRawReceiver falharam: `OpaqueConservationRestartAndNoReplay`, `FailedBodiesRemainOneShot`, `ReceiptSurvivesDatabaseFinishFailure`, `IsolationRevocationAndDurableRate`, `LivePolicyAndImmutableReservation`, `ConcurrentReservationAndUpload`, `ReservationBudget`, `AgentSpoolRealTLSAndBrowserGuards`. Os erros foram recusas de política (`raw reception outside enabled policy`, inclusive HTTP 403 no teste TLS); ReservationBudget esperava ErrLimit e recebeu ErrDenied.
 - As outras três falhas top-level foram `TestDeviceReceivedParquetProcessing` (recusa de política), `TestDeviceDurableTransferExplicitCompleteAfterSealedDatabaseFailure` ("local intent reset <nil>") e `TestDeviceDurableTransferSealedSpoolTLSAndLostAcknowledgements` ("transfer unconfirmed" nos três subcasos normal/lost_reservation_ack/lost_upload_ack).
-- Esses resultados são observações da regressão executada, não uma prova comparativa de que todas as falhas já existiam no commit-base. Os fixtures antigos e a política não foram alterados para tornar a suíte verde.
+- Os fixtures antigos e a política não foram alterados para tornar a suíte verde. A comparação posterior com o commit-base está documentada na próxima seção.
 - O harness device-auth foi executado integralmente para processing e reception, com seus próprios clusters descartáveis e limpeza. Os contêineres usaram --rm; nenhum contêiner desta execução foi mantido. Não houve uso do alvo genérico integration nem acesso ao ERP/banco real.
 - `git diff --exit-code -- tests/integration/sales-ingestion.sh tests/integration/agent-portable.sh`: passou, ambos permanecem intactos. A correção das referências versionadas continua fora deste ramo.
+
+## Comparação controlada com a base cee1340
+
+- Criado worktree temporário detached com `git worktree add ../crmf-base-check cee1340 --detach`.
+- Repetido exatamente o harness completo (archive, processing, reception), com o mesmo GO_BIN, opções de compilação/isolamento, cópia temporária externa alterando somente image= e referência `postgres@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37`. Confirmado que sales-ingestion.sh na base é idêntico ao do ramo E03. Sem filtros ou mudanças nos fontes.
+- Base: archive 11 PASS/0 FAIL; processing 7 PASS/0 FAIL; reception 50 PASS/11 FAIL; zero skips; saída global 1.
+- E03: archive 11 PASS/0 FAIL; processing 7 PASS/0 FAIL; reception 53 PASS/11 FAIL; zero skips; saída global 1. A diferença de três aprovados corresponde aos três novos TestDeviceRawEvents.
+- As onze falhas têm exatamente os mesmos nomes e mensagens diagnósticas (incluindo arquivo/linha) na base e na E03. Nenhuma falha exclusiva de qualquer dos dois conjuntos. A comparação desconsiderou somente os tempos de execução dos cabeçalhos PASS/FAIL.
+
+| Teste (falhou em ambos) | Diagnóstico idêntico na base e E03 |
+| --- | --- |
+| `TestDeviceRawReceiverOpaqueConservationRestartAndNoReplay` | `raw_receiver_integration_test.go:102: raw reception outside enabled policy` |
+| `TestDeviceRawReceiverFailedBodiesRemainOneShot` | `raw_receiver_integration_test.go:152: raw reception outside enabled policy` |
+| `TestDeviceRawReceiverReceiptSurvivesDatabaseFinishFailure` | `raw_receiver_integration_test.go:172: raw reception outside enabled policy` |
+| `TestDeviceRawReceiverIsolationRevocationAndDurableRate` | `raw_receiver_integration_test.go:203: raw reception outside enabled policy` |
+| `TestDeviceRawReceiverLivePolicyAndImmutableReservation` | `raw_receiver_integration_test.go:240: raw reception outside enabled policy` |
+| `TestDeviceRawReceiverConcurrentReservationAndUpload` | `raw_receiver_integration_test.go:287: raw reception outside enabled policy` |
+| `TestDeviceRawReceiverReservationBudget` | `raw_receiver_integration_test.go:325: expected zero result and raw reception budget exhausted; preserve sealed local batch, got raw reception outside enabled policy` |
+| `TestDeviceRawReceiverAgentSpoolRealTLSAndBrowserGuards` | `raw_receiver_integration_test.go:410: TLS reserve: 403 {"status":403,"title":"Recepção fora do perfil habilitado; preserve o lote local","type":"raw_policy_denied"}` |
+| `TestDeviceReceivedParquetProcessing` | `sales_ingestion_integration_test.go:72: raw reception outside enabled policy` |
+| `TestDeviceDurableTransferExplicitCompleteAfterSealedDatabaseFailure` | `transfer_finish_integration_test.go:35: local intent reset <nil>` |
+| `TestDeviceDurableTransferSealedSpoolTLSAndLostAcknowledgements` | `transfer_integration_test.go:101: durable send failed transfer unconfirmed; preserve sealed local batch and original identity; inspect explicitly; no automatic write retry`<br>`transfer_integration_test.go:124: positive explicit query failed transfer unconfirmed; preserve sealed local batch and original identity; inspect explicitly; no automatic write retry`<br>`transfer_integration_test.go:124: positive explicit query failed transfer unconfirmed; preserve sealed local batch and original identity; inspect explicitly; no automatic write retry` |
+
+### Causa provável, sem correção
+
+O fixture antigo parece desatualizado em relação à exigência de matrícula com vínculo de origem: `internal/server/deviceauth/raw_receiver_integration_test.go:39–42` chama setup e pair diretamente, sem reserveInstaller. O setup genérico (`service_integration_test.go:86–112`) cria plano/rede/loja/código, mas não cria matrícula. Já `internal/server/rawreceive/service.go:114–118`, igual na base e na E03, exige uma linha de core.device_enrollments com status paired e source_store > 0 e retorna ErrDenied quando ela não existe. Isso explica a recusa antes de chegar ao comportamento-alvo dos testes.
+
+Os testes de ingestão (`sales_ingestion_integration_test.go:24,72`) e transferência (`transfer_finish_integration_test.go:15,35`; `transfer_integration_test.go:88,101,124`) reutilizam rawSetup; a recusa na reserva é uma causa provável em cascata para ausência de upload e resultado unconfirmed. Os novos testes E03 usam reserveInstaller antes de pair (`raw_events_integration_test.go:24–26`) e passaram.
+
+Não há indício principal de data/fuso: o metadado do fixture (`raw_receiver_integration_test.go:63`) e a política (`rawreceive/service.go:99–100`) consultam a data do mesmo PostgreSQL em America/Sao_Paulo, sem dia fixo nesse caminho. A causa do fixture é inferida da leitura do código, não de uma alteração experimental; nenhuma correção ou mutação de teste foi aplicada.
+
+- Leituras desta comparação: scripts sales-ingestion da base/E03 e logs próprios; na base, trechos de rawreceive/service.go e dos testes raw_receiver, service, sales_ingestion, transfer_finish, transfer e install_preflight; na E03, trecho do novo fixture raw_events.
+- Cópia temporária externa removida; worktree removido com `git worktree remove ../crmf-base-check`, sem force, e ausência confirmada por git worktree list. Nenhum código, fixture ou script versionado corrigido.
 
 ## Leituras adicionais autorizadas utilizadas
 
@@ -71,7 +104,7 @@ Após autorização expressa, foi executada a suíte completa do script sales-in
 
 ## Pendente para o operador/líder
 
-- Investigar e tratar as 11 falhas da regressão Linux de reception antes do aceite global. Os novos testes E03 passaram, mas a suíte completa não está verde. A indisponibilidade da imagem foi superada nesta validação pela troca controlada autorizada; não há mais pendência de executar o harness nesta rodada.
+- As 11 falhas da regressão Linux de reception foram reproduzidas na base cee1340, com mensagens idênticas. Conforme instrução, nenhuma correção foi aplicada neste ramo. O líder deve considerar esse baseline ao decidir o aceite; a suíte global não está verde, mas nenhuma dessas onze falhas é exclusiva da E03. A execução e a comparação do harness desta rodada foram concluídas.
 - Tratar as duas falhas globais fora do diff antes de considerar o aceite global verde. Não houve tentativa de corrigir agente/Windows nesta etapa.
 - Integrar E01/00035 e repetir as migrações no fixture da rodada. Não existe migração fictícia 00035 neste ramo.
 - Sem execução do alvo genérico integration, conforme esclarecimento do usuário: ele não executa esse fixture e iniciaria serviços não necessários.
