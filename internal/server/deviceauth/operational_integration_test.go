@@ -160,7 +160,7 @@ func TestOperationalMissingPlanIsUnknownNotZeroAndBadOverrideFails(t *testing.T)
 	}
 	f.exec(t, `DELETE FROM core.subscriptions WHERE tenant_id=$1`, f.tenant)
 	config, e := f.service.Configuration(f.ctx, access.Token)
-	if e != nil || config.HotInterval != nil || config.CaptureAuthorized {
+	if e != nil || config.HotInterval != nil || config.HistoryFrom != nil || config.Realtime != nil || config.CaptureAuthorized {
 		t.Fatal("absent interval invented", e)
 	}
 }

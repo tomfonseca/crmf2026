@@ -57,7 +57,7 @@ func (s *Service) operational(ctx context.Context, token string, h *agentcontrol
 				return ErrUnavailable
 			}
 		}
-		interval, e := app.DeviceConfiguredInterval(ctx, tx, p.TenantID())
+		policy, e := app.DevicePolicy(ctx, tx, p.TenantID())
 		if e != nil {
 			return ErrUnavailable
 		}
@@ -68,7 +68,12 @@ func (s *Service) operational(ctx context.Context, token string, h *agentcontrol
 		if e != nil {
 			return ErrUnavailable
 		}
-		result = agentcontrol.Config{Schema: 1, Identity: rawprotocol.Identity{DeviceID: p.DeviceID(), TenantID: p.TenantID(), StoreID: p.StoreID()}, ServerTime: now.UTC(), SessionExpires: expiry.UTC(), HotInterval: interval, HeartbeatInterval: 60, Commands: []string{}}
+		result = agentcontrol.Config{Schema: 1, Identity: rawprotocol.Identity{DeviceID: p.DeviceID(), TenantID: p.TenantID(), StoreID: p.StoreID()}, ServerTime: now.UTC(), SessionExpires: expiry.UTC(), HeartbeatInterval: 60, Commands: []string{}}
+		if policy != nil {
+			result.HotInterval = &policy.IntervalSeconds
+			result.HistoryFrom = &policy.HistoryFrom
+			result.Realtime = &policy.Realtime
+		}
 		result.Version = result.Digest()
 		if !result.Valid() {
 			return ErrUnavailable

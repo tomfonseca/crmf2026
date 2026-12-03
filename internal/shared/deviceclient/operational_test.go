@@ -36,6 +36,9 @@ func observationFixture() agentcontrol.Config {
 }
 func TestOperationalSeparateCapabilityBoundTLSAndNoHostClockAuthority(t *testing.T) {
 	config := observationFixture()
+	from, realtime := "2026-05-01", true
+	config.HistoryFrom, config.Realtime = &from, &realtime
+	config.Version = config.Digest()
 	var gets, posts atomic.Int32
 	s, roots := tlsFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer synthetic-memory-token" || r.Header.Get("Cookie") != "" || r.URL.RawQuery != "" || r.ProtoMajor != 1 {
@@ -65,7 +68,7 @@ func TestOperationalSeparateCapabilityBoundTLSAndNoHostClockAuthority(t *testing
 	}
 	defer c.Close()
 	got, e := c.Configuration(context.Background(), "synthetic-memory-token")
-	if e != nil || got.Version != config.Version || got.CaptureAuthorized {
+	if e != nil || got.Version != config.Version || got.CaptureAuthorized || got.HistoryFrom == nil || *got.HistoryFrom != from || got.Realtime == nil || !*got.Realtime {
 		t.Fatal("config", e)
 	}
 	if _, e = c.Heartbeat(context.Background(), "synthetic-memory-token", agentcontrol.Heartbeat{Schema: 1, AgentVersion: "dev", Arch: "386"}); e != nil {

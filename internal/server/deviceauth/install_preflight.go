@@ -81,7 +81,7 @@ func (s *Service) PrevalidateInstallation(ctx context.Context, ip netip.Addr, co
 	d.Timezone = st.Timezone
 	d.ServerTime = d.ServerTime.UTC()
 	interval, e := app.DeviceConfiguredInterval(ctx, tx, d.TenantID)
-	if e != nil || interval == nil || *interval < 60 || *interval > 86400 {
+	if e != nil || interval == nil || *interval < 10 || *interval > 86400 {
 		return zero, ErrUnavailable
 	}
 	d.HotInterval = int32(*interval)

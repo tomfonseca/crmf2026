@@ -526,6 +526,13 @@ export interface components {
             session_expires_at: string;
             /** @description Configured plan/override interval or null; never capture admission */
             hot_interval_seconds: number | null;
+            /**
+             * Format: date
+             * @description Effective history start in America/Sao_Paulo from PostgreSQL clock; observation only
+             */
+            history_from?: string | null;
+            /** @description Effective realtime module entitlement; never capture admission */
+            realtime?: boolean | null;
             /** @enum {integer} */
             heartbeat_interval_seconds: 60;
             /** @enum {boolean} */
