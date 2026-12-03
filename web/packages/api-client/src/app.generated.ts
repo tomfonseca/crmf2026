@@ -1151,7 +1151,10 @@ export interface components {
             /** Format: int32 */
             price_cents: number;
             active: boolean;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Intervalo em segundos. Valores até 30 s exigem o módulo realtime habilitado, inclusive após overrides da assinatura.
+             */
             sync_interval_seconds: number;
             /** Format: int32 */
             history_months: number;

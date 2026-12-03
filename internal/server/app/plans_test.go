@@ -65,3 +65,38 @@ func TestPlanValidation(t *testing.T) {
 		}
 	}
 }
+
+// policyCases exercise the same boundaries through both catalog and effective limits.
+var policyCases = []struct {
+	name            string
+	sync, history   int32
+	realtime, valid bool
+}{
+	{"interval_below", 9, 1, true, false},
+	{"interval_min", 10, 1, true, true},
+	{"interval_max", 86400, 12, false, true},
+	{"interval_above", 86401, 12, true, false},
+	{"history_below", 60, 0, false, false},
+	{"history_min", 60, 1, false, true},
+	{"history_max", 60, 12, false, true},
+	{"history_above", 60, 13, false, false},
+	{"realtime_required_at_min", 10, 1, false, false},
+	{"realtime_required_at_30", 30, 1, false, false},
+	{"realtime_allowed_at_30", 30, 1, true, true},
+	{"no_realtime_at_31", 31, 1, false, true},
+}
+
+func TestCatalogPlanPolicyBounds(t *testing.T) {
+	for _, tc := range policyCases {
+		t.Run(tc.name, func(t *testing.T) {
+			d := PlanDetails{Name: "Synthetic", SyncIntervalSeconds: tc.sync, HistoryMonths: tc.history, Modules: []string{"core"}}
+			if tc.realtime {
+				d.Modules = append(d.Modules, "realtime")
+			}
+			err := validatePlanDetails(d)
+			if (tc.valid && err != nil) || (!tc.valid && !errors.Is(err, ErrInvalidPlan)) {
+				t.Fatalf("valid=%v, got %v", tc.valid, err)
+			}
+		})
+	}
+}

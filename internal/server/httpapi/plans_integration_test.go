@@ -159,6 +159,53 @@ func TestHQPlanCatalogPersistenceGuardsAndAudit(t *testing.T) {
 		t.Fatal("revoked grant retained catalog access")
 	}
 }
+func TestHQPlanPolicyRejectsInvalidWrites(t *testing.T) {
+	f := newHTTPFixture(t, false)
+	catalogPlatform(t, f, "platform_admin", nil)
+	code := "policy_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	t.Cleanup(func() { _, _ = f.admin.Exec(context.Background(), "DELETE FROM core.plans WHERE code=$1", code) })
+	response, data := f.request(t, "POST", "/v1/hq/plans", planPayload(code), true)
+	var plan appcontract.Plan
+	if err := json.Unmarshal(data, &plan); err != nil || response.StatusCode != 201 {
+		t.Fatal("create policy fixture")
+	}
+	for _, tc := range []struct {
+		name, field string
+		value       any
+	}{
+		{"interval_below", "sync_interval_seconds", 9},
+		{"interval_above", "sync_interval_seconds", 86401},
+		{"history_below", "history_months", 0},
+		{"history_above", "history_months", 13},
+		{"realtime_missing", "modules", []string{"core"}},
+	} {
+		for _, method := range []string{"POST", "PUT"} {
+			t.Run(method+"/"+tc.name, func(t *testing.T) {
+				body := planPayload(code)
+				if tc.name == "realtime_missing" {
+					body["sync_interval_seconds"] = 30
+				}
+				body[tc.field] = tc.value
+				path := "/v1/hq/plans"
+				if method == "PUT" {
+					path += "/" + plan.Id.String()
+					delete(body, "code")
+					body["version"] = 1
+				}
+				response, data := f.request(t, method, path, body, true)
+				var problem struct {
+					Type, Title string
+					Status      int
+				}
+				if err := json.Unmarshal(data, &problem); err != nil || response.StatusCode != 400 ||
+					problem.Type != "invalid_plan" || problem.Title != "Dados do plano inválidos" {
+					t.Fatalf("expected sanitized invalid plan, status=%d body=%s", response.StatusCode, data)
+				}
+			})
+		}
+	}
+}
+
 func TestCatalogPaginationIsBoundedAndStable(t *testing.T) {
 	f := newHTTPFixture(t, false)
 	catalogPlatform(t, f, "platform_admin", nil)

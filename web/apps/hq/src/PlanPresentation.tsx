@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Plan } from "./plans-client";
+import { intervalFields, type IntervalUnit } from "./plan-interval";
 import { Pill } from "./OperationalScreens";
 export function PlanIcon({
   name,
@@ -106,6 +107,14 @@ export function PlanFields({
   setUnlimitedStores: (v: boolean) => void;
   setUnlimitedUsers: (v: boolean) => void;
 }) {
+  const initial = intervalFields(original?.sync_interval_seconds);
+  const [sync, setSync] = useState(initial.value);
+  const [unit, setUnit] = useState<IntervalUnit>(initial.unit);
+  const [realtime, setRealtime] = useState(
+    original?.modules.includes("realtime") ?? false,
+  );
+  const factor = unit === "hours" ? 3600 : unit === "minutes" ? 60 : 1;
+  const seconds = Number(sync) * factor;
   return (
     <div className="plans-form-grid">
       <Card title="Identificação">
@@ -175,23 +184,37 @@ export function PlanFields({
             <input
               id="plan-sync"
               name="sync"
-              aria-label="Intervalo de sincronização (minutos)"
+              aria-label="Intervalo de sincronização"
               type="number"
-              min={1 / 60}
-              max={2147483647 / 60}
+              min={10 / factor}
+              max={86400 / factor}
               step="any"
               required
-              defaultValue={
-                original ? original.sync_interval_seconds / 60 : undefined
-              }
+              value={sync}
+              onChange={(e) => setSync(e.target.value)}
               aria-describedby="plan-sync-help"
             />
-            <span>minutos</span>
+            <select
+              name="syncUnit"
+              aria-label="Unidade do intervalo"
+              value={unit}
+              onChange={(e) => setUnit(e.target.value as IntervalUnit)}
+            >
+              <option value="seconds">segundos</option>
+              <option value="minutes">minutos</option>
+              <option value="hours">horas</option>
+            </select>
           </div>
           <small id="plan-sync-help">
-            Frequência de envio dos dados pela loja.
+            Frequência de envio dos dados pela loja: de 10 s a 24 h.
           </small>
         </div>
+        {sync.trim() && seconds > 0 && seconds <= 30 && !realtime && (
+          <small role="status">
+            Intervalos de até 30 s exigem o módulo realtime. O servidor validará
+            ao salvar.
+          </small>
+        )}
         <div className="plans-field">
           <label htmlFor="plan-history">Histórico disponível</label>
           <div className="plans-unit">
@@ -201,7 +224,7 @@ export function PlanFields({
               aria-label="Histórico (meses)"
               type="number"
               min={1}
-              max={2147483647}
+              max={12}
               step={1}
               required
               defaultValue={original?.history_months}
@@ -286,6 +309,11 @@ export function PlanFields({
                 aria-label={module}
                 disabled={module === "pulse"}
                 defaultChecked={original?.modules.includes(module)}
+                onChange={
+                  module === "realtime"
+                    ? (e) => setRealtime(e.target.checked)
+                    : undefined
+                }
               />
               <span>
                 <strong>{module}</strong> · {description}
@@ -322,13 +350,4 @@ export function PlanFields({
       </Card>
     </div>
   );
-}
-export function syncLabel(seconds: number) {
-  if (seconds % 86400 === 0)
-    return `${seconds / 86400} ${seconds === 86400 ? "dia" : "dias"}`;
-  if (seconds % 3600 === 0)
-    return `${seconds / 3600} ${seconds === 3600 ? "hora" : "horas"}`;
-  if (seconds % 60 === 0)
-    return `${seconds / 60} ${seconds === 60 ? "minuto" : "minutos"}`;
-  return `${seconds} ${seconds === 1 ? "segundo" : "segundos"}`;
 }

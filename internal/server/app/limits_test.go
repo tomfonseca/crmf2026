@@ -31,7 +31,7 @@ func TestCalculateLimits(t *testing.T) {
 		modules         []string
 	}{
 		{"base", "{}", 3, true, 180, 12, []string{"core", "realtime"}},
-		{"replace", `{"sync_interval_seconds":3600,"history_months":24,"max_stores":8,"max_users":50,"modules":["pulse","core","pulse"]}`, 8, true, 3600, 24, []string{"core", "pulse"}},
+		{"replace", `{"sync_interval_seconds":3600,"history_months":6,"max_stores":8,"max_users":50,"modules":["pulse","core","pulse"]}`, 8, true, 3600, 6, []string{"core", "pulse"}},
 		{"unlimited", `{"max_stores":null,"max_users":null}`, 0, false, 180, 12, []string{"core", "realtime"}},
 		{"empty_modules", `{"modules":[]}`, 3, true, 180, 12, []string{}},
 	} {
@@ -116,5 +116,44 @@ func TestRequireModuleFailsClosed(t *testing.T) {
 	var zero Limits
 	if !errors.Is(zero.RequireModule("core"), ErrModuleNotInPlan) {
 		t.Fatal("zero limits granted access")
+	}
+}
+
+func TestEffectivePlanPolicyBounds(t *testing.T) {
+	for _, tc := range policyCases {
+		t.Run(tc.name, func(t *testing.T) {
+			row := basePlan()
+			row.SyncIntervalSeconds, row.HistoryMonths = tc.sync, tc.history
+			row.Modules = []string{"core"}
+			if tc.realtime {
+				row.Modules = append(row.Modules, "realtime")
+			}
+			_, err := calculateLimits(row)
+			if (tc.valid && err != nil) || (!tc.valid && !errors.Is(err, ErrInvalidPlan)) {
+				t.Fatalf("valid=%v, got %v", tc.valid, err)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name, overrides string
+		valid           bool
+	}{
+		{"remove_realtime", `{"modules":["core"]}`, false},
+		{"replace_realtime", `{"modules":["realtime","core","realtime"]}`, true},
+		{"history_13", `{"history_months":13}`, false},
+		{"interval_9", `{"sync_interval_seconds":9}`, false},
+		{"interval_86401", `{"sync_interval_seconds":86401}`, false},
+		{"raise_interval_remove_realtime", `{"sync_interval_seconds":31,"modules":[]}`, true},
+		{"lower_interval_add_realtime", `{"sync_interval_seconds":10,"modules":["realtime"]}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			row := basePlan()
+			row.SyncIntervalSeconds = 30
+			row.Overrides = []byte(tc.overrides)
+			_, err := calculateLimits(row)
+			if (tc.valid && err != nil) || (!tc.valid && !errors.Is(err, ErrInvalidPlan)) {
+				t.Fatalf("valid=%v, got %v", tc.valid, err)
+			}
+		})
 	}
 }

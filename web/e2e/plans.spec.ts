@@ -145,7 +145,9 @@ for (const support of [false, true]) {
       );
       await page.getByLabel("Nome", { exact: true }).fill("Plano sintético");
       await page.getByLabel("Preço (R$)", { exact: true }).fill("29,90");
-      await page.getByLabel("Intervalo de sincronização (minutos)").fill("3");
+      await page
+        .getByLabel("Intervalo de sincronização", { exact: true })
+        .fill("3");
       await page.getByLabel("Histórico (meses)").fill("12");
       await page.getByLabel("Ilimitado — usuários", { exact: true }).uncheck();
       await page

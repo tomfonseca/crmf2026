@@ -16,12 +16,7 @@ import {
 } from "./plans-client";
 import "./hq.css";
 import "./plans.css";
-import {
-  PlanFields,
-  PlanIcon,
-  PlanDialog,
-  syncLabel,
-} from "./PlanPresentation";
+import { PlanFields, PlanIcon, PlanDialog } from "./PlanPresentation";
 import { Networks } from "./Networks";
 import { Stores } from "./Stores";
 import { Devices } from "./Devices";
@@ -34,24 +29,13 @@ import { Shell, type WorkspaceActions } from "./Shell";
 import { useQGRoute } from "./routing";
 import { OperationalScreen, routeFamily, Pill } from "./OperationalScreens";
 
+import { intervalSeconds, syncLabel } from "./plan-interval";
+
 type Editor = { kind: "create" } | { kind: "edit" | "delete"; plan: Plan };
 const money = new Intl.NumberFormat("pt-BR", {
   style: "currency",
   currency: "BRL",
 });
-export function parseMinutes(value: string): number {
-  const seconds = Number(value) * 60;
-  const rounded = Math.round(seconds);
-  if (
-    !value.trim() ||
-    !Number.isFinite(seconds) ||
-    Math.abs(seconds - rounded) > 1e-7 ||
-    rounded < 1 ||
-    rounded > 2147483647
-  )
-    throw new Error("Intervalo inválido");
-  return rounded;
-}
 export function parsePrice(value: string): number {
   const match = /^(0|[1-9]\d{0,7})(?:,(\d{1,2}))?$/.exec(value);
   if (!match) throw new Error("Preço inválido");
@@ -579,12 +563,11 @@ function PlanEditor({
         name: String(form.get("name") ?? ""),
         price_cents: parsePrice(String(form.get("price") ?? "")),
         active: form.has("active"),
-        sync_interval_seconds:
-          original &&
-          String(form.get("sync")) ===
-            String(original.sync_interval_seconds / 60)
-            ? original.sync_interval_seconds
-            : parseMinutes(String(form.get("sync"))),
+        sync_interval_seconds: intervalSeconds(
+          String(form.get("sync")),
+          String(form.get("syncUnit")),
+          original?.sync_interval_seconds,
+        ),
         history_months: Number(form.get("history")),
         max_stores: nullable("stores"),
         max_users: nullable("users"),
@@ -624,15 +607,14 @@ function PlanEditor({
     if (editor.kind !== "delete") {
       try {
         parsePrice(String(form.get("price") ?? ""));
-        if (
-          !original ||
-          String(form.get("sync")) !==
-            String(original.sync_interval_seconds / 60)
-        )
-          parseMinutes(String(form.get("sync")));
+        intervalSeconds(
+          String(form.get("sync")),
+          String(form.get("syncUnit")),
+          original?.sync_interval_seconds,
+        );
       } catch {
         setValidation(
-          "Informe um preço em reais, como 29,90, dentro do limite permitido.",
+          "Informe um preço em reais, como 29,90, e um intervalo que corresponda a segundos inteiros.",
         );
         return;
       }

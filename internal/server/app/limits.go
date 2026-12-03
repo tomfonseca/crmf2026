@@ -126,8 +126,7 @@ func calculateLimits(row control.TenantPlanRow) (Limits, error) {
 			return Limits{}, ErrInvalidPlan
 		}
 	}
-	if limits.syncInterval <= 0 || limits.historyMonths <= 0 ||
-		(limits.maxStores.Valid && limits.maxStores.Int32 <= 0) ||
+	if (limits.maxStores.Valid && limits.maxStores.Int32 <= 0) ||
 		(limits.maxUsers.Valid && limits.maxUsers.Int32 <= 0) {
 		return Limits{}, ErrInvalidPlan
 	}
@@ -138,6 +137,9 @@ func calculateLimits(row control.TenantPlanRow) (Limits, error) {
 	}
 	sort.Strings(limits.modules)
 	limits.modules = slices.Compact(limits.modules)
+	if err := validatePlanPolicy(limits.syncInterval, limits.historyMonths, limits.modules); err != nil {
+		return Limits{}, err
+	}
 	return limits, nil
 }
 

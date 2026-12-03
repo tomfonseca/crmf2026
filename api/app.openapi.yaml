@@ -1506,8 +1506,13 @@ components:
         name: {type: string, minLength: 1, maxLength: 120}
         price_cents: {type: integer, format: int32, minimum: 0}
         active: {type: boolean}
-        sync_interval_seconds: {type: integer, format: int32, minimum: 1}
-        history_months: {type: integer, format: int32, minimum: 1}
+        sync_interval_seconds:
+          type: integer
+          format: int32
+          minimum: 10
+          maximum: 86400
+          description: Intervalo em segundos. Valores até 30 s exigem o módulo realtime habilitado, inclusive após overrides da assinatura.
+        history_months: {type: integer, format: int32, minimum: 1, maximum: 12}
         max_stores: {type: [integer, 'null'], format: int32, minimum: 1}
         max_users: {type: [integer, 'null'], format: int32, minimum: 1}
         modules:
