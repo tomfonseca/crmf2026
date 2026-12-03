@@ -15,19 +15,29 @@ import (
 // Configuration returns observation-only policy and a PostgreSQL clock sample,
 // never an ERP time/window, admission, signed connector or update health proof.
 func (s *Service) Configuration(ctx context.Context, token string) (agentcontrol.Config, error) {
-	return s.operational(ctx, token, nil)
+	return s.ConfigurationWithCapabilities(ctx, token, agentcontrol.ConfigCapabilities{})
+}
+
+// ConfigurationWithCapabilities only extends the response on explicit opt-in.
+func (s *Service) ConfigurationWithCapabilities(ctx context.Context, token string, capabilities agentcontrol.ConfigCapabilities) (agentcontrol.Config, error) {
+	return s.operational(ctx, token, nil, capabilities)
 }
 
 // Heartbeat stores minimal presence/version/architecture only. Sixty-second
 // database cadence is checked under the original live binding lock. A lost
 // response is not permission to replay the POST or claim a specific receipt.
 func (s *Service) Heartbeat(ctx context.Context, token string, h agentcontrol.Heartbeat) (agentcontrol.Config, error) {
+	return s.HeartbeatWithCapabilities(ctx, token, h, agentcontrol.ConfigCapabilities{})
+}
+
+// HeartbeatWithCapabilities negotiates only this response, not future requests.
+func (s *Service) HeartbeatWithCapabilities(ctx context.Context, token string, h agentcontrol.Heartbeat, capabilities agentcontrol.ConfigCapabilities) (agentcontrol.Config, error) {
 	if !h.Valid() {
 		return agentcontrol.Config{}, agentcontrol.ErrInvalid
 	}
-	return s.operational(ctx, token, &h)
+	return s.operational(ctx, token, &h, capabilities)
 }
-func (s *Service) operational(ctx context.Context, token string, h *agentcontrol.Heartbeat) (agentcontrol.Config, error) {
+func (s *Service) operational(ctx context.Context, token string, h *agentcontrol.Heartbeat, capabilities agentcontrol.ConfigCapabilities) (agentcontrol.Config, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	var result agentcontrol.Config
@@ -57,7 +67,18 @@ func (s *Service) operational(ctx context.Context, token string, h *agentcontrol
 				return ErrUnavailable
 			}
 		}
-		interval, e := app.DeviceConfiguredInterval(ctx, tx, p.TenantID())
+		var policy *app.DevicePolicySnapshot
+		var interval *int
+		var e error
+		if capabilities.EffectivePolicy {
+			policy, e = app.DevicePolicy(ctx, tx, p.TenantID())
+			if policy != nil {
+				interval = &policy.IntervalSeconds
+			}
+		} else {
+			// Keep the original policy query and wire format for installed v1.
+			interval, e = app.DeviceConfiguredInterval(ctx, tx, p.TenantID())
+		}
 		if e != nil {
 			return ErrUnavailable
 		}
@@ -69,6 +90,10 @@ func (s *Service) operational(ctx context.Context, token string, h *agentcontrol
 			return ErrUnavailable
 		}
 		result = agentcontrol.Config{Schema: 1, Identity: rawprotocol.Identity{DeviceID: p.DeviceID(), TenantID: p.TenantID(), StoreID: p.StoreID()}, ServerTime: now.UTC(), SessionExpires: expiry.UTC(), HotInterval: interval, HeartbeatInterval: 60, Commands: []string{}}
+		if policy != nil {
+			result.HistoryFrom = &policy.HistoryFrom
+			result.Realtime = &policy.Realtime
+		}
 		result.Version = result.Digest()
 		if !result.Valid() {
 			return ErrUnavailable

@@ -39,7 +39,7 @@ func label(s string) bool {
 	return s != "" && len(s) <= 400 && utf8.ValidString(s) && strings.TrimSpace(s) == s && !strings.ContainsFunc(s, unicode.IsControl)
 }
 func (d Destination) Valid() bool {
-	return d.Protocol == PreflightProtocol && d.Identity.Valid() && label(d.NetworkName) && label(d.StoreName) && label(d.DeviceName) && d.ERP == "linx_big" && d.Timezone == "America/Sao_Paulo" && d.SourceStore > 0 && d.HotInterval >= 60 && d.HotInterval <= 86400 && !d.ServerTime.IsZero() && d.ServerTime.Location() == time.UTC && d.ExpiresAt.Location() == time.UTC && d.ExpiresAt.After(d.ServerTime) && d.ExpiresAt.Sub(d.ServerTime) <= 73*time.Hour
+	return d.Protocol == PreflightProtocol && d.Identity.Valid() && label(d.NetworkName) && label(d.StoreName) && label(d.DeviceName) && d.ERP == "linx_big" && d.Timezone == "America/Sao_Paulo" && d.SourceStore > 0 && d.HotInterval >= 10 && d.HotInterval <= 86400 && !d.ServerTime.IsZero() && d.ServerTime.Location() == time.UTC && d.ExpiresAt.Location() == time.UTC && d.ExpiresAt.After(d.ServerTime) && d.ExpiresAt.Sub(d.ServerTime) <= 73*time.Hour
 }
 
 // DecodeObject accepts field order/whitespace variation, but rejects duplicate,

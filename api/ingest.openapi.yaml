@@ -109,6 +109,8 @@ paths:
   /v1/devices/config:
     get:
       operationId: getDeviceOperationalConfig
+      parameters:
+        - $ref: '#/components/parameters/ConfigCapabilities'
       security: [{deviceBearer: []}]
       description: Isolated observation-only v1; NOT mounted in published routers. Live device/session binding, PostgreSQL server clock (not ERP time), plan interval including overrides or null when unavailable. Capture/connector/commands disabled. No cookies, selectors or body. Digest detects change, not signature/admission.
       responses:
@@ -121,6 +123,8 @@ paths:
   /v1/devices/heartbeat:
     post:
       operationId: observeDeviceHeartbeat
+      parameters:
+        - $ref: '#/components/parameters/ConfigCapabilities'
       security: [{deviceBearer: []}]
       description: Minimal presence/build/arch observation, not full telemetry or installed update health. Database cadence at least60 seconds; available during billing pause with live identity. Single new observation; lost response never authorizes POST replay or enrollment. No commands in v1.
       requestBody:
@@ -331,6 +335,12 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    ConfigCapabilities:
+      name: X-CRMF-Config-Capabilities
+      in: header
+      required: false
+      description: 'Per-request opt-in to history_from/realtime and their extended digest: exactly one header with value effective-policy-v1. Absent, unknown, combined or repeated declarations receive the original v1 fields/digest. Never persisted; no capture authority. Supported on config GET and heartbeat POST without changing heartbeat schemas.'
+      schema: {type: string}
     RawID:
       in: path
       name: id
@@ -369,7 +379,7 @@ components:
         erp: {type: string, enum: [linx_big]}
         timezone: {type: string, enum: [America/Sao_Paulo]}
         source_store: {type: integer, format: int32, minimum: 1}
-        hot_interval_seconds: {type: integer, format: int32, minimum: 60, maximum: 86400}
+        hot_interval_seconds: {type: integer, format: int32, minimum: 10, maximum: 86400}
         server_time: {type: string, format: date-time}
         expires_at: {type: string, format: date-time}
     UpdaterInstallationHeartbeat:
@@ -546,6 +556,8 @@ components:
         server_time: {type: string, format: date-time, description: 'PostgreSQL control-plane clock, canonical UTC, never ERP business date'}
         session_expires_at: {type: string, format: date-time, description: Current original session expiry; not Windows-clock authority}
         hot_interval_seconds: {type: integer, nullable: true, minimum: 1, maximum: 2147483647, description: Configured plan/override interval or null; never capture admission}
+        history_from: {type: string, format: date, nullable: true, description: 'Effective history start in America/Sao_Paulo from PostgreSQL clock; observation only'}
+        realtime: {type: boolean, nullable: true, description: 'Effective realtime module entitlement; never capture admission'}
         heartbeat_interval_seconds: {type: integer, enum: [60]}
         capture_authorized: {type: boolean, enum: [false]}
         connector_available: {type: boolean, enum: [false]}

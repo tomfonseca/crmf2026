@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -29,6 +30,8 @@ type Config struct {
 	ServerTime         time.Time `json:"server_time"`
 	SessionExpires     time.Time `json:"session_expires_at"`
 	HotInterval        *int      `json:"hot_interval_seconds"`
+	HistoryFrom        *string   `json:"history_from,omitempty"`
+	Realtime           *bool     `json:"realtime,omitempty"`
 	HeartbeatInterval  int       `json:"heartbeat_interval_seconds"`
 	CaptureAuthorized  bool      `json:"capture_authorized"`
 	ConnectorAvailable bool      `json:"connector_available"`
@@ -71,13 +74,29 @@ func (c Config) Digest() string {
 		interval = strconv.Itoa(*c.HotInterval)
 	}
 	b := []byte("CRMF/device-observation-config/v1\x00" + c.DeviceID.String() + "\x00" + c.TenantID.String() + "\x00" + c.StoreID.String() + "\x00" + interval + "\x0060\x00capture=false\x00connector=false\x00commands=[]")
+	// Preserve the legacy digest exactly when both optional fields are absent.
+	if c.HistoryFrom != nil {
+		b = append(b, []byte("\x00history_from="+*c.HistoryFrom)...)
+	}
+	if c.Realtime != nil {
+		b = append(b, []byte("\x00realtime="+strconv.FormatBool(*c.Realtime))...)
+	}
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
 func (c Config) Valid() bool {
+	if c.HistoryFrom != nil {
+		date, e := time.Parse(time.DateOnly, *c.HistoryFrom)
+		if e != nil || date.Format(time.DateOnly) != *c.HistoryFrom {
+			return false
+		}
+	}
 	return c.Schema == 1 && c.Identity.Valid() && !c.ServerTime.IsZero() && !c.SessionExpires.IsZero() && c.ServerTime.Location() == time.UTC && c.SessionExpires.Location() == time.UTC && c.SessionExpires.After(c.ServerTime) && c.SessionExpires.Sub(c.ServerTime) <= 15*time.Minute && (c.HotInterval == nil || *c.HotInterval > 0 && *c.HotInterval <= 2147483647) && c.HeartbeatInterval == 60 && !c.CaptureAuthorized && !c.ConnectorAvailable && c.Commands != nil && len(c.Commands) == 0 && c.Version == c.Digest()
 }
 func object(data []byte, keys ...string) (map[string]json.RawMessage, error) {
+	return objectOptional(data, nil, keys...)
+}
+func objectOptional(data []byte, optional []string, keys ...string) (map[string]json.RawMessage, error) {
 	if len(data) > 4096 {
 		return nil, ErrInvalid
 	}
@@ -93,12 +112,7 @@ func object(data []byte, keys ...string) (map[string]json.RawMessage, error) {
 		if e != nil || !ok {
 			return nil, ErrInvalid
 		}
-		allowed := false
-		for _, key := range keys {
-			if k == key {
-				allowed = true
-			}
-		}
+		allowed := slices.Contains(keys, k) || slices.Contains(optional, k)
 		if _, duplicate := m[k]; duplicate || !allowed {
 			return nil, ErrInvalid
 		}
@@ -109,8 +123,13 @@ func object(data []byte, keys ...string) (map[string]json.RawMessage, error) {
 		m[k] = value
 	}
 	t, e = d.Token()
-	if e != nil || t != json.Delim('}') || len(m) != len(keys) {
+	if e != nil || t != json.Delim('}') {
 		return nil, ErrInvalid
+	}
+	for _, key := range keys {
+		if _, present := m[key]; !present {
+			return nil, ErrInvalid
+		}
 	}
 	if _, e = d.Token(); e != io.EOF {
 		return nil, ErrInvalid
@@ -119,12 +138,12 @@ func object(data []byte, keys ...string) (map[string]json.RawMessage, error) {
 }
 func DecodeConfig(data []byte) (Config, error) {
 	var zero Config
-	m, e := object(data, "schema_version", "device_id", "tenant_id", "store_id", "config_version", "server_time", "session_expires_at", "hot_interval_seconds", "heartbeat_interval_seconds", "capture_authorized", "connector_available", "commands")
+	m, e := objectOptional(data, []string{"history_from", "realtime"}, "schema_version", "device_id", "tenant_id", "store_id", "config_version", "server_time", "session_expires_at", "hot_interval_seconds", "heartbeat_interval_seconds", "capture_authorized", "connector_available", "commands")
 	if e != nil {
 		return zero, ErrInvalid
 	}
 	for k, v := range m {
-		if k != "hot_interval_seconds" && bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
+		if k != "hot_interval_seconds" && k != "history_from" && k != "realtime" && bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
 			return zero, ErrInvalid
 		}
 	}

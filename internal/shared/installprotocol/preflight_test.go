@@ -29,6 +29,19 @@ func TestDestinationRequiresReservedIdentityAndExplicitSource(t *testing.T) {
 		}
 	}
 }
+func TestDestinationIntervalBounds(t *testing.T) {
+	for _, interval := range []int32{9, 10, 30, 60, 86400, 86401} {
+		d := fixture()
+		d.HotInterval = interval
+		raw, _ := json.Marshal(d)
+		_, e := DecodeDestination(raw)
+		want := interval >= 10 && interval <= 86400
+		if d.Valid() != want || (e == nil) != want {
+			t.Fatalf("interval %d: valid=%v, decode error=%v", interval, d.Valid(), e)
+		}
+	}
+}
+
 func TestDestinationRejectsAmbiguousJSON(t *testing.T) {
 	raw, _ := json.Marshal(fixture())
 	s := string(raw)

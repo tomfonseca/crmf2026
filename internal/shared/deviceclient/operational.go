@@ -84,6 +84,9 @@ func (c *OperationalClient) request(ctx context.Context, token string, body []by
 	outgoing.Header.Set("Authorization", "Bearer "+token)
 	outgoing.Header.Set("Accept", "application/json, application/problem+json")
 	outgoing.Header.Set("User-Agent", "CRMF-Device/1")
+	// Per-request opt-in works before the first heartbeat and survives neither
+	// client downgrade nor another process reusing the same device identity.
+	outgoing.Header.Set(agentcontrol.ConfigCapabilitiesHeader, agentcontrol.EffectivePolicyCapability)
 	if body != nil {
 		outgoing.Header.Set("Content-Type", "application/json")
 	}
