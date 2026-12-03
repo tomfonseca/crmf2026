@@ -226,13 +226,18 @@ func (s *Store) prepareTransfer(ctx context.Context, id string, target TransferT
 			return zero, ErrState
 		}
 	}
+	if inline != nil && s.schema >= 5 {
+		if _, e = tx.ExecContext(ctx, "INSERT INTO sync_intents(local_id) VALUES(?)", id); e != nil {
+			return zero, ErrState
+		}
+	}
 	if tx.Commit() != nil {
 		return zero, ErrState
 	}
 	if s.schema < 3 {
 		s.schema = 3
 	}
-	if inline != nil {
+	if inline != nil && s.schema < 4 {
 		s.schema = 4
 	}
 	if ctx.Err() != nil {

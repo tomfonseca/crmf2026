@@ -1,0 +1,238 @@
+package spool
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"time"
+
+	"github.com/crmf/crmf/internal/shared/rawsales"
+)
+
+type ConfirmedHour struct {
+	Known bool
+	Sum   rawsales.Checksum
+}
+type SyncState struct {
+	Watermark int64
+	Day       string
+	StartDay  string
+	Hours     map[string][24]ConfirmedHour
+}
+
+// SyncPatch is attached before sending. Only a final hour page may carry Hour.
+// A missing patch after a crash is safe: confirm the watermark, repeat the hour.
+type SyncPatch struct {
+	Day  string
+	Hour *int
+	Sum  rawsales.Checksum
+}
+
+// EnableSync is an additive, opt-in v1..v4 -> v5 migration under the spool lease.
+func (s *Store) EnableSync(ctx context.Context, target TransferTarget) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.uncertain || s.active != nil || !target.valid() || s.budget(ctx) != nil {
+		return ErrState
+	}
+	if s.schema >= 5 {
+		return nil
+	}
+	tx, e := s.db.BeginTx(ctx, nil)
+	if e != nil {
+		return ErrState
+	}
+	defer tx.Rollback()
+	s.uncertain = true
+	run := func(q string) error { _, e := tx.ExecContext(ctx, q); return e }
+	if s.schema == 1 {
+		if migrateAbandonment(ctx, tx) != nil {
+			return ErrState
+		}
+	}
+	if s.schema < 3 {
+		if run("CREATE TABLE transfer_identity(singleton INTEGER PRIMARY KEY CHECK(singleton=1),target TEXT NOT NULL)") != nil || run("CREATE TABLE transfers(local_id TEXT PRIMARY KEY REFERENCES lots(id),request_id TEXT NOT NULL UNIQUE,batch_id TEXT NOT NULL DEFAULT '',state TEXT NOT NULL CHECK(state IN ('prepared','reserve_attempted','reserved','upload_attempted','raw_received')),announcement TEXT NOT NULL)") != nil {
+			return ErrState
+		}
+		b, _ := json.Marshal(target)
+		if _, e = tx.ExecContext(ctx, "INSERT INTO transfer_identity VALUES(1,?)", string(b)); e != nil {
+			return ErrState
+		}
+	} else {
+		var pinned string
+		b, _ := json.Marshal(target)
+		if tx.QueryRowContext(ctx, "SELECT target FROM transfer_identity WHERE singleton=1").Scan(&pinned) != nil || pinned != string(b) {
+			return ErrState
+		}
+	}
+	if s.schema < 4 {
+		if run("CREATE TABLE inline_transfers(local_id TEXT PRIMARY KEY REFERENCES transfers(local_id),attempts INTEGER NOT NULL DEFAULT 0,max_attempts INTEGER NOT NULL,state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','inspection','processed')),receipt TEXT NOT NULL DEFAULT '')") != nil {
+			return ErrState
+		}
+	}
+	if migrateSync(ctx, tx) != nil || tx.Commit() != nil {
+		return ErrState
+	}
+	s.schema = 5
+	s.uncertain = false
+	return nil
+}
+func migrateSync(ctx context.Context, tx *sql.Tx) error {
+	for _, q := range []string{
+		"CREATE TABLE sync_state(singleton INTEGER PRIMARY KEY CHECK(singleton=1),state TEXT NOT NULL)",
+		`INSERT INTO sync_state VALUES(1,'{"Watermark":0,"Day":"","StartDay":"","Hours":{}}')`,
+		"CREATE TABLE sync_intents(local_id TEXT PRIMARY KEY REFERENCES inline_transfers(local_id),patch TEXT NOT NULL DEFAULT '{}',applied INTEGER NOT NULL DEFAULT 0,processed_at INTEGER)",
+		"INSERT INTO sync_intents(local_id) SELECT local_id FROM inline_transfers",
+		"UPDATE identity SET version=5",
+	} {
+		if _, e := tx.ExecContext(ctx, q); e != nil {
+			return ErrState
+		}
+	}
+	return nil
+}
+
+func (s *Store) SyncState(ctx context.Context) (SyncState, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.syncState(ctx)
+}
+func (s *Store) syncState(ctx context.Context) (SyncState, error) {
+	state := SyncState{Hours: map[string][24]ConfirmedHour{}}
+	if s.closed || s.uncertain {
+		return state, ErrState
+	}
+	if s.schema < 5 {
+		return state, nil
+	}
+	var data string
+	if s.db.QueryRowContext(ctx, "SELECT state FROM sync_state WHERE singleton=1").Scan(&data) != nil || json.Unmarshal([]byte(data), &state) != nil || state.Watermark < 0 || state.Hours == nil {
+		return SyncState{}, ErrState
+	}
+	return state, nil
+}
+
+// SaveSyncObservation updates only day bookkeeping or a zero-row hour. Nonempty
+// hours must be confirmed through ConfirmSync after a durable processed receipt.
+func (s *Store) SaveSyncObservation(ctx context.Context, day string, emptyHour *int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.schema < 5 {
+		return ErrState
+	}
+	st, e := s.syncState(ctx)
+	if e != nil {
+		return e
+	}
+	d, e := time.Parse(time.DateOnly, day)
+	if e != nil {
+		return ErrState
+	}
+	if emptyHour != nil {
+		if *emptyHour < 0 || *emptyHour > 23 {
+			return ErrState
+		}
+		h := st.Hours[day]
+		h[*emptyHour] = ConfirmedHour{Known: true}
+		st.Hours[day] = h
+	} else {
+		st.Day = day
+		if st.StartDay == "" {
+			st.StartDay = day
+		}
+		previous := d.AddDate(0, 0, -1).Format(time.DateOnly)
+		for key := range st.Hours {
+			if key != day && key != previous {
+				delete(st.Hours, key)
+			}
+		}
+	}
+	data, _ := json.Marshal(st)
+	_, e = s.db.ExecContext(ctx, "UPDATE sync_state SET state=? WHERE singleton=1", string(data))
+	return e
+}
+func (s *Store) StageSync(ctx context.Context, id string, patch SyncPatch) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.uncertain || s.schema < 5 {
+		return ErrState
+	}
+	if patch.Hour != nil {
+		if _, e := time.Parse(time.DateOnly, patch.Day); e != nil || *patch.Hour < 0 || *patch.Hour > 23 {
+			return ErrState
+		}
+	}
+	b, e := json.Marshal(patch)
+	if e != nil {
+		return ErrState
+	}
+	_, e = s.db.ExecContext(ctx, "UPDATE sync_intents SET patch=? WHERE local_id=? AND applied=0 AND EXISTS(SELECT 1 FROM inline_transfers WHERE local_id=? AND state='pending' AND attempts=0)", string(b), id, id)
+	return e
+}
+
+// ConfirmSync atomically merges the receipt watermark and optional final-hour
+// checkpoint. Replaying this operation after process termination is harmless.
+func (s *Store) ConfirmSync(ctx context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.schema < 5 {
+		return ErrState
+	}
+	st, e := s.syncState(ctx)
+	if e != nil {
+		return e
+	}
+	records, e := s.inlineRecords(ctx)
+	if e != nil {
+		return e
+	}
+	var found *InlineRecord
+	for i := range records {
+		if records[i].LocalID == id {
+			found = &records[i]
+		}
+	}
+	if found == nil || found.InlineState != "processed" {
+		return ErrState
+	}
+	var patchData string
+	var applied int
+	// Every inline row in v5 has an intent, even before the coordinator adds one.
+	if s.db.QueryRowContext(ctx, "SELECT patch,applied FROM sync_intents WHERE local_id=?", id).Scan(&patchData, &applied) != nil {
+		return ErrState
+	}
+	if applied == 1 {
+		return nil
+	}
+	var patch SyncPatch
+	if json.Unmarshal([]byte(patchData), &patch) != nil {
+		return ErrState
+	}
+	st.Watermark = max(st.Watermark, found.Announcement.WatermarkTo)
+	if patch.Hour != nil {
+		if *patch.Hour < 0 || *patch.Hour > 23 {
+			return ErrState
+		}
+		h := st.Hours[patch.Day]
+		h[*patch.Hour] = ConfirmedHour{true, patch.Sum}
+		st.Hours[patch.Day] = h
+	}
+	b, _ := json.Marshal(st)
+	tx, e := s.db.BeginTx(ctx, nil)
+	if e != nil {
+		return ErrState
+	}
+	defer tx.Rollback()
+	s.uncertain = true
+	if _, e = tx.ExecContext(ctx, "UPDATE sync_state SET state=? WHERE singleton=1", string(b)); e != nil {
+		return ErrState
+	}
+	if _, e = tx.ExecContext(ctx, "UPDATE sync_intents SET applied=1 WHERE local_id=?", id); e != nil {
+		return ErrState
+	}
+	if tx.Commit() != nil {
+		return ErrState
+	}
+	s.uncertain = false
+	return nil
+}
