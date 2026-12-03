@@ -961,6 +961,9 @@ type UpdaterInstallationReceiptComponent string
 // UpdaterInstallationReceiptProtocol defines model for UpdaterInstallationReceipt.Protocol.
 type UpdaterInstallationReceiptProtocol string
 
+// ConfigCapabilities defines model for ConfigCapabilities.
+type ConfigCapabilities = string
+
 // RawID defines model for RawID.
 type RawID = openapi_types.UUID
 
@@ -976,6 +979,18 @@ type RawStatus = RawReceptionStatus
 // ReserveRawBatchParams defines parameters for ReserveRawBatch.
 type ReserveRawBatchParams struct {
 	IdempotencyKey openapi_types.UUID `json:"Idempotency-Key"`
+}
+
+// GetDeviceOperationalConfigParams defines parameters for GetDeviceOperationalConfig.
+type GetDeviceOperationalConfigParams struct {
+	// XCRMFConfigCapabilities Per-request opt-in to history_from/realtime and their extended digest: exactly one header with value effective-policy-v1. Absent, unknown, combined or repeated declarations receive the original v1 fields/digest. Never persisted; no capture authority. Supported on config GET and heartbeat POST without changing heartbeat schemas.
+	XCRMFConfigCapabilities *ConfigCapabilities `json:"X-CRMF-Config-Capabilities,omitempty"`
+}
+
+// ObserveDeviceHeartbeatParams defines parameters for ObserveDeviceHeartbeat.
+type ObserveDeviceHeartbeatParams struct {
+	// XCRMFConfigCapabilities Per-request opt-in to history_from/realtime and their extended digest: exactly one header with value effective-policy-v1. Absent, unknown, combined or repeated declarations receive the original v1 fields/digest. Never persisted; no capture authority. Supported on config GET and heartbeat POST without changing heartbeat schemas.
+	XCRMFConfigCapabilities *ConfigCapabilities `json:"X-CRMF-Config-Capabilities,omitempty"`
 }
 
 // PrevalidateInstallationJSONBody defines body for PrevalidateInstallation for application/json ContentType.
@@ -1212,19 +1227,19 @@ type ClientInterface interface {
 	// GetDeviceOperationalConfig performs a GET /v1/devices/config (the `GetDeviceOperationalConfig` operationId) request.
 	//
 	// Isolated observation-only v1; NOT mounted in published routers. Live device/session binding, PostgreSQL server clock (not ERP time), plan interval including overrides or null when unavailable. Capture/connector/commands disabled. No cookies, selectors or body. Digest detects change, not signature/admission.
-	GetDeviceOperationalConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetDeviceOperationalConfig(ctx context.Context, params *GetDeviceOperationalConfigParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ObserveDeviceHeartbeatWithBody performs a POST /v1/devices/heartbeat (the `ObserveDeviceHeartbeat` operationId) request,
 	// with any type of body and a specified content type.
 	//
 	// Minimal presence/build/arch observation, not full telemetry or installed update health. Database cadence at least60 seconds; available during billing pause with live identity. Single new observation; lost response never authorizes POST replay or enrollment. No commands in v1.
-	ObserveDeviceHeartbeatWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ObserveDeviceHeartbeatWithBody(ctx context.Context, params *ObserveDeviceHeartbeatParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ObserveDeviceHeartbeat performs a POST /v1/devices/heartbeat (the `ObserveDeviceHeartbeat` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
 	// Minimal presence/build/arch observation, not full telemetry or installed update health. Database cadence at least60 seconds; available during billing pause with live identity. Single new observation; lost response never authorizes POST replay or enrollment. No commands in v1.
-	ObserveDeviceHeartbeat(ctx context.Context, body ObserveDeviceHeartbeatJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ObserveDeviceHeartbeat(ctx context.Context, params *ObserveDeviceHeartbeatParams, body ObserveDeviceHeartbeatJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PrevalidateInstallationWithBody performs a POST /v1/devices/install/prevalidate (the `PrevalidateInstallation` operationId) request,
 	// with any type of body and a specified content type.
@@ -1490,8 +1505,8 @@ func (c *Client) ChallengeDevice(ctx context.Context, body ChallengeDeviceJSONRe
 // GetDeviceOperationalConfig performs a GET /v1/devices/config (the `GetDeviceOperationalConfig` operationId) request.
 //
 // Isolated observation-only v1; NOT mounted in published routers. Live device/session binding, PostgreSQL server clock (not ERP time), plan interval including overrides or null when unavailable. Capture/connector/commands disabled. No cookies, selectors or body. Digest detects change, not signature/admission.
-func (c *Client) GetDeviceOperationalConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetDeviceOperationalConfigRequest(c.Server)
+func (c *Client) GetDeviceOperationalConfig(ctx context.Context, params *GetDeviceOperationalConfigParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDeviceOperationalConfigRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1506,8 +1521,8 @@ func (c *Client) GetDeviceOperationalConfig(ctx context.Context, reqEditors ...R
 // with any type of body and a specified content type.
 //
 // Minimal presence/build/arch observation, not full telemetry or installed update health. Database cadence at least60 seconds; available during billing pause with live identity. Single new observation; lost response never authorizes POST replay or enrollment. No commands in v1.
-func (c *Client) ObserveDeviceHeartbeatWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewObserveDeviceHeartbeatRequestWithBody(c.Server, contentType, body)
+func (c *Client) ObserveDeviceHeartbeatWithBody(ctx context.Context, params *ObserveDeviceHeartbeatParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewObserveDeviceHeartbeatRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1522,8 +1537,8 @@ func (c *Client) ObserveDeviceHeartbeatWithBody(ctx context.Context, contentType
 // Takes a body of the `application/json` content type.
 //
 // Minimal presence/build/arch observation, not full telemetry or installed update health. Database cadence at least60 seconds; available during billing pause with live identity. Single new observation; lost response never authorizes POST replay or enrollment. No commands in v1.
-func (c *Client) ObserveDeviceHeartbeat(ctx context.Context, body ObserveDeviceHeartbeatJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewObserveDeviceHeartbeatRequest(c.Server, body)
+func (c *Client) ObserveDeviceHeartbeat(ctx context.Context, params *ObserveDeviceHeartbeatParams, body ObserveDeviceHeartbeatJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewObserveDeviceHeartbeatRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2095,7 +2110,7 @@ func NewChallengeDeviceRequestWithBody(server string, contentType string, body i
 }
 
 // NewGetDeviceOperationalConfigRequest constructs an http.Request for the GetDeviceOperationalConfig method
-func NewGetDeviceOperationalConfigRequest(server string) (*http.Request, error) {
+func NewGetDeviceOperationalConfigRequest(server string, params *GetDeviceOperationalConfigParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -2118,22 +2133,37 @@ func NewGetDeviceOperationalConfigRequest(server string) (*http.Request, error) 
 		return nil, err
 	}
 
+	if params != nil {
+
+		if params.XCRMFConfigCapabilities != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-CRMF-Config-Capabilities", *params.XCRMFConfigCapabilities, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-CRMF-Config-Capabilities", headerParam0)
+		}
+
+	}
+
 	return req, nil
 }
 
 // NewObserveDeviceHeartbeatRequest calls the generic ObserveDeviceHeartbeat builder with application/json body
-func NewObserveDeviceHeartbeatRequest(server string, body ObserveDeviceHeartbeatJSONRequestBody) (*http.Request, error) {
+func NewObserveDeviceHeartbeatRequest(server string, params *ObserveDeviceHeartbeatParams, body ObserveDeviceHeartbeatJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewObserveDeviceHeartbeatRequestWithBody(server, "application/json", bodyReader)
+	return NewObserveDeviceHeartbeatRequestWithBody(server, params, "application/json", bodyReader)
 }
 
 // NewObserveDeviceHeartbeatRequestWithBody constructs an http.Request for the ObserveDeviceHeartbeat method, with any body, and a specified content type
-func NewObserveDeviceHeartbeatRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+func NewObserveDeviceHeartbeatRequestWithBody(server string, params *ObserveDeviceHeartbeatParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -2157,6 +2187,21 @@ func NewObserveDeviceHeartbeatRequestWithBody(server string, contentType string,
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XCRMFConfigCapabilities != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-CRMF-Config-Capabilities", *params.XCRMFConfigCapabilities, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-CRMF-Config-Capabilities", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -2567,7 +2612,7 @@ type ClientWithResponsesInterface interface {
 	// Isolated observation-only v1; NOT mounted in published routers. Live device/session binding, PostgreSQL server clock (not ERP time), plan interval including overrides or null when unavailable. Capture/connector/commands disabled. No cookies, selectors or body. Digest detects change, not signature/admission.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	GetDeviceOperationalConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetDeviceOperationalConfigResponse, error)
+	GetDeviceOperationalConfigWithResponse(ctx context.Context, params *GetDeviceOperationalConfigParams, reqEditors ...RequestEditorFn) (*GetDeviceOperationalConfigResponse, error)
 
 	// ObserveDeviceHeartbeatWithBodyWithResponse performs a POST /v1/devices/heartbeat (the `ObserveDeviceHeartbeat` operationId) request,
 	// with any type of body and a specified content type.
@@ -2575,13 +2620,13 @@ type ClientWithResponsesInterface interface {
 	// Minimal presence/build/arch observation, not full telemetry or installed update health. Database cadence at least60 seconds; available during billing pause with live identity. Single new observation; lost response never authorizes POST replay or enrollment. No commands in v1.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	ObserveDeviceHeartbeatWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ObserveDeviceHeartbeatResponse, error)
+	ObserveDeviceHeartbeatWithBodyWithResponse(ctx context.Context, params *ObserveDeviceHeartbeatParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ObserveDeviceHeartbeatResponse, error)
 
 	// ObserveDeviceHeartbeatWithResponse performs a POST /v1/devices/heartbeat (the `ObserveDeviceHeartbeat` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Minimal presence/build/arch observation, not full telemetry or installed update health. Database cadence at least60 seconds; available during billing pause with live identity. Single new observation; lost response never authorizes POST replay or enrollment. No commands in v1.
-	ObserveDeviceHeartbeatWithResponse(ctx context.Context, body ObserveDeviceHeartbeatJSONRequestBody, reqEditors ...RequestEditorFn) (*ObserveDeviceHeartbeatResponse, error)
+	ObserveDeviceHeartbeatWithResponse(ctx context.Context, params *ObserveDeviceHeartbeatParams, body ObserveDeviceHeartbeatJSONRequestBody, reqEditors ...RequestEditorFn) (*ObserveDeviceHeartbeatResponse, error)
 
 	// PrevalidateInstallationWithBodyWithResponse performs a POST /v1/devices/install/prevalidate (the `PrevalidateInstallation` operationId) request,
 	// with any type of body and a specified content type.
@@ -3747,8 +3792,8 @@ func (c *ClientWithResponses) ChallengeDeviceWithResponse(ctx context.Context, b
 // Isolated observation-only v1; NOT mounted in published routers. Live device/session binding, PostgreSQL server clock (not ERP time), plan interval including overrides or null when unavailable. Capture/connector/commands disabled. No cookies, selectors or body. Digest detects change, not signature/admission.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) GetDeviceOperationalConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetDeviceOperationalConfigResponse, error) {
-	rsp, err := c.GetDeviceOperationalConfig(ctx, reqEditors...)
+func (c *ClientWithResponses) GetDeviceOperationalConfigWithResponse(ctx context.Context, params *GetDeviceOperationalConfigParams, reqEditors ...RequestEditorFn) (*GetDeviceOperationalConfigResponse, error) {
+	rsp, err := c.GetDeviceOperationalConfig(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -3761,8 +3806,8 @@ func (c *ClientWithResponses) GetDeviceOperationalConfigWithResponse(ctx context
 // Minimal presence/build/arch observation, not full telemetry or installed update health. Database cadence at least60 seconds; available during billing pause with live identity. Single new observation; lost response never authorizes POST replay or enrollment. No commands in v1.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) ObserveDeviceHeartbeatWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ObserveDeviceHeartbeatResponse, error) {
-	rsp, err := c.ObserveDeviceHeartbeatWithBody(ctx, contentType, body, reqEditors...)
+func (c *ClientWithResponses) ObserveDeviceHeartbeatWithBodyWithResponse(ctx context.Context, params *ObserveDeviceHeartbeatParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ObserveDeviceHeartbeatResponse, error) {
+	rsp, err := c.ObserveDeviceHeartbeatWithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -3773,8 +3818,8 @@ func (c *ClientWithResponses) ObserveDeviceHeartbeatWithBodyWithResponse(ctx con
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Minimal presence/build/arch observation, not full telemetry or installed update health. Database cadence at least60 seconds; available during billing pause with live identity. Single new observation; lost response never authorizes POST replay or enrollment. No commands in v1.
-func (c *ClientWithResponses) ObserveDeviceHeartbeatWithResponse(ctx context.Context, body ObserveDeviceHeartbeatJSONRequestBody, reqEditors ...RequestEditorFn) (*ObserveDeviceHeartbeatResponse, error) {
-	rsp, err := c.ObserveDeviceHeartbeat(ctx, body, reqEditors...)
+func (c *ClientWithResponses) ObserveDeviceHeartbeatWithResponse(ctx context.Context, params *ObserveDeviceHeartbeatParams, body ObserveDeviceHeartbeatJSONRequestBody, reqEditors ...RequestEditorFn) (*ObserveDeviceHeartbeatResponse, error) {
+	rsp, err := c.ObserveDeviceHeartbeat(ctx, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -4582,113 +4627,116 @@ func ParseInspectUpdaterInstallationReceiptResponse(rsp *http.Response) (*Inspec
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"Ry/6L/r4foL/HwA=",
+	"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",
+	"mWshOurZ1pOZUProRf9FH9+U8P8DAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

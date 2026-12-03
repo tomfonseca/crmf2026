@@ -6,7 +6,38 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"testing"
+
+	"github.com/crmf/crmf/internal/testlegacyconfig"
 )
+
+func TestConfigLegacyBytesMatchInstalledCee1340(t *testing.T) {
+	for _, unknownInterval := range []bool{false, true} {
+		c := configFixture()
+		if unknownInterval {
+			c.HotInterval = nil
+			c.Version = c.Digest()
+		}
+		raw, e := json.Marshal(c)
+		if e != nil {
+			t.Fatal(e)
+		}
+		installed, e := testlegacyconfig.DecodeConfig(raw)
+		if e != nil || installed.Digest() != c.Version {
+			t.Fatal("installed decoder rejected legacy bytes or digest", e)
+		}
+		want, e := json.Marshal(installed)
+		if e != nil || !bytes.Equal(raw, want) {
+			t.Fatal("legacy bytes differ from installed struct encoding", e)
+		}
+		from, realtime := "2026-05-01", false
+		c.HistoryFrom, c.Realtime = &from, &realtime
+		c.Version = c.Digest()
+		raw, _ = json.Marshal(c)
+		if _, e = testlegacyconfig.DecodeConfig(raw); e == nil {
+			t.Fatal("frozen installed decoder unexpectedly accepts extension")
+		}
+	}
+}
 
 func TestConfigOptionalPolicyAndLegacyDigest(t *testing.T) {
 	c := configFixture()

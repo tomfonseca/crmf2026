@@ -685,6 +685,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Per-request opt-in to history_from/realtime and their extended digest: exactly one header with value effective-policy-v1. Absent, unknown, combined or repeated declarations receive the original v1 fields/digest. Never persisted; no capture authority. Supported on config GET and heartbeat POST without changing heartbeat schemas. */
+        ConfigCapabilities: string;
         RawID: string;
     };
     requestBodies: never;
@@ -847,7 +849,10 @@ export interface operations {
     getDeviceOperationalConfig: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Per-request opt-in to history_from/realtime and their extended digest: exactly one header with value effective-policy-v1. Absent, unknown, combined or repeated declarations receive the original v1 fields/digest. Never persisted; no capture authority. Supported on config GET and heartbeat POST without changing heartbeat schemas. */
+                "X-CRMF-Config-Capabilities"?: components["parameters"]["ConfigCapabilities"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -868,7 +873,10 @@ export interface operations {
     observeDeviceHeartbeat: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Per-request opt-in to history_from/realtime and their extended digest: exactly one header with value effective-policy-v1. Absent, unknown, combined or repeated declarations receive the original v1 fields/digest. Never persisted; no capture authority. Supported on config GET and heartbeat POST without changing heartbeat schemas. */
+                "X-CRMF-Config-Capabilities"?: components["parameters"]["ConfigCapabilities"];
+            };
             path?: never;
             cookie?: never;
         };

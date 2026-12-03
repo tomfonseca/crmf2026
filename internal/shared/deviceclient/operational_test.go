@@ -41,7 +41,7 @@ func TestOperationalSeparateCapabilityBoundTLSAndNoHostClockAuthority(t *testing
 	config.Version = config.Digest()
 	var gets, posts atomic.Int32
 	s, roots := tlsFixture(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer synthetic-memory-token" || r.Header.Get("Cookie") != "" || r.URL.RawQuery != "" || r.ProtoMajor != 1 {
+		if r.Header.Get(agentcontrol.ConfigCapabilitiesHeader) != agentcontrol.EffectivePolicyCapability || r.Header.Get("Authorization") != "Bearer synthetic-memory-token" || r.Header.Get("Cookie") != "" || r.URL.RawQuery != "" || r.ProtoMajor != 1 {
 			t.Error("unsafe machine transport")
 		}
 		switch r.URL.Path {

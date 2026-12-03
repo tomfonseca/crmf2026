@@ -65,7 +65,7 @@ func NewDeviceOperationalHandler(service *deviceauth.Service, trusted []netip.Pr
 			fail(w, agentcontrol.ErrInvalid)
 			return
 		}
-		c, e := service.Configuration(r.Context(), strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		c, e := service.ConfigurationWithCapabilities(r.Context(), strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), agentcontrol.ParseConfigCapabilities(r.Header.Values(agentcontrol.ConfigCapabilitiesHeader)))
 		output(w, c, e)
 	})
 	router.Post("/v1/devices/heartbeat", func(w http.ResponseWriter, r *http.Request) {
@@ -83,7 +83,7 @@ func NewDeviceOperationalHandler(service *deviceauth.Service, trusted []netip.Pr
 			fail(w, e)
 			return
 		}
-		c, e := service.Heartbeat(r.Context(), strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), h)
+		c, e := service.HeartbeatWithCapabilities(r.Context(), strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), h, agentcontrol.ParseConfigCapabilities(r.Header.Values(agentcontrol.ConfigCapabilitiesHeader)))
 		output(w, c, e)
 	})
 	router.NotFound(func(w http.ResponseWriter, _ *http.Request) { problem(w, 404, "not_found", "Recurso não encontrado") })

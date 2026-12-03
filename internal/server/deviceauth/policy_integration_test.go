@@ -29,7 +29,7 @@ func TestOperationalEffectiveHistoryAndRealtimePlanChanges(t *testing.T) {
 		f.exec(t, `UPDATE core.plans SET history_months=$2,modules=$3,sync_interval_seconds=$4
  WHERE id=(SELECT plan_id FROM core.subscriptions WHERE tenant_id=$1)`, f.tenant, tt.months, modules, tt.interval)
 		f.exec(t, `UPDATE core.devices SET last_heartbeat_at=NULL WHERE id=$1`, p.DeviceID())
-		config, e := f.service.Heartbeat(f.ctx, access.Token, agentcontrol.Heartbeat{Schema: 1, AgentVersion: "dev", Arch: "amd64"})
+		config, e := f.service.HeartbeatWithCapabilities(f.ctx, access.Token, agentcontrol.Heartbeat{Schema: 1, AgentVersion: "dev", Arch: "amd64"}, agentcontrol.ConfigCapabilities{EffectivePolicy: true})
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -51,7 +51,7 @@ func TestOperationalEffectiveHistoryAndRealtimePlanChanges(t *testing.T) {
 	}
 	// Subscription overrides must use the same effective parser as the interval.
 	f.exec(t, `UPDATE core.subscriptions SET overrides='{"history_months":12,"modules":["core"],"sync_interval_seconds":60}' WHERE tenant_id=$1`, f.tenant)
-	config, e := f.service.Configuration(f.ctx, access.Token)
+	config, e := f.service.ConfigurationWithCapabilities(f.ctx, access.Token, agentcontrol.ConfigCapabilities{EffectivePolicy: true})
 	if e != nil || config.HistoryFrom == nil || config.Realtime == nil || *config.Realtime || config.HotInterval == nil || *config.HotInterval != 60 || config.Version == previous {
 		t.Fatal("effective override ignored", e)
 	}
