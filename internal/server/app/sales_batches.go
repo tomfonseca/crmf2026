@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -9,29 +10,38 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// SalesBatch is the operational view of one raw sales reception for the QG
-// monitor. It carries metadata only: never sales rows, customers or secrets.
-// "receiving" = reserved/uploading, "received" = raw bytes stored and not yet
-// found in the tenant ledger, "processed" = present in ingested_sales_batches.
-// Processing failures are not persisted yet, so they cannot be shown.
+// BatchAttempt carries operational metadata only, never payloads or secrets.
+type BatchAttempt struct {
+	Step       string    `json:"step"`
+	Outcome    string    `json:"outcome"`
+	Code       string    `json:"code"`
+	OccurredAt time.Time `json:"occurred_at"`
+	DurationMS int32     `json:"duration_ms"`
+}
+
+// SalesBatch is the operational view of a raw reception for the QG monitor.
+// Attempts are the 20 newest reception events, newest first. Durable receipt
+// and tenant processing take precedence over errors from subsequent retries.
 type SalesBatch struct {
-	ID               uuid.UUID  `json:"id"`
-	TenantID         uuid.UUID  `json:"tenant_id"`
-	NetworkName      string     `json:"network_name"`
-	StoreID          uuid.UUID  `json:"store_id"`
-	StoreCode        string     `json:"store_code"`
-	StoreName        string     `json:"store_name"`
-	DeviceID         uuid.UUID  `json:"device_id"`
-	DeviceName       string     `json:"device_name"`
-	State            string     `json:"state"`
-	ReceivedAt       time.Time  `json:"received_at"`
-	ProcessedAt      *time.Time `json:"processed_at,omitempty"`
-	WindowFrom       string     `json:"window_from"`
-	WindowTo         string     `json:"window_to"`
-	SizeBytes        int64      `json:"size_bytes"`
-	RowCount         int64      `json:"row_count"`
-	ConnectorVersion string     `json:"connector_version"`
-	SHA256           string     `json:"sha256"`
+	Attempts         []BatchAttempt `json:"attempts"`
+	LastErrorCode    string         `json:"last_error_code,omitempty"`
+	ID               uuid.UUID      `json:"id"`
+	TenantID         uuid.UUID      `json:"tenant_id"`
+	NetworkName      string         `json:"network_name"`
+	StoreID          uuid.UUID      `json:"store_id"`
+	StoreCode        string         `json:"store_code"`
+	StoreName        string         `json:"store_name"`
+	DeviceID         uuid.UUID      `json:"device_id"`
+	DeviceName       string         `json:"device_name"`
+	State            string         `json:"state"`
+	ReceivedAt       time.Time      `json:"received_at"`
+	ProcessedAt      *time.Time     `json:"processed_at,omitempty"`
+	WindowFrom       string         `json:"window_from"`
+	WindowTo         string         `json:"window_to"`
+	SizeBytes        int64          `json:"size_bytes"`
+	RowCount         int64          `json:"row_count"`
+	ConnectorVersion string         `json:"connector_version"`
+	SHA256           string         `json:"sha256"`
 }
 
 type SalesBatchFilter struct {
@@ -52,22 +62,53 @@ const salesBatchMaxRange = 31 * 24 * time.Hour
 const salesBatchSelect = `SELECT r.id,r.tenant_id,COALESCE(NULLIF(np.data->>'display_name',''),t.legal_name)::text,
  r.store_id,s.code,s.name,r.device_id,COALESCE(e.name,'Dispositivo')::text,r.state,r.created_at,
  COALESCE(r.announcement->>'window_from',''),COALESCE(r.announcement->>'window_to',''),r.size_bytes,
- COALESCE((r.announcement->>'row_count')::bigint,0),COALESCE(r.announcement->>'connector_version',''),r.sha256
+ COALESCE((r.announcement->>'row_count')::bigint,0),COALESCE(r.announcement->>'connector_version',''),r.sha256,
+ COALESCE((SELECT jsonb_agg(a.event ORDER BY a.occurred_at DESC,a.id DESC) FROM (
+ SELECT ev.id,ev.occurred_at,jsonb_build_object('step',ev.step,'outcome',ev.outcome,'code',ev.code,
+ 'occurred_at',ev.occurred_at,'duration_ms',ev.duration_ms) AS event
+ FROM core.raw_reception_events ev
+ WHERE ev.tenant_id=r.tenant_id AND ev.store_id=r.store_id AND ev.device_id=r.device_id
+ AND (ev.reception_id=r.id OR ev.request_id=r.request_id)
+ ORDER BY ev.occurred_at DESC,ev.id DESC LIMIT 20) a),'[]'::jsonb)
  FROM core.raw_receptions r JOIN core.stores s ON s.id=r.store_id AND s.tenant_id=r.tenant_id
  JOIN core.tenants t ON t.id=r.tenant_id LEFT JOIN core.network_profiles np ON np.tenant_id=t.id
  LEFT JOIN core.device_enrollments e ON e.id=r.device_id `
 
 func scanSalesBatch(row pgx.Row) (SalesBatch, error) {
 	var b SalesBatch
+	var attempts []byte
 	e := row.Scan(&b.ID, &b.TenantID, &b.NetworkName, &b.StoreID, &b.StoreCode, &b.StoreName, &b.DeviceID, &b.DeviceName, &b.State, &b.ReceivedAt,
-		&b.WindowFrom, &b.WindowTo, &b.SizeBytes, &b.RowCount, &b.ConnectorVersion, &b.SHA256)
-	if b.State == "raw_received" {
-		b.State = "received"
-	} else {
-		b.State = "receiving"
+		&b.WindowFrom, &b.WindowTo, &b.SizeBytes, &b.RowCount, &b.ConnectorVersion, &b.SHA256, &attempts)
+	if e != nil {
+		return b, e
 	}
+	if e = json.Unmarshal(attempts, &b.Attempts); e != nil {
+		return b, e
+	}
+	b.State, b.LastErrorCode = batchState(b.State, b.ReceivedAt, b.Attempts, time.Now())
 	b.ReceivedAt = b.ReceivedAt.UTC()
 	return b, e
+}
+
+// batchState never downgrades durable raw receipt, even on a later failed retry.
+func batchState(raw string, created time.Time, attempts []BatchAttempt, now time.Time) (string, string) {
+	last, code := created, ""
+	if len(attempts) > 0 {
+		last = attempts[0].OccurredAt
+		if attempts[0].Outcome != "ok" {
+			code = attempts[0].Code
+		}
+	}
+	if raw == "raw_received" {
+		return "received", code
+	}
+	if code != "" {
+		return "failed", code
+	}
+	if now.Sub(last) > 15*time.Minute {
+		return "stalled", code
+	}
+	return "receiving", code
 }
 
 // SalesBatches lists the newest receptions in [From, To) for the QG monitor.

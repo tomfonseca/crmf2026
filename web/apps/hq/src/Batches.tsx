@@ -15,11 +15,15 @@ export const batchStatus: Record<SalesBatch["state"], [string, string]> = {
   receiving: ["Recebendo", "info"],
   received: ["Recebido", "warn"],
   processed: ["Processado", "ok"],
+  failed: ["Falhou", "danger"],
+  stalled: ["Parado", "stalled"],
 };
 const rank: Record<SalesBatch["state"], number> = {
   processed: 1,
   received: 2,
   receiving: 3,
+  stalled: 4,
+  failed: 5,
 };
 export const periods = {
   "24h": { label: "Últimas 24 h", ms: 24 * 3600e3, buckets: 24 },
@@ -53,7 +57,36 @@ function clock(value: string, withDate = false) {
     minute: "2-digit",
   });
 }
-const updatedAt = (b: SalesBatch) => b.processed_at ?? b.received_at;
+const updatedAt = (b: SalesBatch) =>
+  b.processed_at ?? b.attempts[0]?.occurred_at ?? b.received_at;
+export const eventText: Record<string, string> = {
+  ok: "Concluído",
+  hash_mismatch: "Hash do arquivo divergente",
+  size_mismatch: "Tamanho do arquivo divergente",
+  window_invalid: "Janela de envio inválida",
+  policy_denied: "Envio não permitido pela política",
+  storage_uncertain: "Armazenamento não confirmado",
+  invalid: "Requisição inválida",
+  denied: "Acesso negado",
+  conflict: "Conflito no recebimento",
+  not_found: "Recebimento não encontrado",
+  internal: "Falha interna",
+};
+const stepText: Record<string, string> = {
+  capture_authorization: "Autorização de captura",
+  reserve: "Reserva",
+  upload: "Envio",
+  complete: "Confirmação",
+  inspect: "Consulta",
+};
+const outcomeText = { ok: "Sucesso", refused: "Recusado", error: "Erro" };
+export function elapsed(at: string, now: number) {
+  const seconds = Math.max(0, Math.floor((now - Date.parse(at)) / 1000));
+  if (seconds < 60) return `${seconds} s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h`;
+  return `${Math.floor(seconds / 86400)} d`;
+}
 
 export type TimelineRow = {
   store: string;
@@ -107,7 +140,7 @@ export function SalesMonitor({
   stores,
   navigate,
   onExpired,
-  now = () => Date.now(),
+  now = Date.now,
 }: {
   client?: BatchClient;
   networks?: NetworkClient;
@@ -136,6 +169,17 @@ export function SalesMonitor({
       ),
     enabled: !!client,
   });
+  const [tick, setTick] = useState(now);
+  useEffect(() => {
+    const timer = setInterval(() => setTick(now()), 1000);
+    return () => clearInterval(timer);
+  }, [now]);
+  const freshness = useQuery({
+    queryKey: ["hq-store-freshness", tenant, anchor],
+    queryFn: ({ signal }) => client!.freshness(tenant || undefined, signal),
+    enabled: !!client,
+    refetchInterval: 30000,
+  });
   const networkQuery = useQuery({
     queryKey: ["hq-batch-networks"],
     queryFn: ({ signal }) => networks!.list("", signal),
@@ -150,6 +194,13 @@ export function SalesMonitor({
     if (query.error instanceof StoreFailure && query.error.status === 401)
       onExpired();
   }, [query.error, onExpired]);
+  useEffect(() => {
+    if (
+      freshness.error instanceof StoreFailure &&
+      freshness.error.status === 401
+    )
+      onExpired();
+  }, [freshness.error, onExpired]);
   const items = useMemo(
     () =>
       [...(query.data?.items ?? [])].sort((a, b) =>
@@ -197,6 +248,56 @@ export function SalesMonitor({
           </button>
         }
       />
+      <section aria-label="Frescor por loja">
+        {freshness.isPending ? (
+          <p role="status">Carregando frescor…</p>
+        ) : freshness.isError ? (
+          <p role="alert" className="qg-banner danger">
+            {batchMessage(freshness.error)}
+          </p>
+        ) : (
+          <>
+            <div className="batch-freshness">
+              {freshness.data.items
+                .filter((s) => !store || s.store_id === store)
+                .map((s) => {
+                  const stale =
+                    !!s.last_sent_at &&
+                    s.interval_seconds > 0 &&
+                    tick - Date.parse(s.last_sent_at) >
+                      3 * s.interval_seconds * 1000;
+                  return (
+                    <article
+                      key={s.store_id}
+                      className={`networks-card ${stale ? "freshness-stale" : ""}`}
+                    >
+                      <h2>{s.store_name}</h2>
+                      <p>
+                        {s.last_sent_at
+                          ? `Último envio há ${elapsed(s.last_sent_at, tick)}`
+                          : "Nenhum envio registrado"}
+                      </p>
+                      {stale && <strong>Envio atrasado</strong>}
+                      {s.last_event_at && (
+                        <p>Último evento há {elapsed(s.last_event_at, tick)}</p>
+                      )}
+                      {s.last_error_code && (
+                        <p>
+                          Última falha:{" "}
+                          {eventText[s.last_error_code] ?? s.last_error_code}
+                        </p>
+                      )}
+                    </article>
+                  );
+                })}
+            </div>
+            {!freshness.data.items.length && <p>Nenhuma loja encontrada.</p>}
+            {freshness.data.truncated && (
+              <p>Mostrando as primeiras 100 lojas. Filtre por rede.</p>
+            )}
+          </>
+        )}
+      </section>
       <div className="qg-filters">
         <label>
           Rede
@@ -461,22 +562,31 @@ export function SalesBatchDetail({
   const banner =
     b.state === "processed"
       ? ["ok", `Processado em ${clock(b.processed_at!, true)}.`]
-      : b.state === "received"
+      : b.state === "failed"
         ? [
-            "warn",
-            "Recebido pela central e ainda não processado. O agente solicita o processamento logo após o envio; se continuar assim, verifique o dispositivo.",
+            "danger",
+            `Falhou: ${eventText[b.last_error_code ?? ""] ?? b.last_error_code ?? "Falha no envio"}.`,
           ]
-        : [
-            "",
-            "Recebimento em andamento: o agente ainda está enviando o arquivo.",
-          ];
+        : b.state === "stalled"
+          ? ["warn", "Parado: sem novos eventos há mais de 15 minutos."]
+          : b.state === "received"
+            ? [
+                "warn",
+                "Recebido pela central e ainda não processado. O agente solicita o processamento logo após o envio; se continuar assim, verifique o dispositivo.",
+              ]
+            : [
+                "",
+                "Recebimento em andamento: o agente ainda está enviando o arquivo.",
+              ];
   const steps: [string, boolean, string][] = [
     [
       "Recebido",
-      b.state !== "receiving",
-      b.state !== "receiving"
+      b.state === "received" || b.state === "processed",
+      b.state === "received" || b.state === "processed"
         ? `${clock(b.received_at)} · ${size(b.size_bytes)}`
-        : "Envio em andamento",
+        : b.state === "receiving"
+          ? "Envio em andamento"
+          : "Recebimento não concluído",
     ],
     [
       "Processado",
@@ -551,11 +661,32 @@ export function SalesBatchDetail({
           </ol>
         </NetworkCard>
       </div>
-      <p className="hq-muted batches-note">
-        Tentativas e falhas de processamento ainda não são registradas pela
-        central. Esta tela mostra apenas metadados: nenhum dado de vendas,
-        clientes ou credenciais.
-      </p>
+      <NetworkCard title="Tentativas e falhas">
+        {b.attempts.length ? (
+          <ol className="batch-attempts" aria-label="Tentativas">
+            {[...b.attempts].reverse().map((a, i) => (
+              <li key={i}>
+                <strong>
+                  {stepText[a.step]} · {outcomeText[a.outcome]}
+                </strong>
+                <p>
+                  {eventText[a.code] ?? a.code} ·{" "}
+                  <time dateTime={a.occurred_at}>
+                    {clock(a.occurred_at, true)}
+                  </time>{" "}
+                  · {a.duration_ms} ms
+                </p>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p>Nenhuma tentativa registrada.</p>
+        )}
+        <p className="hq-muted batches-note">
+          Até 20 eventos mais recentes. Apenas metadados: nenhum dado de vendas,
+          clientes ou credenciais.
+        </p>
+      </NetworkCard>
     </section>
   );
 }

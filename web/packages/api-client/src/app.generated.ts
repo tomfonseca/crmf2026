@@ -480,6 +480,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/hq/stores/freshness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listHQStoreFreshness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/hq/batches": {
         parameters: {
             query?: never;
@@ -743,7 +759,31 @@ export interface components {
             validation: "unvalidated" | "complete" | "unavailable";
             group_key?: string | null;
         };
-        /** @description Operational metadata of one raw sales reception. Processing failures are not recorded yet. */
+        HQBatchAttempt: {
+            /** @enum {string} */
+            step: "capture_authorization" | "reserve" | "upload" | "complete" | "inspect";
+            /** @enum {string} */
+            outcome: "ok" | "refused" | "error";
+            code: string;
+            /** Format: date-time */
+            occurred_at: string;
+            duration_ms: number;
+        };
+        HQStoreFreshness: {
+            /** Format: uuid */
+            store_id: string;
+            /** Format: uuid */
+            tenant_id: string;
+            store_code: string;
+            store_name: string;
+            interval_seconds: number;
+            /** Format: date-time */
+            last_sent_at?: string;
+            /** Format: date-time */
+            last_event_at?: string;
+            last_error_code?: string;
+        };
+        /** @description Operational metadata and the 20 newest reception events, newest first. */
         HQSalesBatch: {
             /** Format: uuid */
             id: string;
@@ -758,7 +798,9 @@ export interface components {
             device_id: string;
             device_name: string;
             /** @enum {string} */
-            state: "receiving" | "received" | "processed";
+            state: "receiving" | "received" | "processed" | "failed" | "stalled";
+            attempts: components["schemas"]["HQBatchAttempt"][];
+            last_error_code?: string;
             /** Format: date-time */
             received_at: string;
             /** Format: date-time */
@@ -2349,6 +2391,32 @@ export interface operations {
                 };
             };
             default: components["responses"]["NetworkProblem"];
+        };
+    };
+    listHQStoreFreshness: {
+        parameters: {
+            query?: {
+                tenant_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Freshness of at most 100 stores; successful upload only counts as a send */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["HQStoreFreshness"][];
+                        truncated: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["CatalogError"];
         };
     };
     listHQSalesBatches: {

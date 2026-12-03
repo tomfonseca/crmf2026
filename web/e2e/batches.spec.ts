@@ -17,6 +17,7 @@ function batch(id: string, minutesAgo: number, state: string) {
     device_id: device,
     device_name: "Servidor da loja",
     state,
+    attempts: [],
     received_at: at,
     ...(state === "processed" ? { processed_at: at } : {}),
     window_from: "2026-11-25",
@@ -37,6 +38,20 @@ for (const width of [1440, 360])
     const items = [
       batch(processed, 90, "processed"),
       batch(received, 20, "received"),
+      {
+        ...batch("c3000000-0000-7000-8000-000000000003", 30, "failed"),
+        last_error_code: "hash_mismatch",
+        attempts: [
+          {
+            step: "upload",
+            outcome: "refused",
+            code: "hash_mismatch",
+            occurred_at: new Date().toISOString(),
+            duration_ms: 12,
+          },
+        ],
+      },
+      batch("d4000000-0000-7000-8000-000000000004", 40, "stalled"),
     ];
     await page.route("http://localhost:8080/v1/**", async (route) => {
       const request = route.request(),
@@ -60,14 +75,31 @@ for (const width of [1440, 360])
         });
       if (path === "/v1/hq/tenants")
         return route.fulfill({ headers, json: { items: [] } });
+      if (path === "/v1/hq/stores/freshness")
+        return route.fulfill({
+          headers,
+          json: {
+            items: [
+              {
+                store_id: store,
+                tenant_id: tenant,
+                store_code: "S1",
+                store_name: "Loja sintética",
+                interval_seconds: 60,
+                last_sent_at: new Date(Date.now() - 600000).toISOString(),
+              },
+            ],
+            truncated: false,
+          },
+        });
       if (path === "/v1/hq/stores")
         return route.fulfill({ headers, json: { items: [] } });
       if (path === "/v1/hq/batches") {
         expect(url.searchParams.get("from")).toBeTruthy();
         return route.fulfill({ headers, json: { items, truncated: false } });
       }
-      if (path === `/v1/hq/batches/${received}`)
-        return route.fulfill({ headers, json: items[1] });
+      const item = items.find((b) => path === `/v1/hq/batches/${b.id}`);
+      if (item) return route.fulfill({ headers, json: item });
       throw new Error("Unexpected API request: " + path);
     });
     await page.goto(origin + "/batches");
@@ -77,6 +109,18 @@ for (const width of [1440, 360])
     const table = page.getByRole("table", { name: "Lotes" });
     await expect(table.getByText("Processado", { exact: true })).toBeVisible();
     await expect(table.getByText("Recebido", { exact: true })).toBeVisible();
+    await expect(table.getByText("Falhou", { exact: true })).toBeVisible();
+    await expect(table.getByText("Parado", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Último envio há/)).toBeVisible();
+    await expect(page.getByText("Envio atrasado")).toBeVisible();
+    for (const [state, label] of [
+      ["failed", "Falhou"],
+      ["stalled", "Parado"],
+    ]) {
+      await page.getByLabel("Situação").selectOption(state);
+      await expect(table.getByText(label, { exact: true })).toBeVisible();
+      await expect(table.locator("tbody tr")).toHaveCount(1);
+    }
     await page.getByLabel("Situação").selectOption("processed");
     await expect(table.getByText("Recebido", { exact: true })).toHaveCount(0);
     await page.getByLabel("Situação").selectOption("");
@@ -103,5 +147,21 @@ for (const width of [1440, 360])
       path: `test-results/batch-detail-${width}.png`,
       fullPage: true,
     });
+    await page.goto(origin + "/batches/c3000000-0000-7000-8000-000000000003");
+    await expect(page.getByRole("list", { name: "Tentativas" })).toContainText(
+      "Hash do arquivo divergente",
+    );
+    await expect(
+      page.getByRole("status").filter({ hasText: "Falhou" }),
+    ).toBeVisible();
+    await page.goto(origin + "/batches/d4000000-0000-7000-8000-000000000004");
+    await expect(
+      page.getByRole("status").filter({ hasText: "Parado" }),
+    ).toBeVisible();
+    await expect
+      .poll(() =>
+        page.locator("html").evaluate((e) => e.scrollWidth <= innerWidth),
+      )
+      .toBe(true);
     expect(errors).toEqual([]);
   });
