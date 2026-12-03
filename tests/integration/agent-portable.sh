@@ -13,7 +13,9 @@ for pair in agent:./cmd/agent updater:./cmd/updater custody:./internal/agent/cus
 done
 # Current updater CLI might have no portable tests before the next increment.
 # Do not claim absent binaries as executed suites.
-image=sha256:e1e9c270edcb6932a13b8daab656a14e939b1420dbe230a5bf9f6ee1149e82ea
+# Recoverable registry digest: postgres:16-bookworm (PostgreSQL 16.16).
+# docker run may pull this exact manifest when it is not cached locally.
+image=postgres@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37
 root=$(pwd)
 if pwd -W >/dev/null 2>&1; then root=$(pwd -W); fi
 MSYS_NO_PATHCONV=1 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 999:999 --memory=768m --cpus=2 --pids-limit=128 \
