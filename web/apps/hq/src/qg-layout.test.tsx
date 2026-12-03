@@ -1,7 +1,7 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { OperationalScreen, routeFamily } from "./OperationalScreens";
-import { parseMinutes } from "./Plans";
+import { intervalSeconds } from "./plan-interval";
 test("operational routes resolve every planned detail without exposing a data selector", () => {
   for (const [path, family] of [
     ["/overview", "overview"],
@@ -15,10 +15,10 @@ test("operational routes resolve every planned detail without exposing a data se
     expect(routeFamily(path)).toBe(family);
 });
 test("minute conversion preserves positive integral seconds without rounding invalid input", () => {
-  expect(parseMinutes("3")).toBe(180);
-  expect(parseMinutes("0.5")).toBe(30);
+  expect(intervalSeconds("3", "minutes")).toBe(180);
+  expect(intervalSeconds("0.5", "minutes")).toBe(30);
   for (const bad of ["", "0", "-1", "abc", "0.0001", "99999999999"])
-    expect(() => parseMinutes(bad)).toThrow();
+    expect(() => intervalSeconds(bad, "minutes")).toThrow();
 });
 test("production operational page cannot issue diagnostic commands or claim a healthy device", () => {
   render(<OperationalScreen family="device" navigate={vi.fn()} support />);

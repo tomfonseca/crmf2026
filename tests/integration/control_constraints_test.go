@@ -25,6 +25,7 @@ func TestControlConstraints(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
+	t.Run("plan_policy_migration", func(t *testing.T) { testPlanPolicyMigration(t, ctx, conn) })
 	tx, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)

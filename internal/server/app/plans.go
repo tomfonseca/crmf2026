@@ -79,7 +79,7 @@ func automaticPlanCode(id uuid.UUID) string {
 }
 func validatePlanDetails(d PlanDetails) error {
 	if !utf8.ValidString(d.Name) || strings.TrimSpace(d.Name) != d.Name || utf8.RuneCountInString(d.Name) < 1 || utf8.RuneCountInString(d.Name) > 120 ||
-		strings.ContainsFunc(d.Name, unicode.IsControl) || d.PriceCents < 0 || d.SyncIntervalSeconds < 1 || d.HistoryMonths < 1 ||
+		strings.ContainsFunc(d.Name, unicode.IsControl) || d.PriceCents < 0 ||
 		(d.MaxStores != nil && *d.MaxStores < 1) || (d.MaxUsers != nil && *d.MaxUsers < 1) || d.Modules == nil || len(d.Modules) > 4 {
 		return ErrInvalidPlan
 	}
@@ -90,7 +90,7 @@ func validatePlanDetails(d PlanDetails) error {
 		}
 		seen[module] = true
 	}
-	return nil
+	return validatePlanPolicy(int(d.SyncIntervalSeconds), int(d.HistoryMonths), d.Modules)
 }
 func (c *PlanCatalog) List(ctx context.Context, after string) (PlanPage, error) {
 	if err := RequirePlatform(ctx, false); err != nil {

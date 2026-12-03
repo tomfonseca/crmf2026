@@ -8,7 +8,11 @@ policy across requests.
 
 The selected subscription replaces these plan limits through overrides:
 
-- `sync_interval_seconds` and `history_months`: positive 32-bit integers.
+- `sync_interval_seconds`: integer between 10 and 86400 seconds.
+- `history_months`: integer between 1 and 12 months.
+- Effective intervals up to 30 seconds require the effective `realtime` module.
+  These bounds are shared with catalog validation and checked after overrides
+  and module normalization; invalid existing policies fail closed on use.
 - `max_stores` and `max_users`: positive 32-bit integers or explicit null
   (unlimited). Missing keys retain the plan value; zero is not unlimited.
 - `modules`: a replacement array of known modules, not a union. An empty
