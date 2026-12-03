@@ -86,12 +86,16 @@ jobs:
           base=$(docker load -i "$RUNNER_TEMP/edge-base.tar" | awk '/Loaded image ID:/ {print $4}')
           [[ "$base" =~ ^sha256:[a-f0-9]{64}$ ]]
           echo "CRMF_EDGE_BASE=$base" >> "$GITHUB_ENV"
+          # With the containerd image store, `FROM sha256:<id>` is resolved as a
+          # registry repository and fails. A local tag resolves in both stores;
+          # the manifest keeps recording the immutable image ID above.
+          docker tag "$base" "crmf-edge-base:$GITHUB_SHA"
           pnpm --dir web install --frozen-lockfile
           pnpm --dir web build
           mkdir -p "$RUNNER_TEMP/web-context"
           cp -r web/apps/hq/dist "$RUNNER_TEMP/web-context/qg"
           cp -r web/apps/dash/dist "$RUNNER_TEMP/web-context/dash"
-          docker build -f deploy/vps/Dockerfile.cd-web --build-arg EDGE_BASE="$base" \
+          docker build -f deploy/vps/Dockerfile.cd-web --build-arg EDGE_BASE="crmf-edge-base:$GITHUB_SHA" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "crmf-edge:$GITHUB_SHA" "$RUNNER_TEMP/web-context"
       - name: Scan runtime release
         if: steps.revision.outputs.current == 'true'
