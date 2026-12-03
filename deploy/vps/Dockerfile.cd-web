@@ -1,0 +1,23 @@
+# The installed, authorized Caddy edge is exported over pinned SSH to CI.
+# Flatten its filesystem in a fresh stage so automatic releases do not build an
+# ever-growing FROM(previous-release) chain (or hit Docker's layer-depth limit).
+ARG EDGE_BASE
+FROM ${EDGE_BASE} AS installed
+FROM scratch
+COPY --from=installed / /
+ENV XDG_CONFIG_HOME=/config XDG_DATA_HOME=/data
+WORKDIR /srv
+USER 0:0
+RUN rm -rf /srv/qg /srv/dash && mkdir -p /srv/qg /srv/dash
+COPY qg/ /srv/qg/
+COPY dash/ /srv/dash/
+# Routing comes from the approved installed edge, NOT maintenance-only sources.
+RUN test -f /etc/caddy/Caddyfile \
+ && grep -q 'https://api.crmfarma.app.br' /srv/qg/assets/*.js \
+ && grep -q 'https://api.crmfarma.app.br' /srv/dash/assets/*.js \
+ && grep -q 'https://dash.crmfarma.app.br' /srv/qg/assets/*.js \
+ && ! grep -q 'http://localhost:8080' /srv/qg/assets/*.js /srv/dash/assets/*.js
+USER 10001:10001
+EXPOSE 80 443
+HEALTHCHECK --interval=5s --timeout=3s --start-period=5s --retries=6 CMD wget -q -O /dev/null http://127.0.0.1:2015/healthz || exit 1
+CMD ["/usr/bin/caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]

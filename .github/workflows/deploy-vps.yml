@@ -1,0 +1,132 @@
+name: Deploy VPS
+
+# Called only after all CI gates. Never triggered by untrusted PR artifacts.
+# Application images only: no database migrations and no MSI build/distribution.
+# The VPS receiver blocks SQL fingerprints not explicitly approved by its operator.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: vps-production
+    concurrency:
+      group: vps-production
+      cancel-in-progress: false
+    env:
+      VPS_HOST: ${{ vars.VPS_HOST }}
+      VPS_PORT: ${{ vars.VPS_PORT }}
+      VPS_USER: ${{ vars.VPS_USER }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Ignore superseded main revisions
+        id: revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$head" == "$GITHUB_SHA" ]]; then
+            echo 'current=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Newer main revision exists; this revision will not replace it.'
+          fi
+      - name: Prepare restricted, host-pinned SSH
+        if: steps.revision.outputs.current == 'true'
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ "$VPS_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]+$ ]]
+          [[ "$VPS_PORT" =~ ^[0-9]{1,5}$ ]]
+          [[ "$VPS_USER" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ]]
+          test -n "$VPS_SSH_KEY" && test -n "$VPS_KNOWN_HOSTS"
+          umask 077
+          mkdir -p "$RUNNER_TEMP/crmf-ssh"
+          printf '%s\n' "$VPS_SSH_KEY" > "$RUNNER_TEMP/crmf-ssh/key"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$RUNNER_TEMP/crmf-ssh/known_hosts"
+          printf '%s\n' '#!/usr/bin/env bash' \
+            'exec ssh -F /dev/null -T -p "$VPS_PORT" -i "$RUNNER_TEMP/crmf-ssh/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/crmf-ssh/known_hosts" -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ForwardAgent=no -o ClearAllForwardings=yes "$VPS_USER@$VPS_HOST" "$@"' \
+            > "$RUNNER_TEMP/crmf-ssh/connect"
+          chmod 700 "$RUNNER_TEMP/crmf-ssh/connect"
+      - uses: pnpm/action-setup@v4
+        if: steps.revision.outputs.current == 'true'
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        if: steps.revision.outputs.current == 'true'
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - uses: actions/setup-python@v5
+        if: steps.revision.outputs.current == 'true'
+        with:
+          python-version: "3.12"
+      - name: Build immutable runtime and web outside the VPS
+        if: steps.revision.outputs.current == 'true'
+        env:
+          VITE_API_BASE_URL: https://api.crmfarma.app.br
+          VITE_DASH_BASE_URL: https://dash.crmfarma.app.br
+          VITE_DASH_DEMO: "false"
+        run: |
+          set -euo pipefail
+          docker build -f deploy/Dockerfile --build-arg VERSION="$GITHUB_SHA" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "crmf-runtime:$GITHUB_SHA" .
+          # Retain the installed edge's routes, ACME setup, installer downloads
+          # and proxy hardening. This is NOT the maintenance-only Dockerfile.web.
+          "$RUNNER_TEMP/crmf-ssh/connect" export-edge > "$RUNNER_TEMP/edge-base.tar"
+          base=$(docker load -i "$RUNNER_TEMP/edge-base.tar" | awk '/Loaded image ID:/ {print $4}')
+          [[ "$base" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "CRMF_EDGE_BASE=$base" >> "$GITHUB_ENV"
+          pnpm --dir web install --frozen-lockfile
+          pnpm --dir web build
+          mkdir -p "$RUNNER_TEMP/web-context"
+          cp -r web/apps/hq/dist "$RUNNER_TEMP/web-context/qg"
+          cp -r web/apps/dash/dist "$RUNNER_TEMP/web-context/dash"
+          docker build -f deploy/vps/Dockerfile.cd-web --build-arg EDGE_BASE="$base" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "crmf-edge:$GITHUB_SHA" "$RUNNER_TEMP/web-context"
+      - name: Scan runtime release
+        if: steps.revision.outputs.current == 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.76.2
+          image-ref: crmf-runtime:${{ github.sha }}
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Scan web release
+        if: steps.revision.outputs.current == 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.76.2
+          image-ref: crmf-edge:${{ github.sha }}
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Bundle and deploy the validated commit
+        if: steps.revision.outputs.current == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo 'Superseded during build; waiting for the newer CI instead.'
+            exit 0
+          fi
+          python scripts/vps_release.py "$GITHUB_SHA" "$RUNNER_TEMP/release"
+          "$RUNNER_TEMP/crmf-ssh/connect" "deploy $GITHUB_SHA" < "$RUNNER_TEMP/release/release.tar"
+          echo "Published commit $GITHUB_SHA to VPS; readiness and HTTPS verified." >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove temporary SSH credentials
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/crmf-ssh"

@@ -104,3 +104,9 @@ jobs:
         run: docker compose -f compose.yaml -f compose.mail.yaml logs --tail=50
       - if: always()
         run: docker compose -f compose.yaml -f compose.mail.yaml down
+  deploy-vps:
+    name: Publish validated main to VPS
+    needs: [dashboard-demo, foundation]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/deploy-vps.yml
+    secrets: inherit

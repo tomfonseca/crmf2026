@@ -1022,12 +1022,12 @@ A produção inicial roda em VPS HostGator com Compose exclusivo de produção, 
 | `ci.yml` | todo PR | `make gen` sem diff, lint, testes Go (com Postgres e MariaDB em containers), testes web, build das imagens, `govulncheck`, `pnpm audit`, checagem de colunas proibidas |
 | `agent-ci.yml` | PR que toca `cmd/agent`, `cmd/updater`, `internal/agent`, `internal/updater`, `installer` | Testes em `windows-latest`, build amd64 e 386, MSI, teste de instalação e OTA |
 | Validação de infraestrutura VPS a criar | PR em deploy/infra | Validar Compose, limites, redes, guards e ausência de segredos; Terraform Azure fica somente como histórico/validação, sem apply |
-| `deploy.yml` a criar | release imutável selecionada, com promoção explícita | Testa/escaneia artefatos, transfere/puxa imagens fora do host de build, aplica migrações e valida serviços privados; abre entrada pública só após readiness e aceites |
-| `web-deploy.yml` a criar | release imutável selecionada | Build externo e publicação dos estáticos QG/Dash com Caddy na VPS; preservar certificados e bloquear demos/previews |
+| `deploy-vps.yml` | chamado por `ci.yml` após push/merge em `main` com todos os gates verdes | Build externo, scans e transferência SSH de imagens imutáveis; atualiza serviços existentes autorizados, valida readiness/HTTPS e reverte imagens em falha, preservando volumes/custódia/rotas |
+| Migrações e infraestrutura VPS | preparação operacional explícita antes da publicação | SQL divergente do fingerprint aprovado bloqueia CD; migrar forward-only e verificar compatibilidade antes de atualizar o gate. Serviços/mounts/rotas novos não são ativados implicitamente |
 | `agent-release.yml` | tag `agent-v*` | Build, Authenticode, assinatura Ed25519, upload em `releases/`, registro como `draft` no QG via API |
 | `connector-release.yml` | tag `connector-linxbig-v*` | Valida o YAML, assina, registra como `draft` |
 
-Deploy VPS usa autenticação restrita, host key SSH fixada, sem agent forwarding nem segredo em argumentos/logs/Git; definir a custódia dos acessos de deploy antes da automação. Não há dependência de login Azure/OIDC no caminho inicial. O ambiente `release` do GitHub guarda a chave Ed25519 e exige aprovação manual.
+Deploy VPS usa autenticação restrita, host key SSH fixada, sem agent forwarding nem segredo em argumentos/logs/Git. O merge revisado em `main` autoriza publicação automática da aplicação após CI verde; o ambiente `vps-production` não exige aprovação manual por deploy. A habilitação única exige chave exclusiva com comando forçado, secrets e inventário privado autorizado, conforme [runbook de CI/CD](docs/runbooks/vps-continuous-deployment.md). Não há dependência de login Azure/OIDC no caminho inicial. O ambiente `release` do GitHub guarda a chave Ed25519 e exige aprovação manual.
 
 ### 12.3 Observabilidade
 

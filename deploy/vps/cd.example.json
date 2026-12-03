@@ -1,0 +1,29 @@
+{
+  "release_root": "/opt/crmf/cd/releases",
+  "schema_sha256": "REPLACE_WITH_APPROVED_MIGRATION_FINGERPRINT",
+  "groups": [
+    {
+      "project": "REPLACE_WITH_EXISTING_BACKEND_PROJECT",
+      "env_file": "/opt/crmf/pilot/REPLACE_WITH_ACTIVE.env",
+      "compose_files": [
+        "/opt/crmf/pilot/REPLACE_WITH_ACTIVE_COMPOSE.yaml",
+        "/opt/crmf/pilot/REPLACE_WITH_ALL_ACTIVE_OVERLAYS.yaml"
+      ],
+      "services": {
+        "api": "runtime",
+        "devices": "runtime"
+      }
+    },
+    {
+      "project": "REPLACE_WITH_EXISTING_EDGE_PROJECT",
+      "env_file": "/opt/crmf/web/REPLACE_WITH_ACTIVE.env",
+      "compose_files": ["/opt/crmf/web/REPLACE_WITH_ALL_ACTIVE_COMPOSE_FILES.yaml"],
+      "services": {"edge": "edge"}
+    }
+  ],
+  "probes": [
+    {"url": "https://qg.crmfarma.app.br/login", "status": 200},
+    {"url": "https://dash.crmfarma.app.br/login", "status": 200},
+    {"url": "https://api.crmfarma.app.br/v1/me", "status": 401}
+  ]
+}

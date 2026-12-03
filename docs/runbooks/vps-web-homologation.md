@@ -46,8 +46,10 @@ Execute na raiz, fora da VPS de 1 vCPU / 2 GB:
 docker build -f deploy/vps/Dockerfile.web -t crmf-web-edge:hml-<commit> .
 ```
 
-Use tag de release única/digest; nunca promova automaticamente main ou outra
-branch. Não mescle/retarget a pilha de PRs para contornar revisão.
+Use tag de release única/digest. A política atual permite publicar automaticamente
+`main` **somente após CI verde**, conforme o [runbook de CI/CD](vps-continuous-deployment.md).
+Este ensaio histórico da entrada em manutenção não é o mecanismo de CD e não
+deve substituir o roteamento real. Não contorne revisão ou gates de segurança.
 
 Para ensaio, defina as variáveis públicas:
 

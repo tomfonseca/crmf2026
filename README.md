@@ -187,6 +187,15 @@ persiste razão social, cidade/UF, contatos, fuso e referência de cobrança, co
 versionada e sugestões automáticas ao informar o CNPJ (sem obrigar a consulta).
 `/__qg-design`, somente em desenvolvimento, reúne as 125 pranchetas.
 
+## Publicação automática na VPS
+
+O [runbook de CI/CD](docs/runbooks/vps-continuous-deployment.md) define publicação
+após merge em `main`, somente com os dois jobs de CI verdes: build externo,
+scans, SSH com host pinado, readiness/HTTPS e rollback de imagens. A habilitação
+única exige chave exclusiva de CD, secrets do ambiente `vps-production` e
+inventário autorizado dos serviços/Compose existentes. Mudanças de schema e
+infraestrutura continuam exigindo preparação operacional explícita.
+
 ## Homologação web na VPS
 
 O [runbook da entrada web](docs/runbooks/vps-web-homologation.md) descreve a imagem
