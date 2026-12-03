@@ -1,5 +1,7 @@
 package: ingestcontract
 output: internal/shared/apiclient/ingestcontract/generated.go
+output-options:
+  skip-prune: true
 generate:
   models: true
   client: true

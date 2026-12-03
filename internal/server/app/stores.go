@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -27,18 +28,23 @@ var (
 	ErrStoreIdentityInUse      = errors.New("store ERP identity in use")
 )
 
-type StoreFields struct{ Code, Name, City, UF, Timezone, ERP, Status string }
+type StoreFields struct{ Code, Name, City, UF, Timezone, ERP, Status, CNPJ string }
 type Store struct {
 	ID, TenantID             uuid.UUID
 	Fields                   StoreFields
 	NetworkName, NetworkSlug string
 	Version                  int32
+	ReceivedSales            *ReceivedSales
 }
 type StorePage struct {
 	Items      []Store
 	NextCursor uuid.UUID
 }
-type StoreCatalog struct{ pool *pgxpool.Pool }
+type StoreCatalog struct {
+	pool        *pgxpool.Pool
+	received    *ReceivedSalesReader
+	enrollments *DeviceEnrollmentOptions
+}
 
 func NewStoreCatalog(ctx context.Context, pool *pgxpool.Pool) (*StoreCatalog, error) {
 	if pool == nil {
@@ -56,10 +62,10 @@ func validStoreFields(f StoreFields) bool {
 			return false
 		}
 	}
-	return f.Code != "" && utf8.RuneCountInString(f.Code) <= 64 && f.Name != "" && f.ERP == "linx_big" && (f.Status == "active" || f.Status == "inactive") && f.Timezone != "" && validProfile(NetworkProfile{City: f.City, UF: f.UF, DefaultTimezone: f.Timezone})
+	return regexp.MustCompile(`^[A-Z0-9]{12}[0-9]{2}$`).MatchString(f.CNPJ) && f.Code != "" && utf8.RuneCountInString(f.Code) <= 64 && f.Name != "" && f.ERP == "linx_big" && (f.Status == "active" || f.Status == "inactive") && f.Timezone != "" && validProfile(NetworkProfile{City: f.City, UF: f.UF, DefaultTimezone: f.Timezone})
 }
 func storeRow(r control.HQStoreRow) Store {
-	return Store{ID: uuid.UUID(r.ID.Bytes), TenantID: uuid.UUID(r.TenantID.Bytes), Fields: StoreFields{Code: r.Code, Name: r.Name, City: r.City, UF: r.Uf, Timezone: r.Timezone, ERP: r.Erp, Status: r.Status}, Version: r.Version, NetworkName: r.NetworkName, NetworkSlug: r.NetworkSlug}
+	return Store{ID: uuid.UUID(r.ID.Bytes), TenantID: uuid.UUID(r.TenantID.Bytes), Fields: StoreFields{Code: r.Code, Name: r.Name, CNPJ: r.Cnpj, City: r.City, UF: r.Uf, Timezone: r.Timezone, ERP: r.Erp, Status: r.Status}, Version: r.Version, NetworkName: r.NetworkName, NetworkSlug: r.NetworkSlug}
 }
 func (s *StoreCatalog) List(ctx context.Context, after, tenantID uuid.UUID) (StorePage, error) {
 	if e := RequirePlatform(ctx, false); e != nil {
@@ -93,7 +99,9 @@ func (s *StoreCatalog) Get(ctx context.Context, id uuid.UUID) (Store, error) {
 	if e != nil {
 		return Store{}, ErrStoreUnavailable
 	}
-	return storeRow(r), nil
+	item := storeRow(r)
+	item.ReceivedSales = s.received.Read(ctx, id)
+	return item, nil
 }
 
 // Order: tenant row -> subscription/plan shared locks -> store.
@@ -152,7 +160,7 @@ func (s *StoreCatalog) Create(ctx context.Context, tenantID uuid.UUID, f StoreFi
 	if e != nil {
 		return Store{}, ErrStoreUnavailable
 	}
-	e = q.InsertHQStore(ctx, control.InsertHQStoreParams{ID: planUUID(id), TenantID: planUUID(tenantID), Code: f.Code, Name: f.Name, City: pgtype.Text{String: f.City, Valid: true}, Uf: pgtype.Text{String: f.UF, Valid: f.UF != ""}, Timezone: f.Timezone, Erp: f.ERP, Status: f.Status})
+	e = q.InsertHQStore(ctx, control.InsertHQStoreParams{ID: planUUID(id), TenantID: planUUID(tenantID), Code: f.Code, Name: f.Name, Cnpj: pgtype.Text{String: f.CNPJ, Valid: true}, City: pgtype.Text{String: f.City, Valid: true}, Uf: pgtype.Text{String: f.UF, Valid: f.UF != ""}, Timezone: f.Timezone, Erp: f.ERP, Status: f.Status})
 	if e != nil {
 		return Store{}, storeError(e)
 	}
@@ -197,7 +205,7 @@ func (s *StoreCatalog) Update(ctx context.Context, id uuid.UUID, version int32, 
 			return Store{}, ErrStoreIdentityInUse
 		}
 	}
-	affected, e := q.UpdateHQStore(ctx, control.UpdateHQStoreParams{ID: planUUID(id), Code: f.Code, Name: f.Name, City: pgtype.Text{String: f.City, Valid: true}, Uf: pgtype.Text{String: f.UF, Valid: f.UF != ""}, Timezone: f.Timezone, Erp: f.ERP, Status: f.Status, Version: version})
+	affected, e := q.UpdateHQStore(ctx, control.UpdateHQStoreParams{ID: planUUID(id), Code: f.Code, Name: f.Name, Cnpj: pgtype.Text{String: f.CNPJ, Valid: true}, City: pgtype.Text{String: f.City, Valid: true}, Uf: pgtype.Text{String: f.UF, Valid: f.UF != ""}, Timezone: f.Timezone, Erp: f.ERP, Status: f.Status, Version: version})
 	if e != nil {
 		return Store{}, storeError(e)
 	}

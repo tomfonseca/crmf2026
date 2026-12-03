@@ -1,0 +1,5 @@
+FROM postgres:16-bookworm
+# Local tests only. Match the existing nonroot Go image for chown/read checks.
+RUN groupadd --gid 65532 crmf_runtime_fixture \
+ && useradd --no-log-init --uid 65532 --gid 65532 --no-create-home crmf_runtime_fixture
+USER 65532:65532

@@ -52,17 +52,7 @@ func (c cli) provisionTenant(ctx context.Context, args []string) error {
 	return err
 }
 func provisionTenant(ctx context.Context, lookup func(string) string, in tenancy.ProvisionInput) (tenancy.ProvisionResult, error) {
-	var store tenancy.Credentials
-	vault, dir := lookup("TENANT_KEYVAULT_URL"), lookup("TENANT_CREDENTIALS_DIR")
-	if (vault == "") == (dir == "") {
-		return tenancy.ProvisionResult{}, tenancy.ErrInvalid
-	}
-	var err error
-	if dir != "" {
-		store, err = tenancy.NewDevelopmentFiles(dir, lookup("APP_ENV") == "development")
-	} else {
-		store, err = tenancy.NewVault(vault, lookup("AZURE_CLIENT_ID"))
-	}
+	store, err := tenancy.CredentialsFromEnvironment(lookup)
 	if err != nil {
 		return tenancy.ProvisionResult{}, err
 	}

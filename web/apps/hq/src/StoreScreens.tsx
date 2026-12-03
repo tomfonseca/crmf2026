@@ -9,6 +9,7 @@ export type StoreRecord = {
   code: string;
   name: string;
   networkId: string;
+  cnpj?: string;
   networkName: string;
   networkSlug: string;
   city: string;
@@ -42,6 +43,7 @@ export type StoreNetwork = {
 };
 export type StoreDraft = {
   networkId: string;
+  cnpj: string;
   code: string;
   name: string;
   city: string;
@@ -378,7 +380,17 @@ export function StoreScreens(props: StoreScreenProps) {
             <StoreCard
               title="Agente"
               action={
-                record?.agent && <PlannedAction>Ver dispositivo</PlannedAction>
+                connected && record ? (
+                  <button
+                    onClick={() => navigate(`/stores/${record.id}/devices`)}
+                  >
+                    Ver dispositivos
+                  </button>
+                ) : (
+                  record?.agent && (
+                    <PlannedAction>Ver dispositivo</PlannedAction>
+                  )
+                )
               }
             >
               {record?.agent === null ? (
@@ -752,6 +764,7 @@ function StoreEditor({
   }, []);
   const initial = useRef({
     networkId: record?.networkId ?? "",
+    cnpj: record?.cnpj ?? "",
     code: record?.code ?? "",
     name: record?.name ?? "",
     city: record?.city ?? "",
@@ -924,6 +937,29 @@ function StoreEditor({
                     setInput((v) => ({ ...v, name: e.target.value }))
                   }
                 />
+              </label>
+              <label>
+                CNPJ da loja <span aria-hidden="true">*</span>
+                <input
+                  aria-label="CNPJ da loja"
+                  required
+                  minLength={14}
+                  maxLength={18}
+                  pattern="[A-Z0-9]{12}[0-9]{2}"
+                  value={input.cnpj}
+                  onChange={(e) =>
+                    setInput((v) => ({
+                      ...v,
+                      cnpj: e.target.value
+                        .toUpperCase()
+                        .replace(/[./\s-]/g, ""),
+                    }))
+                  }
+                />
+                <small>
+                  Obrigatório por loja. Documentos ausentes não são inferidos da
+                  rede.
+                </small>
               </label>
             </StoreCard>
             <StoreCard title="Localização">

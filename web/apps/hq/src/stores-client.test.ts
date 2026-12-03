@@ -12,6 +12,7 @@ const store: HQStore = {
   tenant_id: id,
   network_name: "Rede sintética",
   network_slug: "synthetic",
+  cnpj: "00000000000191",
   code: "S001",
   name: "Loja sintética",
   city: "",
@@ -31,6 +32,7 @@ test("creates with opaque-session credentials and exact store fields, never acto
   vi.stubGlobal("fetch", fetch);
   const input = {
     tenant_id: id,
+    cnpj: store.cnpj,
     code: store.code,
     name: store.name,
     city: "",

@@ -10,7 +10,7 @@ semeadura de lojas operacionais ou conexão ao ERP.
 - `/stores`: catálogo paginado por UUID, até 100 registros; busca e rede filtram
   somente a página carregada. Vazio significa resposta vazia confirmada. Falha
   não vira catálogo vazio/zero; há erro e atualização explícita.
-- `/stores/new`: três cartões Identificação / Localização / Integração, mantendo
+- `/stores/new`: três cartões Identificação / Localização / Integração (CNPJ na identificação), mantendo
   tokens, temas e grade adaptável das referências privadas. Rede deve estar
   preparada e ativa/em avaliação; plano/assinatura são revalidados no servidor.
   Código ERP e nome são manuais; não herdam a geração de códigos de Planos.
@@ -44,6 +44,15 @@ coleta/ingestão ainda precisam implementar suas próprias verificações.
 
 ## Contrato e quota
 
+A migração **00023** torna opcional o documento legado da rede e exige CNPJ
+canônico por loja em toda nova gravação (`[A-Z0-9]{12}[0-9]{2}`). Validação é
+sintática, não certificação fiscal. O CHECK NOT VALID preserva lojas antigas sem
+documento, mas exige preenchimento ao editá-las. GET retorna vazio para documento
+legado ausente; não copia CNPJ da rede nem fabrica valores. API, tipos e formulário
+exigem documento nas escritas, sem mudar os IDs ou credenciais. Migração validada
+em cluster Linux descartável desde 00022 e aplicada à VPS; nenhum upgrade
+foi executado no tenant/controle persistente DEV por estes testes.
+
 Migração forward-only **00012** adiciona revisão/trigger. **00013** remove seu
 índice redundante: a constraint `(tenant_id,id)` já fornece o índice necessário.
 00012 já havia sido aplicada localmente, portanto não foi reescrita;
@@ -53,7 +62,7 @@ identidade `id/tenant_id` é imutável também no banco. API normal usa apenas p
 - `GET /v1/hq/stores?after=<uuid>&tenant_id=<uuid>`: filtros opcionais, somente
   plataforma; rejeita parâmetros desconhecidos/duplicados/malformados.
 - `GET /v1/hq/stores/{id}`: configuração conferida; inexistente 404.
-- `POST /v1/hq/stores`: `tenant_id`, `code`, `name`, `city`, `uf`, `timezone`,
+- `POST /v1/hq/stores`: `tenant_id`, `code`, `name`, `cnpj`, `city`, `uf`, `timezone`,
   `erp=linx_big`, `status=active|inactive`; 201 com identidade/revisão do servidor.
 - `PUT /v1/hq/stores/{id}`: mesmos campos cadastrais, **sem tenant_id**, mais
   `version`; 200 ou 409 em conflito. Origin/cabeçalho CRMF e escopo fresco são

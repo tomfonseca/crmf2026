@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"slices"
 )
 
 // Network documents have no nullable members. Check every object for duplicates,
@@ -23,6 +24,9 @@ func decodeNetworkJSON(w http.ResponseWriter, r *http.Request, out any, keys []s
 			return false
 		}
 		count := len(keys)
+		if _, ok := fields["cnpj"]; optionalProfile && ok && !slices.Contains(keys, "cnpj") {
+			count++
+		}
 		if _, ok := fields["profile"]; optionalProfile && ok {
 			count++
 		}

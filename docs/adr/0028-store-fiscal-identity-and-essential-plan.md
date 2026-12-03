@@ -1,0 +1,3 @@
+# Identidade fiscal por loja e plano Essencial
+
+Por decisão do operador, rede é escopo organizacional e não exige CNPJ; a identidade fiscal obrigatória é da loja, com fuso America/Sao_Paulo confirmado para as três lojas do piloto. Preservamos documentos/snapshots legados da rede e lojas antigas incompletas sem inventar ou migrar CNPJs entre entidades, exigindo documento canônico em novas gravações de lojas por migração forward-only. O piloto utiliza o plano Essencial do catálogo aprovado, não cria plano gratuito nem autoriza cobrança automática, ampliação de histórico ou alteração silenciosa de limites.

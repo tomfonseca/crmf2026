@@ -6,6 +6,8 @@ import {
 } from "@tanstack/react-query";
 import { useScope } from "@crmf/auth";
 import { StorePairing } from "./StorePairing";
+import { Devices } from "./Devices";
+import type { DeviceClient } from "./device-client";
 import type { PairingClient } from "./pairing-client";
 import { NetworkFailure, type NetworkClient } from "./networks-client";
 import {
@@ -26,6 +28,7 @@ function presentation(s: HQStore): StoreRecord {
     networkId: s.tenant_id,
     networkName: s.network_name,
     networkSlug: s.network_slug,
+    cnpj: s.cnpj,
     code: s.code,
     name: s.name,
     city: s.city,
@@ -33,6 +36,17 @@ function presentation(s: HQStore): StoreRecord {
     timezone: s.timezone,
     active: s.status === "active",
     version: s.version,
+    batches:
+      s.received_sales?.state === "processed_unvalidated"
+        ? [
+            {
+              id: s.received_sales.batch_id,
+              flow: "Vendas · coleta assistida",
+              window: s.received_sales.date.split("-").reverse().join("/"),
+              status: "Processado",
+            },
+          ]
+        : undefined,
   };
 }
 export function Stores({
@@ -42,12 +56,14 @@ export function Stores({
   client,
   onExpired,
   pairing,
+  devices,
 }: {
   route: string;
   navigate: (p: string) => void;
   networks?: NetworkClient;
   client?: StoreClient;
   pairing?: PairingClient;
+  devices?: DeviceClient;
   onExpired: () => void;
 }) {
   const scope = useScope(),
@@ -131,6 +147,7 @@ export function Stores({
     if (!client || !canWrite || input.active === null)
       throw new StoreFailure(403);
     const fields = {
+      cnpj: input.cnpj,
       code: input.code,
       name: input.name,
       city: input.city,
@@ -158,6 +175,18 @@ export function Stores({
       throw e;
     }
   }
+  if (path.endsWith("/devices") && record)
+    return (
+      <Devices
+        key={record.id}
+        initialStore={record}
+        canWrite={canWrite}
+        stores={client}
+        client={devices}
+        navigate={navigate}
+        onExpired={onExpired}
+      />
+    );
   if (path.endsWith("/pairing") && record)
     return (
       <StorePairing

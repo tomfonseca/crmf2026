@@ -1,26 +1,61 @@
-import { AuthPortal, createAuthClient } from "@crmf/auth";
+import { useCallback, useState } from "react";
+import {
+  AuthPortal,
+  createAuthClient,
+  useAuthTheme,
+  useScope,
+} from "@crmf/auth";
+import { createDashClient } from "./live-client";
+import { createUsersClient } from "./users-client";
+import { LiveDashboard } from "./LiveDashboard";
+import loginCover from "./assets/login-cover.webp";
 
-function configuredClient() {
+function configuredClients() {
   try {
-    return createAuthClient(
-      import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080",
-      "tenant",
-      import.meta.env.DEV,
-    );
+    const base = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
+    return {
+      auth: createAuthClient(base, "tenant", import.meta.env.DEV),
+      dash: createDashClient(base, import.meta.env.DEV),
+      users: createUsersClient(base, import.meta.env.DEV),
+    };
   } catch {
     return null;
   }
 }
-const client = configuredClient();
+const clients = configuredClients();
+function Workspace(props: React.ComponentProps<typeof LiveDashboard>) {
+  const scope = useScope();
+  return (
+    <LiveDashboard key={`${scope.user_id}:${scope.tenant_id}`} {...props} />
+  );
+}
 export function LoginPage() {
-  return client ? (
-    <AuthPortal client={client} title="Acesso CRMF">
-      <p>
-        Seu acesso foi verificado. Os indicadores reais ainda não estão
-        disponíveis.
-      </p>
-      <p>A prévia de demonstração é separada e usa somente dados sintéticos.</p>
-    </AuthPortal>
+  const [epoch, setEpoch] = useState(0),
+    [theme, toggleTheme] = useAuthTheme();
+  const expire = useCallback(() => setEpoch((value) => value + 1), []);
+  return clients ? (
+    <AuthPortal
+      key={epoch}
+      client={clients.auth}
+      realm="tenant"
+      title="Acesso CRMF"
+      loginCover={{
+        src: loginCover,
+        alt: "Fachada de farmácia com atendimento ao cliente",
+      }}
+      theme={theme}
+      onThemeChange={toggleTheme}
+      renderWorkspace={(actions) => (
+        <Workspace
+          client={clients.dash}
+          users={clients.users}
+          actions={actions}
+          theme={theme}
+          toggleTheme={toggleTheme}
+          onExpired={expire}
+        />
+      )}
+    />
   ) : (
     <main>
       <h1>Acesso CRMF</h1>

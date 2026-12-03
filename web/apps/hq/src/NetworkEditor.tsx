@@ -29,7 +29,7 @@ export function NetworkEditor({
   onExpired: () => void;
   onPlans: () => void;
 }) {
-  const [input, setInput] = useState<NetworkInput>(() => ({
+  const [input, setInput] = useState<NetworkInput & { cnpj: string }>(() => ({
     legal_name:
       network?.profile?.data.display_name || network?.legal_name || "",
     slug: network?.slug || "",
@@ -96,6 +96,7 @@ export function NetworkEditor({
         : client.create(
             {
               ...input,
+              cnpj: input.cnpj || undefined,
               profile: { ...profile, display_name: input.legal_name },
             },
             controller.current?.signal,
@@ -266,10 +267,9 @@ export function NetworkEditor({
             >
               {field("registered_name", "Razão social")}
               <label>
-                CNPJ <span aria-hidden="true">*</span>
+                CNPJ da rede (legado, opcional)
                 <input
                   aria-label="CNPJ sem pontuação"
-                  required
                   minLength={14}
                   maxLength={18}
                   pattern="[A-Z0-9]{12}[0-9]{2}"
@@ -280,7 +280,7 @@ export function NetworkEditor({
                 <small>
                   {network
                     ? "Identidade fiscal preservada; esta edição altera somente os dados comerciais."
-                    : "Ao completar 14 caracteres, consultamos os dados públicos. A consulta não comprova a situação fiscal."}
+                    : "Opcional na rede. A identificação fiscal obrigatória é informada em cada loja. A consulta não comprova situação fiscal."}
                 </small>
               </label>
               {!network && (

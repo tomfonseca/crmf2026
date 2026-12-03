@@ -47,7 +47,7 @@ func (q *Queries) CountNetworkStores(ctx context.Context, tenantID pgtype.UUID) 
 }
 
 const hQStore = `-- name: HQStore :one
-SELECT s.id,s.tenant_id,s.code,s.name,COALESCE(s.city,'')::text AS city,COALESCE(s.uf,'')::text AS uf,
+SELECT s.id,s.tenant_id,s.code,s.name,COALESCE(s.city,'')::text AS city,COALESCE(s.uf,'')::text AS uf,COALESCE(s.cnpj,'')::text AS cnpj,
  s.timezone,s.erp,s.status,s.version,t.slug AS network_slug,
  COALESCE(NULLIF(np.data->>'display_name',''),t.legal_name)::text AS network_name
 FROM core.stores s JOIN core.tenants t ON t.id=s.tenant_id
@@ -61,6 +61,7 @@ type HQStoreRow struct {
 	Name        string
 	City        string
 	Uf          string
+	Cnpj        string
 	Timezone    string
 	Erp         string
 	Status      string
@@ -79,6 +80,7 @@ func (q *Queries) HQStore(ctx context.Context, id pgtype.UUID) (HQStoreRow, erro
 		&i.Name,
 		&i.City,
 		&i.Uf,
+		&i.Cnpj,
 		&i.Timezone,
 		&i.Erp,
 		&i.Status,
@@ -90,7 +92,7 @@ func (q *Queries) HQStore(ctx context.Context, id pgtype.UUID) (HQStoreRow, erro
 }
 
 const insertHQStore = `-- name: InsertHQStore :exec
-INSERT INTO core.stores(id,tenant_id,code,name,city,uf,timezone,erp,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+INSERT INTO core.stores(id,tenant_id,code,name,city,uf,timezone,erp,status,cnpj) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 `
 
 type InsertHQStoreParams struct {
@@ -103,6 +105,7 @@ type InsertHQStoreParams struct {
 	Timezone string
 	Erp      string
 	Status   string
+	Cnpj     pgtype.Text
 }
 
 func (q *Queries) InsertHQStore(ctx context.Context, arg InsertHQStoreParams) error {
@@ -116,12 +119,13 @@ func (q *Queries) InsertHQStore(ctx context.Context, arg InsertHQStoreParams) er
 		arg.Timezone,
 		arg.Erp,
 		arg.Status,
+		arg.Cnpj,
 	)
 	return err
 }
 
 const listHQStores = `-- name: ListHQStores :many
-SELECT s.id,s.tenant_id,s.code,s.name,COALESCE(s.city,'')::text AS city,COALESCE(s.uf,'')::text AS uf,
+SELECT s.id,s.tenant_id,s.code,s.name,COALESCE(s.city,'')::text AS city,COALESCE(s.uf,'')::text AS uf,COALESCE(s.cnpj,'')::text AS cnpj,
  s.timezone,s.erp,s.status,s.version,t.slug AS network_slug,
  COALESCE(NULLIF(np.data->>'display_name',''),t.legal_name)::text AS network_name
 FROM core.stores s JOIN core.tenants t ON t.id=s.tenant_id
@@ -142,6 +146,7 @@ type ListHQStoresRow struct {
 	Name        string
 	City        string
 	Uf          string
+	Cnpj        string
 	Timezone    string
 	Erp         string
 	Status      string
@@ -166,6 +171,7 @@ func (q *Queries) ListHQStores(ctx context.Context, arg ListHQStoresParams) ([]L
 			&i.Name,
 			&i.City,
 			&i.Uf,
+			&i.Cnpj,
 			&i.Timezone,
 			&i.Erp,
 			&i.Status,
@@ -215,7 +221,7 @@ func (q *Queries) StoreHasDevice(ctx context.Context, storeID pgtype.UUID) (bool
 }
 
 const updateHQStore = `-- name: UpdateHQStore :execrows
-UPDATE core.stores SET code=$2,name=$3,city=$4,uf=$5,timezone=$6,erp=$7,status=$8
+UPDATE core.stores SET code=$2,name=$3,city=$4,uf=$5,timezone=$6,erp=$7,status=$8,cnpj=$10
 WHERE id=$1 AND version=$9
 `
 
@@ -229,6 +235,7 @@ type UpdateHQStoreParams struct {
 	Erp      string
 	Status   string
 	Version  int32
+	Cnpj     pgtype.Text
 }
 
 func (q *Queries) UpdateHQStore(ctx context.Context, arg UpdateHQStoreParams) (int64, error) {
@@ -242,6 +249,7 @@ func (q *Queries) UpdateHQStore(ctx context.Context, arg UpdateHQStoreParams) (i
 		arg.Erp,
 		arg.Status,
 		arg.Version,
+		arg.Cnpj,
 	)
 	if err != nil {
 		return 0, err

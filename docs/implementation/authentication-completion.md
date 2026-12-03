@@ -1,5 +1,9 @@
 # Fechamento de autenticação e autorização
 
+> Esta matriz acompanha o módulo completo. O [piloto em duas fases](pilot-two-phases.md)
+> exige o acesso seguro do recorte, não todas as rotinas desta matriz; e-mail
+> automatizado e gestão avançada de conta ficam fora do caminho crítico.
+
 Escopo solicitado: login, processos de passkey, esqueceu senha e acesso por planos.
 **Ainda não está 100% concluído.** Não confundir kernel, mock de navegador,
 integração local e aceite público. Cada unidade fecha com evidência própria.
@@ -10,8 +14,8 @@ integração local e aceite público. Cada unidade fecha com evidência própria
 | --- | --- | --- |
 | Login | Argon2/denylist, lockout/IP, dois realms, cookies, MFA obrigatório QG, sessões/revogação, UI com API real local | integração de assinatura/plano na admissão e em toda requisição tenant; aceite público com custódia aprovada |
 | Passkeys | enrollment/assertion nativos, origem/RP/UV, replay, recuperação por código após senha, fatores preservados após troca/reset | gestão segura de múltiplas chaves/remoção, fatores/códigos na conta, política MFA de rede; aceite físico público |
-| Esqueceu senha | kernel30min, HTTP/form reset, [pedido/fila protegida e entrega local](recovery-request.md), limites identificador/IP/global, claim único/sem retry incerto, HTTPS+Mailpit+mesma passkey | ACS/aceite público, capacidade/operabilidade e browser completo sem interceptação com processos reais |
-| Acesso por planos | EffectiveLimits principal-only, overrides, estados, módulos; quota transacional de lojas | login/me e guards HTTP/client, alterações de assinatura/plano com efeito imediato, quota de usuários, retenção/datas na implementação das rotas de dados |
+| Esqueceu senha | kernel30min, HTTP/form reset, [pedido/fila protegida e entrega local](recovery-request.md), limites identificador/IP/global, claim único/sem retry incerto, HTTPS+Mailpit+mesma passkey | provedor transacional/aceite público, capacidade/operabilidade e browser completo sem interceptação com processos reais |
+| Acesso por planos | EffectiveLimits principal-only, overrides, estados, módulos; quota transacional de lojas; [criação de convite local com quota de usuários](network-users.md) | login/me e guards HTTP/client, alterações de assinatura/plano com efeito imediato, demais admissões de usuários, retenção/datas na implementação das rotas de dados |
 
 ## Unidades de trabalho
 
@@ -38,5 +42,6 @@ integração local e aceite público. Cada unidade fecha com evidência própria
 Sem bootstrap/reset/re-enrollment do operador existente, cópia de chaves locais
 para VPS, APP_ENV=development público, bypass de MFA/bearer ou merge automático.
 O edge HTTPS já público continua com API503 até implantação segura do backend.
-ACS/identidade gerenciada/Key Vault e recursos pagos exigem configuração e aceite
-próprios. Formulários não podem transformar indisponibilidade em sucesso.
+A [estratégia VPS-first](vps-first-plan.md) substitui a obrigatoriedade de Azure.
+Os adapters atuais ainda não oferecem custódia/envio de produção na VPS:
+seleção de fornecedores, modelo de custódia e recursos pagos exigem aceites próprios. Formulários não podem transformar indisponibilidade em sucesso.

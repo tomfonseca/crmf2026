@@ -79,7 +79,7 @@ func newHTTPFixture(t *testing.T, required bool, capture ...string) *httpFixture
 	if _, err := admin.Exec(ctx, "INSERT INTO core.tenants(id,slug,legal_name,cnpj,status,schema_name,db_role,require_mfa) VALUES($1,$2,'Synthetic HTTP tenant',$3,'active',$4,$5,$6)", f.tenant, slug, "synthetic-"+f.tenant.String(), "t_"+slug, "r_"+slug, required); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := admin.Exec(ctx, "INSERT INTO core.stores(id,tenant_id,code,name,status) VALUES($1,$2,'fixture','Synthetic HTTP store','active')", f.store, f.tenant); err != nil {
+	if _, err := admin.Exec(ctx, "INSERT INTO core.stores(id,tenant_id,code,name,status,cnpj) VALUES($1,$2,'fixture','Synthetic HTTP store','active','00000000000191')", f.store, f.tenant); err != nil {
 		t.Fatal(err)
 	}
 	passwords, err := auth.NewPasswords()
@@ -156,7 +156,22 @@ func newHTTPFixture(t *testing.T, required bool, capture ...string) *httpFixture
 	if err != nil {
 		t.Fatal(err)
 	}
-	router, err := NewAuthenticated(nil, slog.New(slog.NewTextHandler(io.Discard, nil)), AuthOptions{Backend: engine, Recovery: func() RecoveryRequestBackend {
+	stores, err = stores.WithDeviceEnrollments(app.DeviceEnrollmentOptions{Origin: "https://ingest.synthetic.invalid", DownloadURL: "https://qg.synthetic.invalid/downloads/CRMF-Setup.exe"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var invitations InvitationBackend
+	if len(capture) == 1 {
+		invitations, err = auth.NewLocalInvitations(engine, app.InvitationUserQuota, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	firstAdmins, err := auth.NewFirstAdmins(engine, app.FirstAdminUserQuota)
+	if err != nil {
+		t.Fatal(err)
+	}
+	router, err := NewAuthenticated(nil, slog.New(slog.NewTextHandler(io.Discard, nil)), AuthOptions{Backend: engine, FirstAdmins: firstAdmins, Invitations: invitations, Recovery: func() RecoveryRequestBackend {
 		if recovery != nil {
 			return recovery
 		}

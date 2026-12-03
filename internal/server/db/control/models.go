@@ -15,7 +15,7 @@ type CoreNetworkRequest struct {
 	ActorUserID pgtype.UUID
 	Slug        string
 	LegalName   string
-	Cnpj        string
+	Cnpj        pgtype.Text
 	PlanID      pgtype.UUID
 	CreatedAt   pgtype.Timestamptz
 }

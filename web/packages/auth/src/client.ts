@@ -26,6 +26,11 @@ export interface AuthClient {
   readonly account?: AccountClient;
   readonly realm?: Realm;
   requestRecovery?(email: string, signal?: AbortSignal): Promise<void>;
+  acceptFirstAdmin?(
+    token: string,
+    next: string,
+    signal?: AbortSignal,
+  ): Promise<void>;
   resetPassword?(
     token: string,
     next: string,
@@ -167,6 +172,18 @@ export function createAuthClient(
     /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
   return {
     realm,
+    acceptFirstAdmin:
+      realm === "tenant"
+        ? (token, next, signal) =>
+            guarded(async () => {
+              await accountMutation(() =>
+                api.POST("/v1/auth/first-admin/accept", {
+                  ...mutationOptions(signal),
+                  body: { token, new_password: next },
+                }),
+              );
+            })
+        : undefined,
     requestRecovery: (email, signal) =>
       guarded(async () => {
         const result = await api.POST(routes.forgot, {

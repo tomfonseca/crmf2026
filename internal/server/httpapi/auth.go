@@ -30,12 +30,15 @@ type AuthBackend interface {
 	CancelChallenge(context.Context, string, auth.Realm) error
 }
 type AuthOptions struct {
-	Recovery  RecoveryRequestBackend
-	Backend   AuthBackend
-	Plans     PlanBackend
-	Networks  NetworkBackend
-	Stores    StoreBackend
-	Companies interface {
+	FirstAdmins *auth.FirstAdmins
+	Dashboard   DashboardBackend
+	Invitations InvitationBackend
+	Recovery    RecoveryRequestBackend
+	Backend     AuthBackend
+	Plans       PlanBackend
+	Networks    NetworkBackend
+	Stores      StoreBackend
+	Companies   interface {
 		Lookup(context.Context, string) (app.NetworkProfile, error)
 	}
 	TenantOrigin, PlatformOrigin string
@@ -64,6 +67,21 @@ func authRoute(path string) (auth.Realm, string, bool) {
 		if len(parts) == 1 && parts[0] != "" {
 			return auth.Platform, "GET, PUT", true
 		}
+		if len(parts) == 2 && parts[0] != "" && parts[1] == "enrollments" {
+			return auth.Platform, "GET, POST", true
+		}
+		if len(parts) == 4 && parts[0] != "" && parts[1] == "enrollments" && parts[2] != "" && parts[3] == "profile" {
+			return auth.Platform, "GET", true
+		}
+		if len(parts) == 4 && parts[0] != "" && parts[1] == "enrollments" && parts[2] != "" && parts[3] == "pairing" {
+			return auth.Platform, "GET, POST", true
+		}
+		if len(parts) == 2 && parts[0] != "" && parts[1] == "devices" {
+			return auth.Platform, "GET", true
+		}
+		if len(parts) == 3 && parts[0] != "" && parts[1] == "devices" && parts[2] != "" {
+			return auth.Platform, "DELETE", true
+		}
 		if len(parts) == 2 && parts[0] != "" && parts[1] == "pairing" {
 			return auth.Platform, "GET, POST", true
 		}
@@ -74,6 +92,9 @@ func authRoute(path string) (auth.Realm, string, bool) {
 	}
 	if strings.HasPrefix(path, "/v1/hq/companies/") {
 		return auth.Platform, "GET", true
+	}
+	if strings.HasPrefix(path, "/v1/hq/tenants/") && strings.HasSuffix(path, "/first-admin") {
+		return auth.Platform, "GET, POST", true
 	}
 	if strings.HasPrefix(path, "/v1/hq/tenants/") && strings.HasSuffix(path, "/profile") {
 		return auth.Platform, "PUT", true
@@ -91,10 +112,16 @@ func authRoute(path string) (auth.Realm, string, bool) {
 		return auth.Platform, "PUT, DELETE", true
 	}
 	switch path {
+	case "/v1/dash/report":
+		return auth.Tenant, "GET", true
+	case "/v1/users":
+		return auth.Tenant, "GET, POST", true
 	case "/v1/auth/password/forgot":
 		return auth.Tenant, "POST", true
 	case "/v1/hq/auth/password/forgot":
 		return auth.Platform, "POST", true
+	case "/v1/auth/first-admin/accept":
+		return auth.Tenant, "POST", true
 	case "/v1/auth/password/reset":
 		return auth.Tenant, "POST", true
 	case "/v1/hq/auth/password/reset":

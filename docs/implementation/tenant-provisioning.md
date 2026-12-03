@@ -1,5 +1,11 @@
 # M1 — operator provisioning and context-bound tenant pools
 
+> [VPS-first plan](vps-first-plan.md) / [ADR0018](../adr/0018-vps-first-production-strategy.md)
+> supersede the mandatory Azure deployment strategy. This document describes the
+> adapters historically implemented; native VPS custody and the first queued tenant
+> are now deployed, with selected read-only runtime projection. See
+> [current pilot state](pilot-dash-first-tenant.md). No development-file fallback.
+
 This tenth increment establishes the privileged provisioning kernel and real
 Postgres role/schema isolation. The subsequent [eleventh increment](hq-networks.md)
 connects QG network creation through an isolated River provisioner. This document
@@ -13,8 +19,9 @@ covers the shared kernel and operator CLI; M1 remains partial.
 - The API/worker Compose environments do not receive those credentials. Their
   existing control/identity/platform roles and the existing administrator,
   passkey and bootstrap marker are unchanged.
-- The command requires an existing active plan and explicit slug/legal name/
-  canonical CNPJ. CNPJ validation is syntactic (12 uppercase alphanumerics plus
+- The command requires an existing active plan and explicit slug/network name.
+  Network CNPJ is optional legacy metadata (migration 00023/ADR0028); CNPJ is
+  required per store on writes. When supplied, CNPJ validation is syntactic (12 uppercase alphanumerics plus
   two digits), supports numeric/new alphanumeric identifiers, and does not
   certify tax registration. No company, plan, final user or grant is seeded.
 - A cluster-wide per-slug session lock serializes independent operators. Exact
@@ -32,8 +39,12 @@ covers the shared kernel and operator CLI; M1 remains partial.
 - DDL uses sanitized pgx identifiers and a generated SCRAM verifier, not the
   plaintext password. No caller-supplied schema identifier reaches SQL.
 - Goose runs the embedded tenant migrations using a connection whose search
-  path is the validated tenant schema. The current tenant baseline is version
-  1; canonical facts/dimensions and ERP data are **not** added here.
+  path is the validated tenant schema. New provisioning now reaches tenant version
+  2: [Dash read model](../design/dash-data-model.md), added by migration 00002.
+  Existing persistent tenants are not silently upgraded by tests or startup;
+  an authorized identical provisioning run applies the pending migration and
+  publishes its actual version without changing the pinned credential. No ERP
+  data is seeded, and analytical handlers are still subsequent work.
 - Runtime grants are schema USAGE and table SELECT/INSERT/UPDATE/DELETE, with
   sequence USAGE/SELECT; future migrator-owned objects inherit scoped grants.
   Goose history and its sequence remain inaccessible. No CREATE, TEMP, role

@@ -1,0 +1,3 @@
+# ADR0022 — Custódia nativa e backups locais na VPS
+
+Para o piloto, o operador aprovou custódia nativa da VPS com segredos exclusivos/versionados, arquivos privados, escritor privilegiado isolado e projeções somente leitura por processo, preservando o administrador e a custódia locais existentes. Os backups criptografados ficarão inicialmente em uma pasta privada na própria VPS, com a [demanda de tela administrativa para download](../implementation/backup-download.md) registrada para implementação futura, sem fornecedor externo contratado implicitamente. Uma cópia no mesmo host não protege da perda da VPS nem comprova backup externo ou restauração; essa aprovação escolhe o modelo, mas não implementa adapters nem autoriza desabilitar os guards existentes.

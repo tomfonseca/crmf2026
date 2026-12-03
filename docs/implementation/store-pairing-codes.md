@@ -6,6 +6,12 @@ instalador, heartbeat ou ingestão do M3. Não executar instruções de exemplo 
 como se houvesse um instalador funcional. Código emitido não é agente instalado,
 loja pareada, conectividade com ERP nem dados sincronizados.
 
+**Atualização offline posterior:** [device auth isolado](device-authentication.md),
+ADR0031, implementa consumidor/posse Ed25519, desafio/token e revogação revalidada
+em serviço/HTTP opt-in, com TLS/PostgreSQL descartáveis. Não está publicado/montado
+no router normal; emissão QG e piloto existentes permanecem inalterados. As lacunas
+abaixo descrevem o checkpoint original de emissão, não anulam os novos testes.
+
 ## Fluxo e contrato
 
 Detalhe da loja → **Códigos de pareamento** (`/stores/:id/pairing`). Identidade,

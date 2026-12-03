@@ -7,7 +7,7 @@ WHERE t.slug=$1;
 
 -- name: ReserveTenant :exec
 INSERT INTO core.tenants(id,slug,legal_name,cnpj,status,schema_name,db_role)
-VALUES($1,$2,$3,$4,'trial',$5,$6);
+VALUES($1,$2,$3,NULLIF(sqlc.arg(cnpj)::text,''),'trial',$4,$5);
 
 -- name: ReserveTenantSubscription :exec
 INSERT INTO core.subscriptions(id,tenant_id,plan_id,status)

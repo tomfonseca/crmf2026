@@ -11,7 +11,19 @@ func TestCatalogPreflightUsesExactPlatformOriginAndMethod(t *testing.T) {
 		path, origin, method string
 		status               int
 	}{
+		{"/v1/hq/stores/00000000-0000-7000-8000-000000000001/devices", "http://localhost:5173", "GET", 204},
+		{"/v1/hq/stores/00000000-0000-7000-8000-000000000001/devices", "http://localhost:5173", "POST", 403},
+		{"/v1/hq/stores/00000000-0000-7000-8000-000000000001/devices", "http://localhost:5174", "GET", 403},
+		{"/v1/hq/stores/00000000-0000-7000-8000-000000000001/devices/00000000-0000-7000-8000-000000000002", "http://localhost:5173", "DELETE", 204},
+		{"/v1/hq/stores/00000000-0000-7000-8000-000000000001/devices/00000000-0000-7000-8000-000000000002", "http://localhost:5173", "POST", 403},
+		{"/v1/hq/stores/00000000-0000-7000-8000-000000000001/devices/00000000-0000-7000-8000-000000000002", "http://localhost:5174", "DELETE", 403},
 		{"/v1/hq/tenants", "http://localhost:5173", "GET", 204},
+		{"/v1/hq/tenants/00000000-0000-7000-8000-000000000001/first-admin", "http://localhost:5173", "GET", 204},
+		{"/v1/hq/tenants/00000000-0000-7000-8000-000000000001/first-admin", "http://localhost:5173", "POST", 204},
+		{"/v1/hq/tenants/00000000-0000-7000-8000-000000000001/first-admin", "http://localhost:5174", "POST", 403},
+		{"/v1/hq/tenants/00000000-0000-7000-8000-000000000001/first-admin", "http://localhost:5173", "DELETE", 403},
+		{"/v1/auth/first-admin/accept", "http://localhost:5174", "POST", 204},
+		{"/v1/auth/first-admin/accept", "http://localhost:5173", "POST", 403},
 		{"/v1/hq/tenants", "http://localhost:5173", "POST", 204},
 		{"/v1/hq/tenants", "http://localhost:5174", "POST", 403},
 		{"/v1/hq/tenants", "http://localhost:5173", "PUT", 403},

@@ -55,6 +55,8 @@ function checked(v: HQStore | undefined): HQStore {
     !v.code ||
     typeof v.name !== "string" ||
     !v.name ||
+    typeof v.cnpj !== "string" ||
+    (v.cnpj !== "" && !/^[A-Z0-9]{12}[0-9]{2}$/.test(v.cnpj)) ||
     typeof v.city !== "string" ||
     typeof v.uf !== "string" ||
     typeof v.timezone !== "string" ||

@@ -1,5 +1,11 @@
 # Local development
 
+> Initial production is now planned for HostGator VPS; see
+> [VPS-first plan](../implementation/vps-first-plan.md). These are development
+> commands only: no Compose/key/ERP copy or public development deployment is
+> authorized. Current production adapters still enforce their existing guards
+> until the VPS replacements are implemented and accepted.
+
 The `crmf-dev` Compose project is isolated from the restored `crmf-local` ERP.
 Keycloak uses host port 18080: port 58080 is reserved by Hyper-V on this Windows
 host and silently failed forwarding despite a healthy container. If another
@@ -56,7 +62,11 @@ The authenticated QG opens the real [plan catalog](../implementation/hq-plans.md
 and offers [Redes → Nova rede](../implementation/hq-networks.md). Rebuild QG
 with `docker compose up -d --build hq` after changing frontend sources.
 No commercial plans/prices are pre-created. Admins can mutate plans; support
-can only read. The existing Dash demo routes stay synthetic and separate. Store detail now links
+can only read. Dash business routes now require the real authenticated workspace;
+its read backend needs an explicit read-only credential projection, otherwise it
+returns 503. See [Dash/API](../implementation/dash-web.md). The synthetic preview
+requires `VITE_DASH_DEMO=true` in a separate DEV frontend process and is excluded
+from production builds. Store detail now links
 to [pairing-code issuance](../implementation/store-pairing-codes.md); migrate
 control through 00014 before rebuilding API/HQ. Use no real ERP credentials in
 that screen: consumer/MSI/device registration are still M3, not available yet.

@@ -114,6 +114,7 @@ export function AuthFrame({
   wide = false,
   footer,
   status = false,
+  cover,
 }: {
   children: ReactNode;
   realm: Realm;
@@ -123,6 +124,7 @@ export function AuthFrame({
   wide?: boolean;
   footer?: ReactNode;
   status?: boolean;
+  cover?: { src: string; alt: string };
 }) {
   return (
     <main
@@ -142,15 +144,25 @@ export function AuthFrame({
         </div>
         <ThemeButton theme={theme} toggle={toggle} />
       </section>
-      {split && (
-        <div
-          className="auth-cover"
-          role="img"
-          aria-label="Espaço para a imagem de capa"
-        >
-          [Imagem de capa]
-        </div>
-      )}
+      {split &&
+        (cover ? (
+          <div className="auth-cover">
+            <img
+              src={cover.src}
+              alt={cover.alt}
+              fetchPriority="high"
+              decoding="async"
+            />
+          </div>
+        ) : (
+          <div
+            className="auth-cover"
+            role="img"
+            aria-label="Espaço para a imagem de capa"
+          >
+            [Imagem de capa]
+          </div>
+        ))}
     </main>
   );
 }

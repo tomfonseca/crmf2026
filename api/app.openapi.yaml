@@ -6,6 +6,125 @@ info:
 servers:
   - url: http://localhost:8080
 paths:
+  /v1/hq/tenants/{id}/first-admin:
+    parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: getFirstAdmin
+      security: [{PlatformSession: []}]
+      description: Platform administrator only. Admission state/revision; never returns a proof or identity.
+      responses:
+        '200':
+          description: Current admission state, not a client session
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FirstAdminState'}
+        default:
+          description: Rejected or unavailable
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    post:
+      operationId: issueFirstAdmin
+      security: [{PlatformSession: []}]
+      description: Assisted FIRST network administrator only, separate identity. Requires platform MFA session created within 15 minutes, ready tenant, live plan/quota and expected revision. Initial revision 0 requires zero client grants. Renewal must match the original invited identity and invalidates the old proof. No DEV mail or identity adoption. Never auto-retry uncertain writes.
+      parameters: [{$ref: '#/components/parameters/CRMFRequest'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FirstAdminInput'}
+      responses:
+        '201':
+          description: One-time proof returned once for private assisted transfer; no email or session
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FirstAdminReceipt'}
+        default:
+          description: Rejected or unavailable
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /v1/auth/first-admin/accept:
+    post:
+      operationId: acceptFirstAdmin
+      security: []
+      description: Consume only a QG-assisted first-admin proof, atomically set the invited identity password and activate it. Does not log in, prove MFA, change grants or accept DEV invitations/reset tokens.
+      parameters: [{$ref: '#/components/parameters/CRMFRequest'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PasswordResetInput'}
+      responses:
+        '204':
+          description: Admission accepted. Continue with ordinary login and required MFA.
+        default:
+          description: Invalid proof, password policy, rate limit or unavailable
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /v1/dash/report:
+    get:
+      operationId: getDashReport
+      security: [{TenantSession: []}]
+      description: Personal dashboard read model. Tenant, stores and ERP seller links come from the live session. No facts, colleagues, fake zeroes or demo fallback. Dates may be clamped per store timezone/history; decimals are strings. Projection/calendar rules remain explicitly unvalidated.
+      parameters:
+        - {in: query, name: from, required: true, schema: {type: string}}
+        - {in: query, name: to, required: true, schema: {type: string}}
+        - {in: query, name: store, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized store snapshots including truthful missing-data states
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DashReport'}
+        default:
+          description: Rejected or unavailable, never a synthetic success
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /v1/users:
+    post:
+      operationId: createNetworkInvitation
+      security: [{TenantSession: []}]
+      description: Development opt-in only, UUID@example.invalid destinations. Network admin only; tenant and quota come from live authorization. Atomically create invited identity, grants, 72-hour proof, encrypted pending delivery and audit. Never returns a token, session or delivery confirmation. Uncertain writes must not be retried automatically.
+      parameters: [{$ref: '#/components/parameters/CRMFRequest'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/InvitationInput'}
+      responses:
+        '201':
+          description: Created with delivery pending, not delivered
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InvitationReceipt'}
+        default:
+          description: Request rejected or unavailable
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    get:
+      operationId: listNetworkUsers
+      security: [{TenantSession: []}]
+      description: Network administrator only. Tenant is derived exclusively from the live cookie owner. Ascending UUID cursor; at most 100 directory entries. No credential or session state.
+      parameters:
+        - in: query
+          name: after
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Authorized network directory
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NetworkUserPage'}
+        default:
+          description: Authentication, authorization, contract or storage failure
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /v1/auth/password/forgot:
     post:
       operationId: requestRecoveryTenant
@@ -680,6 +799,122 @@ paths:
       responses:
         '204': {description: Unused code revoked and audited, not a device revocation}
         default: {$ref: '#/components/responses/CatalogError'}
+  /v1/hq/stores/{id}/devices:
+    get:
+      operationId: listHQStoreDevices
+      description: Registration metadata only, not collection/heartbeat telemetry. Support may read; no public key, hash or secret.
+      security: [{PlatformSession: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Up to 100 device records; empty array means no registered devices
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 100
+                    items: {$ref: '#/components/schemas/StoreDevice'}
+                  next_cursor: {type: string, format: uuid}
+        default: {$ref: '#/components/responses/CatalogError'}
+  /v1/hq/stores/{id}/devices/{device_id}:
+    delete:
+      operationId: revokeHQStoreDevice
+      description: MFA platform administrator revokes exactly this device atomically; clears challenges/sessions and audits. Allowed for suspended networks/inactive stores. Does not revoke pairing codes. Already revoked returns 409; never revokes a replacement by alias.
+      security: [{PlatformSession: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: device_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CRMFRequest'}
+      responses:
+        '204': {description: Exact device revoked; no response body}
+        default: {$ref: '#/components/responses/CatalogError'}
+  /v1/hq/stores/{id}/enrollments:
+    get:
+      operationId: listHQDeviceRegistrations
+      security: [{PlatformSession: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Registered and pending devices; no pairing secrets
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeviceRegistrationPage'}
+        default: {$ref: '#/components/responses/CatalogError'}
+    post:
+      operationId: createHQDeviceRegistration
+      security: [{PlatformSession: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CRMFRequest'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeviceEnrollmentInput'}
+      responses:
+        '201':
+          description: Device reserved and one-time code shown once; delivery failure does not undo registration
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeviceEnrollmentReceipt'}
+        default: {$ref: '#/components/responses/CatalogError'}
+  /v1/hq/stores/{id}/enrollments/{device_id}/pairing:
+    get:
+      operationId: getHQDevicePairing
+      security: [{PlatformSession: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: device_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Current invitation metadata for the same pending reservation; never its code or hash
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DevicePairingMetadata'}
+        default: {$ref: '#/components/responses/CatalogError'}
+    post:
+      operationId: renewHQDevicePairing
+      description: Platform admin MFA only. CAS against original invitation and store revision. Atomically retire old proof and bind a new immutable proof to the SAME pending device. Never changes device identity, source binding, profile or a paired key. No automatic write retry after uncertainty.
+      security: [{PlatformSession: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: device_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CRMFRequest'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DevicePairingRenewalInput'}
+      responses:
+        '201':
+          description: Same device, fresh single-use code shown only in this response; original proof preserved and invalidated
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeviceEnrollmentReceipt'}
+        default: {$ref: '#/components/responses/CatalogError'}
+  /v1/hq/stores/{id}/enrollments/{device_id}/profile:
+    get:
+      operationId: getHQDeviceSetupProfile
+      security: [{PlatformSession: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: device_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Nonsecret setup profile, never a password or pairing code
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeviceSetupProfile'}
+        default: {$ref: '#/components/responses/CatalogError'}
   /v1/hq/companies/{cnpj}:
     get:
       operationId: lookupCompany
@@ -736,6 +971,211 @@ components:
     TenantChallenge: {type: apiKey, in: cookie, name: __Host-crmf_tenant_challenge}
     PlatformChallenge: {type: apiKey, in: cookie, name: __Host-crmf_platform_challenge}
   schemas:
+    FirstAdminState:
+      type: object
+      additionalProperties: false
+      required: [state, revision]
+      properties:
+        state: {type: string, enum: [not_issued, pending, accepted]}
+        revision: {type: integer, format: int32, minimum: 0}
+    FirstAdminInput:
+      type: object
+      additionalProperties: false
+      required: [name, email, expected_revision]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        email: {type: string, maxLength: 320}
+        expected_revision: {type: integer, format: int32, minimum: 0, maximum: 2147483646}
+    FirstAdminReceipt:
+      type: object
+      additionalProperties: false
+      required: [token, expires_at, revision]
+      properties:
+        token: {type: string, minLength: 43, maxLength: 43}
+        expires_at: {type: string, format: date-time}
+        revision: {type: integer, format: int32, minimum: 1}
+    DashDay:
+      type: object
+      required: [date, coverage, coverage_from, coverage_until, data_as_of, store_net, store_coupons, net, quantity, coupons, cost]
+      properties:
+        date: {type: string}
+        coverage: {type: string, enum: [partial, complete]}
+        coverage_from: {type: string}
+        coverage_until: {type: string}
+        data_as_of: {type: string}
+        store_net: {type: [string, 'null']}
+        store_coupons: {type: [string, 'null']}
+        net: {type: [string, 'null']}
+        quantity: {type: [string, 'null']}
+        coupons: {type: [string, 'null']}
+        cost: {type: [string, 'null']}
+    DashGroup:
+      type: object
+      required: [group_key, label, net, quantity, data_as_of]
+      properties:
+        group_key: {type: [string, 'null']}
+        label: {type: [string, 'null']}
+        net: {type: string}
+        quantity: {type: string}
+        data_as_of: {type: string}
+    DashTarget:
+      type: object
+      required: [from, to, amount, validation]
+      properties:
+        from: {type: string}
+        to: {type: string}
+        amount: {type: string}
+        validation: {type: string, enum: [unvalidated, complete, unavailable]}
+        group_key: {type: [string, 'null']}
+    ReceivedSales:
+      type: object
+      description: Operator-selected prototype batch; store totals, not personal KPIs or full-day coverage.
+      required: [state, batch_id, date, gross, discount, net, quantity, coupons]
+      properties:
+        data_as_of: {type: string}
+        state: {type: string, enum: [processed_unvalidated, unavailable]}
+        batch_id: {type: string, format: uuid}
+        date: {type: string}
+        gross: {type: string}
+        discount: {type: string}
+        net: {type: string}
+        quantity: {type: string}
+        coupons: {type: string}
+    DashStore:
+      type: object
+      required: [today, id, name, timezone, from, to, seller_linked, status, sales_state, sales_validation, days, groups, targets, group_targets]
+      properties:
+        received_sales: {$ref: '#/components/schemas/ReceivedSales'}
+        id: {type: string, format: uuid}
+        name: {type: string}
+        timezone: {type: string}
+        today: {type: string}
+        from: {type: string}
+        to: {type: string}
+        seller_linked: {type: boolean}
+        status: {type: string, enum: [not_received, seller_link_missing, unvalidated, invalid, partial, complete]}
+        sales_state: {type: [string, 'null'], enum: [not_received, received, processed, invalid, null]}
+        sales_validation: {type: [string, 'null'], enum: [unvalidated, complete, unavailable, null]}
+        days: {type: array, items: {$ref: '#/components/schemas/DashDay'}}
+        groups: {type: array, items: {$ref: '#/components/schemas/DashGroup'}}
+        targets: {type: array, items: {$ref: '#/components/schemas/DashTarget'}}
+        group_targets: {type: array, items: {$ref: '#/components/schemas/DashTarget'}}
+    DashMetrics:
+      type: object
+      required: [store_coupons, store_ticket, coupon_share, status, net, store_net, coupons, quantity, ticket, units_per_coupon, share, cmv, target, attainment, remaining, data_as_of]
+      properties:
+        status: {type: string, enum: [not_received, partial, complete]}
+        net: {type: [string, 'null']}
+        store_net: {type: [string, 'null']}
+        coupons: {type: [string, 'null']}
+        quantity: {type: [string, 'null']}
+        ticket: {type: [string, 'null']}
+        units_per_coupon: {type: [string, 'null']}
+        store_ticket: {type: [string, 'null']}
+        store_coupons: {type: [string, 'null']}
+        coupon_share: {type: [string, 'null']}
+        share: {type: [string, 'null']}
+        cmv: {type: [string, 'null']}
+        target: {type: [string, 'null']}
+        attainment: {type: [string, 'null']}
+        remaining: {type: [string, 'null']}
+        data_as_of: {type: [string, 'null']}
+    DashMonth:
+      allOf:
+        - {$ref: '#/components/schemas/DashMetrics'}
+        - type: object
+          required: [month]
+          properties:
+            month: {type: string}
+    DashGoal:
+      type: object
+      required: [store_id, store_name, group_key, label, status, net, quantity, target, attainment, remaining, share]
+      properties:
+        store_id: {type: string, format: uuid}
+        store_name: {type: string}
+        group_key: {type: [string, 'null']}
+        label: {type: [string, 'null']}
+        status: {type: string, enum: [not_received, unavailable, partial, complete]}
+        net: {type: [string, 'null']}
+        quantity: {type: [string, 'null']}
+        target: {type: [string, 'null']}
+        attainment: {type: [string, 'null']}
+        remaining: {type: [string, 'null']}
+        share: {type: [string, 'null']}
+    DashStoreOption:
+      type: object
+      required: [id, name, timezone, today]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        timezone: {type: string}
+        today: {type: string}
+    DashReport:
+      type: object
+      required: [store_options, metrics, series, goals, export_allowed, user_id, from, to, projection_status, stores]
+      properties:
+        metric_basis: {type: string, enum: [store]}
+        store_options: {type: array, items: {$ref: '#/components/schemas/DashStoreOption'}}
+        metrics: {$ref: '#/components/schemas/DashMetrics'}
+        series: {type: array, items: {$ref: '#/components/schemas/DashMonth'}}
+        goals: {type: array, items: {$ref: '#/components/schemas/DashGoal'}}
+        export_allowed: {type: boolean}
+        user_id: {type: string, format: uuid}
+        from: {type: string}
+        to: {type: string}
+        projection_status: {type: string, enum: [unvalidated]}
+        stores: {type: array, items: {$ref: '#/components/schemas/DashStore'}}
+    InvitationInput:
+      type: object
+      additionalProperties: false
+      required: [email, name, grants]
+      properties:
+        email: {type: string, maxLength: 254}
+        name: {type: string, maxLength: 160}
+        grants:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: {$ref: '#/components/schemas/NetworkUserGrant'}
+    InvitationReceipt:
+      type: object
+      additionalProperties: false
+      required: [user_id, expires_at, delivery_status]
+      properties:
+        user_id: {type: string, format: uuid}
+        expires_at: {type: string, format: date-time}
+        delivery_status: {type: string, enum: [pending]}
+    NetworkUserGrant:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role: {type: string, enum: [network_admin, store_manager, employee]}
+        store_id: {type: string, format: uuid}
+        seller_code: {type: string}
+    NetworkUser:
+      type: object
+      additionalProperties: false
+      required: [id, email, name, status, created_at, grants]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string}
+        name: {type: string}
+        status: {type: string, enum: [invited, active, disabled]}
+        created_at: {type: string, format: date-time}
+        grants:
+          type: array
+          items: {$ref: '#/components/schemas/NetworkUserGrant'}
+    NetworkUserPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/NetworkUser'}
+        next_cursor: {type: string, format: uuid}
     RecoveryRequestInput:
       type: object
       additionalProperties: false
@@ -784,6 +1224,133 @@ components:
           maxItems: 100
           items: {$ref: '#/components/schemas/OwnSession'}
         next_cursor: {type: string, format: uuid}
+    DeviceRegistration:
+      type: object
+      additionalProperties: false
+      required: [id, store_id, name, status, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        store_id: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 100}
+        status: {type: string, enum: [pending, paired, active, cancelled, revoked]}
+        created_at: {type: string, format: date-time}
+        paired_at: {type: string, format: date-time}
+        pairing_expires_at: {type: string, format: date-time}
+        agent_version: {type: string}
+        last_contact_at: {type: string, format: date-time}
+        inventory: {$ref: '#/components/schemas/MachineInventory'}
+    MachineInventory:
+      type: object
+      additionalProperties: false
+      required: [schema_version, os, processor, memory_bytes, volumes]
+      properties:
+        schema_version: {type: integer, enum: [1]}
+        os:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [name, version, architecture]
+          properties:
+            name: {type: string, maxLength: 100}
+            version: {type: string, maxLength: 64}
+            architecture: {type: string, enum: [amd64, "386"]}
+        processor:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [model, physical_cores, logical_processors]
+          properties:
+            model: {type: string, maxLength: 100, nullable: true}
+            physical_cores: {type: integer, minimum: 1, maximum: 4096, nullable: true}
+            logical_processors: {type: integer, minimum: 1, maximum: 4096}
+        memory_bytes: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991, nullable: true}
+        volumes:
+          type: array
+          nullable: true
+          maxItems: 26
+          items:
+            type: object
+            additionalProperties: false
+            required: [unit, total_bytes, used_bytes, free_bytes]
+            properties:
+              unit: {type: string, pattern: '^[A-Z]:$'}
+              total_bytes: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+              used_bytes: {type: integer, format: int64, minimum: 0, maximum: 9007199254740991}
+              free_bytes: {type: integer, format: int64, minimum: 0, maximum: 9007199254740991}
+    DeviceRegistrationPage:
+      type: object
+      additionalProperties: false
+      required: [items, email_available]
+      properties:
+        items: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/DeviceRegistration'}}
+        next_cursor: {type: string, format: uuid}
+        email_available: {type: boolean}
+    DeviceEnrollmentInput:
+      type: object
+      additionalProperties: false
+      required: [name, store_version, send_email, copy_network]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        store_version: {type: integer, format: int32, minimum: 1}
+        send_email: {type: boolean}
+        copy_network: {type: boolean}
+        source_store:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Filial ERP explicitamente indicada pelo administrador central. Imutável na reserva; não inferida pelo código comercial da loja. Omissão preserva o formato legado sem vínculo de origem.
+    DevicePairingMetadata:
+      type: object
+      additionalProperties: false
+      required: [device_id, pairing_id, expires_at]
+      properties:
+        device_id: {type: string, format: uuid}
+        pairing_id: {type: string, format: uuid}
+        expires_at: {type: string, format: date-time}
+    DevicePairingRenewalInput:
+      type: object
+      additionalProperties: false
+      required: [previous_pairing_id, store_version]
+      properties:
+        previous_pairing_id: {type: string, format: uuid}
+        store_version: {type: integer, format: int32, minimum: 1}
+    DeviceEnrollmentReceipt:
+      type: object
+      additionalProperties: false
+      required: [device, code, delivery_status]
+      properties:
+        device: {$ref: '#/components/schemas/DeviceRegistration'}
+        code: {type: string, pattern: '^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$'}
+        delivery_status: {type: string, enum: [not_requested, accepted, unconfirmed]}
+    DeviceSetupProfile:
+      type: object
+      additionalProperties: false
+      required: [schema_version, expected_device_id, expected_tenant_id, expected_store_id, device_name, store_name, network_name, origin, timezone, erp, interval_seconds]
+      description: Schema 1 sem source_store; schema 2 exige source_store. Perfil não secreto é uma asserção de configuração, não uma assinatura nem autorização de captura.
+      properties:
+        schema_version: {type: integer, enum: [1, 2]}
+        source_store: {type: integer, format: int32, minimum: 1}
+        expected_device_id: {type: string, format: uuid}
+        expected_tenant_id: {type: string, format: uuid}
+        expected_store_id: {type: string, format: uuid}
+        device_name: {type: string, minLength: 1, maxLength: 100}
+        store_name: {type: string}
+        network_name: {type: string}
+        origin: {type: string, format: uri}
+        download_url: {type: string, format: uri, description: Omitido durante instalação assistida sem distribuidor aprovado. A ausência não autoriza fallback de instalador.}
+        timezone: {type: string}
+        erp: {type: string, enum: [linx_big]}
+        interval_seconds: {type: integer, minimum: 60, maximum: 86400}
+    StoreDevice:
+      type: object
+      additionalProperties: false
+      required: [id, store_id, status, paired_at]
+      properties:
+        id: {type: string, format: uuid}
+        store_id: {type: string, format: uuid}
+        status: {type: string, enum: [active, revoked]}
+        paired_at: {type: string, format: date-time}
+        revoked_at: {type: string, format: date-time}
     PairingMetadata:
       type: object
       required: [id, store_id, status, expires_at]
@@ -794,10 +1361,11 @@ components:
         expires_at: {type: string, format: date-time}
     HQStoreFields:
       type: object
-      required: [code, name, city, uf, timezone, erp, status]
+      required: [code, name, cnpj, city, uf, timezone, erp, status]
       properties:
         code: {type: string, minLength: 1, maxLength: 64}
         name: {type: string, minLength: 1, maxLength: 200}
+        cnpj: {type: string, maxLength: 14, description: Mandatory canonical store CNPJ on writes; empty only for preserved legacy incomplete records.}
         city: {type: string, maxLength: 200}
         uf: {type: string, maxLength: 2}
         timezone: {type: string, minLength: 1, maxLength: 200}
@@ -823,6 +1391,7 @@ components:
         - type: object
           required: [id, tenant_id, network_name, network_slug, version]
           properties:
+            received_sales: {$ref: '#/components/schemas/ReceivedSales'}
             id: {type: string, format: uuid}
             tenant_id: {type: string, format: uuid}
             network_name: {type: string}
@@ -851,11 +1420,11 @@ components:
     NetworkInput:
       type: object
       additionalProperties: false
-      required: [slug, legal_name, cnpj, plan_id]
+      required: [slug, legal_name, plan_id]
       properties:
         slug: {type: string, pattern: '^[a-z0-9_]{3,40}$'}
         legal_name: {type: string, minLength: 1, maxLength: 200}
-        cnpj: {type: string, pattern: '^[A-Z0-9]{12}[0-9]{2}$'}
+        cnpj: {type: string, pattern: '^[A-Z0-9]{12}[0-9]{2}$', description: Optional legacy network document. Fiscal identity is required per store.}
         plan_id: {type: string, format: uuid}
         profile: {$ref: '#/components/schemas/NetworkProfileInput'}
     Network:

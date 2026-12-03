@@ -1,0 +1,3 @@
+# PostgreSQL privado no piloto
+
+O Compose de produção separa PostgreSQL, API sem escrita na custódia global e operadores efêmeros, com redes internas, arquivos privados por processo e limites explícitos de memória/conexões. A inicialização PostgreSQL usa `initdb --pwfile`, sem expandir senhas em ambiente/argumentos, exige namespace previamente preparado e recusa qualquer cluster incompleto ou estrangeiro, sem adoção ou reparo automático. A instalação exige originais exclusivos/protegidos, imagens testadas e operadores isolados; publicação e aceite público seguem no item 5, enquanto recuperação coordenada permanece no item 10.

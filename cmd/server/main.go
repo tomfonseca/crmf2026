@@ -12,7 +12,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob"
 	"github.com/crmf/crmf/internal/server/app"
 	"github.com/crmf/crmf/internal/server/auth"
 	"github.com/crmf/crmf/internal/server/config"
@@ -20,7 +19,6 @@ import (
 	"github.com/crmf/crmf/internal/server/migrate"
 	"github.com/crmf/crmf/internal/server/provisionqueue"
 	"github.com/crmf/crmf/internal/server/tenancy"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 var version = "dev"
@@ -39,9 +37,21 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	if len(args) == 0 {
 		return errors.New("usage: server api | worker | auth-mail | provisioner | migrate --scope control|platform|queue | version")
 	}
+	if args[0] == "check-ready" {
+		if len(args) != 1 {
+			return errors.New("check-ready accepts no arguments")
+		}
+		return checkLocalReady(ctx)
+	}
 	if args[0] == "version" {
 		fmt.Println(version)
 		return nil
+	}
+	if args[0] == "devices" {
+		if len(args) != 1 {
+			return errors.New("device runtime accepts no arguments")
+		}
+		return runDevices(ctx, logger)
 	}
 	if args[0] == "auth-mail" {
 		if len(args) != 1 {
@@ -78,27 +88,27 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("load configuration: %w", err)
 	}
-	control, err := pgxpool.New(ctx, cfg.ControlURL)
+	if args[0] == "worker" && (cfg.RuntimeProfile == config.ProfilePilotDash || cfg.RuntimeProfile == config.ProfilePilotControl) {
+		return fmt.Errorf("%s has no ingestion worker", cfg.RuntimeProfile)
+	}
+	control, err := openRuntimePool(ctx, cfg.ControlURL, cfg.RuntimeProfile)
 	if err != nil {
 		return fmt.Errorf("create control pool: %w", err)
 	}
 	defer control.Close()
-	analytics, err := pgxpool.New(ctx, cfg.AnalyticsURL)
+	analytics, err := openRuntimePool(ctx, cfg.AnalyticsURL, cfg.RuntimeProfile)
 	if err != nil {
 		return fmt.Errorf("create analytics pool: %w", err)
 	}
 	defer analytics.Close()
-	blob, err := azblob.NewClientFromConnectionString(cfg.BlobConnectionString, nil)
+	probes := []httpapi.Probe{control.Ping, analytics.Ping}
+	blobProbe, err := configuredBlobProbe(cfg)
 	if err != nil {
-		return errors.New("invalid Blob Storage configuration")
+		return err
 	}
-	probes := []httpapi.Probe{control.Ping, analytics.Ping, func(ctx context.Context) error {
-		_, err := blob.ServiceClient().GetProperties(ctx, nil)
-		if err != nil {
-			return fmt.Errorf("probe blob storage: %w", err)
-		}
-		return nil
-	}}
+	if blobProbe != nil {
+		probes = append(probes, blobProbe)
+	}
 	if args[0] == "worker" {
 		for _, probe := range probes {
 			if err := probe(ctx); err != nil {
@@ -123,6 +133,13 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 			cancel()
 			return errors.New("load authentication encryption key")
 		}
+		if cfg.Auth.KeyProjectionFile != "" {
+			if err = sessions.VerifyProductionKey(startup, cfg.Auth.KeyVersion, cfg.Auth.KeySHA256); err != nil {
+				clear(key)
+				cancel()
+				return errors.New("production authentication custody pin unavailable")
+			}
+		}
 		engine, err := auth.NewEngine(startup, sessions, key, cfg.Auth.TenantOrigin, cfg.Auth.PlatformOrigin)
 		clear(key)
 		if err != nil {
@@ -135,6 +152,14 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 			return err
 		}
 		defer closeRecovery()
+		var invitations httpapi.InvitationBackend
+		if recovery != nil {
+			invitations, err = auth.NewLocalInvitations(engine, app.InvitationUserQuota, cfg.Auth.Development)
+			if err != nil {
+				cancel()
+				return errors.New("initialize local invitations")
+			}
+		}
 		catalog, err := app.NewPlanCatalog(startup, control)
 		if err != nil {
 			cancel()
@@ -150,12 +175,61 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 			cancel()
 			return errors.New("initialize restricted store catalog")
 		}
+		enrollmentOptions, enrollmentErr := deviceEnrollmentOptions(os.Getenv)
+		if enrollmentErr != nil {
+			cancel()
+			return enrollmentErr
+		}
+		if enrollmentOptions != nil {
+			sender, mailErr := deviceMail(engine, os.Getenv)
+			if mailErr != nil {
+				cancel()
+				return mailErr
+			}
+			if sender != nil {
+				enrollmentOptions.Delivery = sender
+			}
+			stores, enrollmentErr = stores.WithDeviceEnrollments(*enrollmentOptions)
+			if enrollmentErr != nil {
+				cancel()
+				return enrollmentErr
+			}
+		}
+		selectedBatch, batchErr := prototypeBatch(os.Getenv("CRMF_PROTOTYPE_BATCH_ID"), cfg.DashCredentialsFile != "")
+		if batchErr != nil {
+			cancel()
+			return batchErr
+		}
+		var dashboard httpapi.DashboardBackend
+		if projection := cfg.DashCredentialsFile; projection != "" {
+			reader, readErr := tenancy.NewProjectedCredentials(projection)
+			if readErr != nil {
+				cancel()
+				return errors.New("invalid dashboard runtime credential projection")
+			}
+			manager, poolErr := tenancy.NewManager(startup, control, cfg.AnalyticsURL, reader)
+			if poolErr != nil {
+				cancel()
+				return errors.New("initialize isolated dashboard pools")
+			}
+			defer manager.Close()
+			received := app.NewReceivedSalesReader(manager, selectedBatch)
+			if os.Getenv("CRMF_RECEIVED_SALES_LATEST") == "1" {
+				received = app.NewLatestReceivedSalesReader(manager)
+			}
+			stores = stores.WithReceivedSales(received)
+			dashboard = app.NewDashboard(control, manager).WithReceivedSales(received)
+		}
 		cancel()
+		firstAdmins, err := auth.NewFirstAdmins(engine, app.FirstAdminUserQuota)
+		if err != nil {
+			return errors.New("initialize assisted network admission")
+		}
 		probes = append(probes, engine.Ping)
 		if recovery != nil {
 			probes = append(probes, recovery.Ping)
 		}
-		router, err = httpapi.NewAuthenticated(probes, logger, httpapi.AuthOptions{Backend: engine, Recovery: recovery, Plans: catalog, Networks: networks, Stores: stores, Companies: app.NewCompanyLookup(), TenantOrigin: cfg.Auth.TenantOrigin, PlatformOrigin: cfg.Auth.PlatformOrigin, Development: cfg.Auth.Development, TrustedProxies: cfg.Auth.TrustedProxies})
+		router, err = httpapi.NewAuthenticated(probes, logger, httpapi.AuthOptions{Backend: engine, FirstAdmins: firstAdmins, Dashboard: dashboard, Invitations: invitations, Recovery: recovery, Plans: catalog, Networks: networks, Stores: stores, Companies: app.NewCompanyLookup(), TenantOrigin: cfg.Auth.TenantOrigin, PlatformOrigin: cfg.Auth.PlatformOrigin, Development: cfg.Auth.Development, TrustedProxies: cfg.Auth.TrustedProxies})
 		if err != nil {
 			return errors.New("initialize authentication routes")
 		}

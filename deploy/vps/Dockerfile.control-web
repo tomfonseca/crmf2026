@@ -1,0 +1,15 @@
+# Build only OFF the VPS. Verify EDGE_BASE's local image ID before this build,
+# then scan/identify the complete output. No source/secrets in this context.
+ARG EDGE_BASE
+FROM ${EDGE_BASE}
+USER 0:0
+RUN rm -rf /srv/qg /srv/dash && mkdir -p /srv/qg /srv/dash
+COPY qg/ /srv/qg/
+COPY dash/ /srv/dash/
+COPY --chmod=0444 Caddyfile /etc/caddy/Caddyfile
+# Fail closed: build-time Vite configuration cannot be supplied at runtime.
+RUN grep -q 'https://api.crmfarma.app.br' /srv/qg/assets/*.js \
+ && grep -q 'https://api.crmfarma.app.br' /srv/dash/assets/*.js \
+ && grep -q 'https://dash.crmfarma.app.br' /srv/qg/assets/*.js \
+ && ! grep -q 'http://localhost:8080' /srv/qg/assets/*.js /srv/dash/assets/*.js
+USER 10001:10001

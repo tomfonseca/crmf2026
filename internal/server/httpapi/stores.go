@@ -85,7 +85,7 @@ func (h *handler) GetHQStore(w http.ResponseWriter, r *http.Request, id uuid.UUI
 	writeJSON(w, 200, storeResponse(s))
 }
 
-var storeKeys = []string{"code", "name", "city", "uf", "timezone", "erp", "status"}
+var storeKeys = []string{"code", "name", "cnpj", "city", "uf", "timezone", "erp", "status"}
 
 func (h *handler) CreateHQStore(w http.ResponseWriter, r *http.Request, _ appcontract.CreateHQStoreParams) {
 	ctx, ok := h.storeContext(w, r, true)
@@ -100,7 +100,7 @@ func (h *handler) CreateHQStore(w http.ResponseWriter, r *http.Request, _ appcon
 	if !decodeRequiredJSON(w, r, &p, append(append([]string{}, storeKeys...), "tenant_id"), "invalid_store", "Revise os dados da loja") {
 		return
 	}
-	s, e := h.auth.Stores.Create(ctx, p.TenantId, app.StoreFields{Code: p.Code, Name: p.Name, City: p.City, UF: p.Uf, Timezone: p.Timezone, ERP: string(p.Erp), Status: string(p.Status)})
+	s, e := h.auth.Stores.Create(ctx, p.TenantId, app.StoreFields{Code: p.Code, Name: p.Name, CNPJ: p.Cnpj, City: p.City, UF: p.Uf, Timezone: p.Timezone, ERP: string(p.Erp), Status: string(p.Status)})
 	if e != nil {
 		h.storeError(w, e)
 		return
@@ -120,7 +120,7 @@ func (h *handler) UpdateHQStore(w http.ResponseWriter, r *http.Request, id uuid.
 	if !decodeRequiredJSON(w, r, &p, append(append([]string{}, storeKeys...), "version"), "invalid_store", "Revise os dados da loja") {
 		return
 	}
-	s, e := h.auth.Stores.Update(ctx, id, p.Version, app.StoreFields{Code: p.Code, Name: p.Name, City: p.City, UF: p.Uf, Timezone: p.Timezone, ERP: string(p.Erp), Status: string(p.Status)})
+	s, e := h.auth.Stores.Update(ctx, id, p.Version, app.StoreFields{Code: p.Code, Name: p.Name, CNPJ: p.Cnpj, City: p.City, UF: p.Uf, Timezone: p.Timezone, ERP: string(p.Erp), Status: string(p.Status)})
 	if e != nil {
 		h.storeError(w, e)
 		return
@@ -129,7 +129,13 @@ func (h *handler) UpdateHQStore(w http.ResponseWriter, r *http.Request, id uuid.
 }
 func storeResponse(s app.Store) appcontract.HQStore {
 	f := s.Fields
-	return appcontract.HQStore{Id: s.ID, TenantId: s.TenantID, Code: f.Code, Name: f.Name, City: f.City, Uf: f.UF, Timezone: f.Timezone, Erp: appcontract.HQStoreErp(f.ERP), Status: appcontract.HQStoreStatus(f.Status), Version: s.Version, NetworkName: s.NetworkName, NetworkSlug: s.NetworkSlug}
+	return appcontract.HQStore{Id: s.ID, TenantId: s.TenantID, Code: f.Code, Name: f.Name, Cnpj: f.CNPJ, City: f.City, Uf: f.UF, Timezone: f.Timezone, Erp: appcontract.HQStoreErp(f.ERP), Status: appcontract.HQStoreStatus(f.Status), Version: s.Version, NetworkName: s.NetworkName, NetworkSlug: s.NetworkSlug, ReceivedSales: receivedSalesResponse(s.ReceivedSales)}
+}
+func receivedSalesResponse(s *app.ReceivedSales) *appcontract.ReceivedSales {
+	if s == nil {
+		return nil
+	}
+	return &appcontract.ReceivedSales{DataAsOf: &s.DataAsOf, State: appcontract.ReceivedSalesState(s.State), BatchId: s.BatchID, Date: s.Date, Gross: s.Gross, Discount: s.Discount, Net: s.Net, Quantity: s.Quantity, Coupons: s.Coupons}
 }
 func (h *handler) storeError(w http.ResponseWriter, e error) {
 	switch {

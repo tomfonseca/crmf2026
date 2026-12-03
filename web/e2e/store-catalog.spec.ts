@@ -12,6 +12,7 @@ test("Store catalog saves real contracts, preserves quota-failed drafts and neve
     tenant_id: id,
     network_name: "Rede sintética",
     network_slug: "synthetic",
+    cnpj: "00000000000191",
     code: "S001",
     name: "Loja sintética",
     city: "Cidade sintética",
@@ -82,6 +83,7 @@ test("Store catalog saves real contracts, preserves quota-failed drafts and neve
     if (req.method() === "POST") {
       expect(body).toEqual({
         tenant_id: id,
+        cnpj: "00000000000191",
         code: "S001",
         name: "Loja sintética",
         city: "Cidade sintética",
@@ -102,6 +104,7 @@ test("Store catalog saves real contracts, preserves quota-failed drafts and neve
     expect(req.method()).toBe("PUT");
     expect(path).toBe("/v1/hq/stores/" + id);
     expect(body).toEqual({
+      cnpj: "00000000000191",
       code: "S001",
       name: "Loja editada",
       city: "Cidade sintética",
@@ -126,6 +129,12 @@ test("Store catalog saves real contracts, preserves quota-failed drafts and neve
   await page.getByLabel("Rede", { exact: true }).selectOption(id);
   await expect(page.getByLabel("Fuso horário", { exact: true })).toHaveValue(
     "America/Manaus",
+  );
+  await page
+    .getByLabel("CNPJ da loja", { exact: true })
+    .fill("00.000.000/0001-91");
+  await expect(page.getByLabel("CNPJ da loja", { exact: true })).toHaveValue(
+    "00000000000191",
   );
   await page.getByLabel("Código da loja", { exact: true }).fill("S001");
   await page.getByLabel("Nome", { exact: true }).fill("Loja sintética");

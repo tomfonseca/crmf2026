@@ -18,6 +18,7 @@ interface Props {
   label: string;
   currency?: boolean;
   theme: "dark" | "light";
+  formattedValues?: string[];
 }
 const format = (value: number, currency: boolean) =>
   value.toLocaleString("pt-BR", {
@@ -46,7 +47,13 @@ function base(theme: Props["theme"]): EChartsOption {
     grid: { top: 24, right: 24, bottom: 30, left: 80 },
   };
 }
-export function LineChart({ data, label, currency = true, theme }: Props) {
+export function LineChart({
+  data,
+  label,
+  currency = true,
+  theme,
+  formattedValues,
+}: Props) {
   const color = theme === "dark" ? "#2dd4bf" : "#0f766e";
   return (
     <Chart
@@ -55,8 +62,9 @@ export function LineChart({ data, label, currency = true, theme }: Props) {
         ...base(theme),
         tooltip: {
           trigger: "axis",
-          valueFormatter: (value) =>
-            typeof value === "number" ? format(value, currency) : "Sem base",
+          valueFormatter: (value, index) =>
+            formattedValues?.[index] ??
+            (typeof value === "number" ? format(value, currency) : "Sem base"),
         },
         xAxis: {
           type: "category",
@@ -119,7 +127,13 @@ export function BarChart({ data, label, currency = true, theme }: Props) {
     />
   );
 }
-export function Donut({ data, label, currency = true, theme }: Props) {
+export function Donut({
+  data,
+  label,
+  currency = true,
+  theme,
+  formattedValues,
+}: Props) {
   if (data.length > 6) throw new Error("Donut supports at most six groups.");
   return (
     <Chart
@@ -128,8 +142,9 @@ export function Donut({ data, label, currency = true, theme }: Props) {
         ...base(theme),
         tooltip: {
           trigger: "item",
-          valueFormatter: (v) =>
-            typeof v === "number" ? format(v, currency) : "Sem base",
+          valueFormatter: (v, index) =>
+            formattedValues?.[index] ??
+            (typeof v === "number" ? format(v, currency) : "Sem base"),
         },
         legend: {
           orient: "vertical",

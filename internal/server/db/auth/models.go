@@ -8,6 +8,16 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AuthFirstNetworkAdminAdmission struct {
+	TenantID   pgtype.UUID
+	UserID     pgtype.UUID
+	ProofHash  []byte
+	Revision   int32
+	IssuedAt   pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	ConsumedAt pgtype.Timestamptz
+}
+
 type AuthPasskeyChallenge struct {
 	TokenHash  []byte
 	UserID     pgtype.UUID

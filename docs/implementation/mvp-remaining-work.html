@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CRMF — Plano simples do protótipo funcional</title>
+<style>
+:root{color-scheme:light;--ink:#19313c;--muted:#536b76;--line:#dce6e9;--brand:#006d69;--bg:#f3f7f8}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Segoe UI",system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:48px 24px 56px}.eyebrow{font-size:.8rem;letter-spacing:.15em;text-transform:uppercase;color:var(--brand);font-weight:750}h1{font-size:clamp(2rem,5vw,3rem);line-height:1.15;letter-spacing:-.04em;margin:12px 0 20px}header p{max-width:790px;color:var(--muted);font-size:1.08rem;margin:0 0 24px}.flow{background:#123e44;color:white;border-radius:12px;padding:20px 24px;font-weight:650;line-height:2;margin:26px 0 32px}.flow span{white-space:nowrap}.flow b{color:#92cec5;padding:0 9px}ol{list-style:none;margin:0;padding:0;display:grid;gap:20px}.step{background:white;border:1px solid var(--line);border-radius:12px;padding:28px 30px;break-inside:avoid}.heading{display:flex;gap:16px;align-items:flex-start;margin-bottom:18px}.number{display:grid;place-items:center;flex:0 0 42px;height:42px;background:#e1f0ec;color:var(--brand);font-size:1.2rem;font-weight:750;border-radius:10px}h2{font-size:1.3rem;line-height:1.4;margin:3px 0 0;letter-spacing:-.015em}.step p{margin:0 0 16px}.label{font-weight:700}.done{border-left:3px solid var(--brand);background:#eef7f4;padding:13px 16px;border-radius:0 6px 6px 0;font-size:.95rem}.step p:last-child{margin-bottom:0}.boundary{font-weight:700;color:var(--brand);padding-top:4px}.finish{padding:24px 28px;background:#e3efec;border:1px solid #c7ddd6;border-radius:12px;margin-top:28px;break-inside:avoid}.finish h2{font-size:1.1rem;margin:0 0 12px}.finish p{margin:0}.limit{margin-top:28px;color:var(--muted);font-size:.95rem;padding-top:24px;border-top:1px solid var(--line)}.limit p{margin:0 0 12px}.approval{color:var(--ink);font-weight:700}footer{font-size:.8rem;color:var(--muted);margin-top:26px}a{color:var(--brand);text-underline-offset:3px}a:focus-visible{outline:3px solid #a66b00;outline-offset:4px}
+@media(max-width:540px){body{font-size:15px}main{padding:28px 16px 36px}.step{padding:22px 20px}.heading{gap:12px}.number{flex-basis:34px;height:34px}h2{font-size:1.15rem;margin-top:1px}.flow{padding:16px}.flow b{padding:0 4px}.finish{padding:22px}.done{padding:11px 12px}}
+@page{margin:16mm}@media print{body{background:white;color:black;font-size:11pt}main{padding:0;max-width:none}h1{font-size:25pt}.flow{background:white;color:black;border:1px solid #aaa;padding:10pt 14pt}.flow b{color:#555}.step{padding:14pt;margin-bottom:10pt;border-color:#aaa}ol{display:block}.number{background:white;border:1px solid #aaa}.done,.finish{background:none;border-color:#888}.limit{font-size:10pt}footer{display:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="eyebrow">CRMF / Plano de ação</div>
+<h1>Protótipo funcional.<br>Somente quatro tarefas.</h1>
+<p>Fazer um agente conectar na base local, enviar os dados para a central e ver o resultado processado nas telas. Usar os mapas e os componentes que já temos.</p>
+</header>
+<div class="flow" aria-label="Fluxo do protótipo"><span>Base local</span><b aria-hidden="true">→</b><span>Conector</span><b aria-hidden="true">→</b><span>Central</span><b aria-hidden="true">→</b><span>PostgreSQL</span><b aria-hidden="true">→</b><span>Dash e QG</span></div>
+<ol aria-label="Quatro tarefas do protótipo">
+<li class="step" id="coletar">
+<div class="heading"><span class="number" aria-hidden="true">1</span><h2>Conectar à base local e coletar os dados</h2></div>
+<p><strong>Executada no recorte confirmado:</strong> coleta real pelo código nativo do conector e lote local conferido pelo agente. O mesmo lote já foi entregue e processado na central, sem reextração.</p>
+<p><span class="label">O que fazer:</span> fazer o conector acessar a base local, executar as consultas e coletar os registros usando os mapas existentes. Não abrir uma nova investigação nem ampliar o mapeamento nesta etapa.</p>
+<p class="done"><span class="label">Pronto quando:</span> uma execução do conector consegue ler os dados reais da base local, conforme os mapas que já temos.</p>
+</li>
+<li class="step" id="enviar">
+<div class="heading"><span class="number" aria-hidden="true">2</span><h2>Enviar para a central identificando a loja</h2></div>
+<p><strong>Executada de forma assistida:</strong> envio pelo SSH original, com vínculo da loja conferido na central e recibo/hash do arquivo. Não foi ativado nem demonstrado o POST/PUT HTTPS do agente.</p>
+<p><span class="label">O que fazer:</span> aproveitar a coleta da tarefa 1, incluir a identificação da loja e enviar os dados para a central. A central precisa saber a qual loja os registros pertencem.</p>
+<p class="done"><span class="label">Pronto quando:</span> os dados coletados chegam à central com a identificação correta da loja.</p>
+<p class="boundary">Isso encerra a etapa do conector neste protótipo.</p>
+</li>
+<li class="step" id="processar">
+<div class="heading"><span class="number" aria-hidden="true">3</span><h2>Processar na central e gravar no PostgreSQL</h2></div>
+<p><strong>Executada com dados reais:</strong> o arquivo recebido foi processado na VPS e os itens/agregados foram conferidos por consulta SQL. Registros fora do recorte vendido continuam preservados; dados desconhecidos não foram preenchidos.</p>
+<p><span class="label">O que fazer:</span> ligar o recebimento ao processamento, aplicar os mapas existentes e gravar o resultado no PostgreSQL, associado à loja correspondente. Reutilizar o modelo e os componentes disponíveis, sem inventar informações que os mapas não fornecem.</p>
+<p class="done"><span class="label">Pronto quando:</span> os dados enviados pelo conector estão processados e podem ser consultados no PostgreSQL da central, na loja correta.</p>
+</li>
+<li class="step" id="exibir">
+<div class="heading"><span class="number" aria-hidden="true">4</span><h2>Exibir os dados no Dash e no QG</h2></div>
+<p><strong>Corrigida e publicada:</strong> removido o quadro adicional rejeitado pelo usuário. O lote alimenta os cards e o gráfico existentes do Dash em visão de loja, com mês inicial da coleta e filtros de período; no QG, aparece na tabela existente de lotes. Líquido, cupons e ticket usam a mesma mecânica dos indicadores. Participação pessoal, CMV e metas não são inventados. Testes de cálculo, filtros e navegador desktop/mobile passaram; falta a confirmação visual da correção.</p>
+<p><span class="label">O que fazer:</span> ligar as consultas aos dados gravados no PostgreSQL e fazer as telas existentes do Dash e do QG exibirem o resultado. Usar o que já existe de interface e API e fazer apenas as adaptações necessárias para mostrar os dados recebidos.</p>
+<p class="done"><span class="label">Pronto quando:</span> é possível executar o conector e ver, no Dash e no QG, os dados reais que ele enviou e a central processou.</p>
+</li>
+</ol>
+<section class="finish" aria-labelledby="conclusao">
+<h2 id="conclusao">Quando o protótipo está concluído?</h2>
+<p>Quando uma execução real demonstra o caminho completo: os dados saem da base local, chegam à central identificando a loja, são processados e gravados no PostgreSQL e aparecem no Dash e no QG. Nada além desse fluxo é requisito desta etapa.</p>
+</section>
+<section class="limit" aria-labelledby="escopo">
+<h2 id="escopo">Limite desta etapa</h2>
+<p>Não abrir frentes de segurança, performance, instalador, serviços Windows, updater/OTA, assinatura, monitoramento, backup, cobrança ou homologação prolongada como requisitos deste protótipo. O que já existe pode ser reutilizado; isso não é uma tarefa para remover mecanismos existentes.</p>
+<p class="approval">Qualquer recomendação, requisito ou trabalho fora das quatro tarefas precisa da aprovação prévia do usuário.</p>
+</section>
+<footer>Versão local do plano: <a href="mvp-remaining-work.md">Markdown</a>. Plano ativo: <a href="pilot-two-phases.md">direção vigente</a>.</footer>
+</main>
+</body>
+</html>

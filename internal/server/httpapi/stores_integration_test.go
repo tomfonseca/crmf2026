@@ -90,7 +90,7 @@ func TestHQStoresRealProvisioningQuotaRevisionAndIsolation(t *testing.T) {
 	createNetwork := func() appcontract.Network {
 		t.Helper()
 		slug := "sc_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-		response, bytes := f.request(t, "POST", "/v1/hq/tenants", map[string]any{"slug": slug, "legal_name": "Synthetic store network", "cnpj": strings.ToUpper(slug[3:15]) + "00", "plan_id": plan}, true)
+		response, bytes := f.request(t, "POST", "/v1/hq/tenants", map[string]any{"slug": slug, "legal_name": "Synthetic store network", "plan_id": plan}, true)
 		if response.StatusCode != 202 {
 			t.Fatalf("network %d %s", response.StatusCode, bytes)
 		}
@@ -102,7 +102,7 @@ func TestHQStoresRealProvisioningQuotaRevisionAndIsolation(t *testing.T) {
 		return n
 	}
 	body := func(tenant uuid.UUID, code string) map[string]any {
-		return map[string]any{"tenant_id": tenant, "code": code, "name": "Loja sintética", "city": "Cidade sintética", "uf": "SP", "timezone": "America/Sao_Paulo", "erp": "linx_big", "status": "active"}
+		return map[string]any{"tenant_id": tenant, "cnpj": "00000000000191", "code": code, "name": "Loja sintética", "city": "Cidade sintética", "uf": "SP", "timezone": "America/Sao_Paulo", "erp": "linx_big", "status": "active"}
 	}
 	n := createNetwork()
 	if res, _ = f.request(t, "POST", "/v1/hq/stores", body(n.Id, "A"), true); res.StatusCode != 409 {
@@ -121,6 +121,11 @@ func TestHQStoresRealProvisioningQuotaRevisionAndIsolation(t *testing.T) {
 	prepare(n)
 	if res, _ = f.request(t, "POST", "/v1/hq/stores", body(n.Id, "A"), false); res.StatusCode != 403 {
 		t.Fatal("CSRF bypass")
+	}
+	missingDocument := body(n.Id, "A")
+	delete(missingDocument, "cnpj")
+	if r, _ := f.request(t, "POST", "/v1/hq/stores", missingDocument, true); r.StatusCode != 400 {
+		t.Fatal("store without CNPJ accepted")
 	}
 	bad := body(n.Id, "A")
 	bad["actor_user_id"] = uuid.New()
@@ -176,10 +181,10 @@ func TestHQStoresRealProvisioningQuotaRevisionAndIsolation(t *testing.T) {
 		t.Fatal("get")
 	}
 	var loaded appcontract.HQStore
-	if json.Unmarshal(raw, &loaded) != nil || loaded != first || loaded.Version != 1 {
+	if json.Unmarshal(raw, &loaded) != nil || loaded != first || loaded.Version != 1 || loaded.Cnpj != "00000000000191" {
 		t.Fatal("round trip")
 	}
-	update := map[string]any{"code": first.Code, "name": "Loja sintética editada", "city": "Cidade editada", "uf": "RJ", "timezone": "America/Manaus", "erp": "linx_big", "status": "inactive", "version": 1}
+	update := map[string]any{"cnpj": first.Cnpj, "code": first.Code, "name": "Loja sintética editada", "city": "Cidade editada", "uf": "RJ", "timezone": "America/Manaus", "erp": "linx_big", "status": "inactive", "version": 1}
 	res, raw = f.request(t, "PUT", path, update, true)
 	if res.StatusCode != 200 {
 		t.Fatalf("update %d %s", res.StatusCode, raw)

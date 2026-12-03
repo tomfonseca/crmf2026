@@ -31,8 +31,7 @@ type accountLock struct {
 }
 
 func (e *Engine) lockAccount(ctx context.Context, token string, realm Realm) (result *accountLock, err error) {
-	hash, err := tokenHash(token)
-	if err != nil || (realm != Platform && realm != Tenant) {
+	if _, err := tokenHash(token); err != nil || (realm != Platform && realm != Tenant) {
 		return nil, ErrUnauthenticated
 	}
 	tx, err := e.sessions.pool.Begin(ctx)
@@ -44,6 +43,14 @@ func (e *Engine) lockAccount(ctx context.Context, token string, realm Realm) (re
 			_ = tx.Rollback(ctx)
 		}
 	}()
+	return e.lockAccountInTx(ctx, tx, token, realm)
+}
+
+func (e *Engine) lockAccountInTx(ctx context.Context, tx pgx.Tx, token string, realm Realm) (*accountLock, error) {
+	hash, err := tokenHash(token)
+	if err != nil || (realm != Platform && realm != Tenant) {
+		return nil, ErrUnauthenticated
+	}
 	q := authdb.New(tx)
 	owner, err := q.SessionOwner(ctx, authdb.SessionOwnerParams{TokenHash: hash, Realm: string(realm)})
 	if errors.Is(err, pgx.ErrNoRows) {

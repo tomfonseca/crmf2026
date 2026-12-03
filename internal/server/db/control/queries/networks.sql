@@ -24,14 +24,14 @@ SELECT slug FROM core.tenants WHERE id=$1;
 
 -- name: InsertNetworkRequest :exec
 INSERT INTO core.network_requests(tenant_id,generation,job_id,actor_user_id,slug,legal_name,cnpj,plan_id)
-VALUES($1,$2,$3,$4,$5,$6,$7,$8);
+VALUES($1,$2,$3,$4,$5,$6,NULLIF(sqlc.arg(cnpj)::text,''),$7);
 
 -- name: NetworkWork :one
 SELECT r.* FROM core.network_requests r
 JOIN core.tenants t ON t.id=r.tenant_id
 JOIN core.subscriptions s ON s.tenant_id=t.id
 WHERE r.tenant_id=$1 AND r.generation=$2 AND r.job_id=$3
-AND t.slug=r.slug AND t.legal_name=r.legal_name AND t.cnpj=r.cnpj AND s.plan_id=r.plan_id;
+AND t.slug=r.slug AND t.legal_name=r.legal_name AND t.cnpj IS NOT DISTINCT FROM r.cnpj AND s.plan_id=r.plan_id;
 
 -- name: AuditNetworkRequest :exec
 INSERT INTO core.audit_log(actor_user_id,tenant_id,action,target,detail)

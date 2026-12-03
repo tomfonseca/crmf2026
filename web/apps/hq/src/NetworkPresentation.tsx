@@ -103,11 +103,13 @@ export function NetworkSetup({
   refresh,
   retry,
   canWrite = false,
+  onFirstAdmin,
 }: {
   network: Network;
   refresh: () => void;
   retry: ReactNode;
   canWrite?: boolean;
+  onFirstAdmin?: () => void;
 }) {
   const ready = n.provision_status === "ready" && n.schema_version > 0;
   const steps = [
@@ -219,7 +221,11 @@ export function NetworkSetup({
             Atualizar redes
           </button>
           {ready && canWrite && (
-            <button disabled title="Previsto">
+            <button
+              disabled={!onFirstAdmin}
+              title={onFirstAdmin ? "Primeiro acesso assistido" : "Previsto"}
+              onClick={onFirstAdmin}
+            >
               Convidar administrador
             </button>
           )}
@@ -299,12 +305,14 @@ export function NetworkDetail({
   route,
   navigate,
   storesPanel,
+  firstAdminPanel,
 }: {
   network: Network;
   canWrite: boolean;
   route: string;
   navigate: (path: string) => void;
   storesPanel?: ReactNode;
+  firstAdminPanel?: ReactNode;
 }) {
   const raw = new URLSearchParams(route.split("?")[1]).get("aba");
   const active = tabs.some(([id]) => id === raw) ? raw : "dados";
@@ -556,18 +564,22 @@ export function NetworkDetail({
         {active === "usuarios" && (
           <NetworkCard
             title="Usuários"
-            action={canWrite && planned("Convidar administrador")}
+            action={
+              canWrite && !firstAdminPanel && planned("Convidar administrador")
+            }
           >
-            <PlannedTable
-              columns={[
-                "Usuário",
-                "Papel",
-                "Situação",
-                "Último acesso",
-                "Ações",
-              ]}
-              note="Serviço de convites previsto. Nenhum convite foi enviado por esta tela."
-            />
+            {firstAdminPanel ?? (
+              <PlannedTable
+                columns={[
+                  "Usuário",
+                  "Papel",
+                  "Situação",
+                  "Último acesso",
+                  "Ações",
+                ]}
+                note="Serviço de convites previsto. Nenhum convite foi enviado por esta tela."
+              />
+            )}
             <p className="networks-help">
               O QG convida só o primeiro administrador. Os demais usuários são
               gerenciados pela rede. Não há impersonação.

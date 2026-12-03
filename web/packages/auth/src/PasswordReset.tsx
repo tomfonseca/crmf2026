@@ -9,17 +9,20 @@ import { Banner, PasswordField, PasswordRules } from "./layout";
 
 export function PasswordReset({
   realm,
+  purpose = "reset",
   reset,
   onAttempt,
   onLogin,
 }: {
   realm: Realm;
+  purpose?: "reset" | "first-admin";
   reset: NonNullable<AuthClient["resetPassword"]>;
   onAttempt: () => void;
   onLogin: () => void;
 }) {
   const proof = useRef("");
   const boundRealm = useRef(realm);
+  const boundPurpose = useRef(purpose);
   const captured = useRef(false);
   const life = useRef(false);
   const locked = useRef(false);
@@ -36,7 +39,7 @@ export function PasswordReset({
   // not an impure state initializer (which StrictMode evaluates twice).
   useLayoutEffect(() => {
     life.current = true;
-    if (boundRealm.current !== realm) {
+    if (boundRealm.current !== realm || boundPurpose.current !== purpose) {
       proof.current = "";
       setView(locked.current ? "uncertain" : "invalid");
       locked.current = false;
@@ -44,15 +47,22 @@ export function PasswordReset({
       setNext("");
       form.current?.reset();
       boundRealm.current = realm;
+      boundPurpose.current = purpose;
     }
     if (!captured.current) {
       captured.current = true;
-      const path = realm === "platform" ? "/nova-senha" : "/login/nova-senha";
+      const path =
+        purpose === "first-admin" && realm === "tenant"
+          ? "/login/convite"
+          : realm === "platform"
+            ? "/nova-senha"
+            : "/login/nova-senha";
       const match = /^#token=([A-Za-z0-9_-]{42}[AEIMQUYcgkosw048])$/.exec(
         window.location.hash,
       );
       if (
         window.location.pathname === path &&
+        (purpose !== "first-admin" || realm === "tenant") &&
         !window.location.search &&
         match
       ) {
@@ -72,8 +82,14 @@ export function PasswordReset({
       setBusy(false);
       setView(wasPending ? "uncertain" : "invalid");
     };
+    const hidden = () => {
+      if (purpose === "first-admin" && document.visibilityState === "hidden")
+        leave();
+    };
+    document.addEventListener("visibilitychange", hidden);
     window.addEventListener("pagehide", leave);
     return () => {
+      document.removeEventListener("visibilitychange", hidden);
       life.current = false;
       pending.current?.abort();
       window.removeEventListener("pagehide", leave);
@@ -83,7 +99,7 @@ export function PasswordReset({
         if (!life.current) proof.current = "";
       });
     };
-  }, [realm]);
+  }, [realm, purpose]);
   useLayoutEffect(() => {
     const guard = (event: BeforeUnloadEvent) => {
       if (
@@ -149,7 +165,10 @@ export function PasswordReset({
       } else if (
         failure instanceof AuthFailure &&
         failure.status === 400 &&
-        failure.kind === "reset_token_invalid"
+        failure.kind ===
+          (purpose === "first-admin"
+            ? "admission_proof_invalid"
+            : "reset_token_invalid")
       ) {
         setView("invalid");
       } else {
@@ -169,17 +188,25 @@ export function PasswordReset({
       <>
         <h1 id="auth-title">
           {view === "success"
-            ? "Senha redefinida"
+            ? purpose === "first-admin"
+              ? "Acesso ativado"
+              : "Senha redefinida"
             : view === "uncertain"
-              ? "Não foi possível confirmar a redefinição"
+              ? purpose === "first-admin"
+                ? "Não foi possível confirmar a ativação"
+                : "Não foi possível confirmar a redefinição"
               : "Link indisponível"}
         </h1>
         <Banner tone={view === "success" ? "ok" : "warn"}>
           {view === "success"
-            ? "Todas as sessões foram encerradas. Entre com sua nova senha e a mesma passkey, quando exigida."
+            ? purpose === "first-admin"
+              ? "Entre com seu e-mail autorizado e sua senha. O login exigirá sua própria passkey quando o MFA for obrigatório. Este link não inicia uma sessão."
+              : "Todas as sessões foram encerradas. Entre com sua nova senha e a mesma passkey, quando exigida."
             : view === "uncertain"
               ? "A operação pode ter sido concluída. Não a repetimos. Volte ao login e confira sua nova senha antes de solicitar outro link."
-              : "Este link é inválido, já foi usado ou expirou. Solicite um novo link para continuar."}
+              : purpose === "first-admin"
+                ? "Este link é inválido, já foi usado ou expirou. Peça ao operador do QG para conferir o estado e, se ainda pendente, reemitir para o mesmo destinatário."
+                : "Este link é inválido, já foi usado ou expirou. Solicite um novo link para continuar."}
         </Banner>
         <button className="auth-secondary" onClick={onLogin}>
           Ir para o login
@@ -188,10 +215,15 @@ export function PasswordReset({
     );
   return (
     <>
-      <h1 id="auth-title">Criar nova senha</h1>
+      <h1 id="auth-title">
+        {purpose === "first-admin"
+          ? "Definir senha do primeiro acesso"
+          : "Criar nova senha"}
+      </h1>
       <p className="auth-subtitle">
-        Use uma senha forte e diferente das anteriores. Suas passkeys serão
-        preservadas.
+        {purpose === "first-admin"
+          ? "Defina sua própria senha para o acesso de administrador da rede. Isto não cria vínculo de vendedor nem dispensa o MFA."
+          : "Use uma senha forte e diferente das anteriores. Suas passkeys serão preservadas."}
       </p>
       {error && <Banner tone="danger">{error}</Banner>}
       <form ref={form} onSubmit={(event) => void submit(event)}>
@@ -213,7 +245,13 @@ export function PasswordReset({
           disabled={busy}
         />
         <button className="auth-primary" type="submit" disabled={busy}>
-          {busy ? "Redefinindo…" : "Redefinir senha"}
+          {purpose === "first-admin"
+            ? busy
+              ? "Ativando…"
+              : "Ativar meu acesso"
+            : busy
+              ? "Redefinindo…"
+              : "Redefinir senha"}
         </button>
       </form>
       <button

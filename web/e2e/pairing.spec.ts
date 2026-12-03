@@ -41,6 +41,7 @@ test("pairing emits only on confirmation, erases secret, checks revision, revoke
                 tenant_id: id,
                 network_slug: "synthetic",
                 network_name: "Rede sintética",
+                cnpj: "00000000000191",
                 code: "S001",
                 name: "Loja sintética",
                 city: "",

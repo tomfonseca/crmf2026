@@ -1,0 +1,3 @@
+# Conferir bytes e framing antes de decodificar Parquet
+
+Precisamos distinguir bruto conservado de conteúdo aprovado sem fabricar contagem de linhas a partir do anúncio. Adicionamos `parquetenvelope.Inspect` e `rawbatch.Store.InspectParquetEnvelope`: verificam bytes/tamanho/SHA256 e framing PAR1 com footer limitado, mas retornam zero evidência de linhas/schema e não constroem ObservedPart ou autorização de aplicação. Um decoder futuro ainda deverá impor seus próprios limites e validar metadata/páginas/schema/valores; o teto físico do footer não é orçamento de alocação/descompressão, e falha não autoriza apagar ou reparar o bruto original.

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NetworkEditor } from "./NetworkEditor";
+import { FirstAdmin } from "./FirstAdmin";
+import "./first-admin.css";
 import { NetworkStoreRows } from "./NetworkStoreRows";
 import { type StoreClient } from "./stores-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -193,10 +195,32 @@ export function Networks({
                 refresh={refresh}
                 retry={retry}
                 canWrite={canWrite}
+                onFirstAdmin={
+                  client.firstAdmins
+                    ? () => navigate(`/tenants/${selected.slug}?aba=usuarios`)
+                    : undefined
+                }
               />
             ) : (
               <NetworkDetail
                 network={selected}
+                firstAdminPanel={
+                  canWrite &&
+                  client.firstAdmins &&
+                  selected.provision_status === "ready" ? (
+                    <FirstAdmin
+                      key={selected.id}
+                      client={client.firstAdmins}
+                      tenantId={selected.id}
+                      dashOrigin={
+                        import.meta.env.VITE_DASH_BASE_URL ||
+                        (import.meta.env.DEV ? "http://localhost:5174" : "")
+                      }
+                      development={import.meta.env.DEV}
+                      onExpired={onExpired}
+                    />
+                  ) : undefined
+                }
                 storesPanel={
                   stores ? (
                     <NetworkStoreRows

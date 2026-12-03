@@ -113,7 +113,8 @@ def auth_dev():
         for table, column in (("users", "mfa_secret_enc"), ("login_challenges", "secret_enc"),
                               ("passkey_credentials", "credential_enc"), ("passkey_challenges", "session_enc"),
                               ("recovery_requests", "recipient_enc"), ("recovery_requests", "recipient_key"),
-                              ("recovery_limits", "key")):
+                              ("recovery_limits", "key"), ("invitation_deliveries", "payload_enc"),
+                              ("invitation_deliveries", "custody_id")):
             if scalar(f"SELECT to_regclass('auth.{table}') IS NOT NULL") == "t":
                 if scalar(f"SELECT count(*) FROM auth.{table} WHERE {column} IS NOT NULL") != "0":
                     raise RuntimeError("Authentication key missing but encrypted state exists; recover the original key")

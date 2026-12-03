@@ -77,7 +77,7 @@ type ProvisionTenantRow struct {
 	ID            pgtype.UUID
 	Slug          string
 	LegalName     string
-	Cnpj          string
+	Cnpj          pgtype.Text
 	Status        string
 	SchemaName    string
 	DbRole        string
@@ -123,16 +123,16 @@ func (q *Queries) ReadyTenantProvisioning(ctx context.Context, tenantID pgtype.U
 
 const reserveTenant = `-- name: ReserveTenant :exec
 INSERT INTO core.tenants(id,slug,legal_name,cnpj,status,schema_name,db_role)
-VALUES($1,$2,$3,$4,'trial',$5,$6)
+VALUES($1,$2,$3,NULLIF($6::text,''),'trial',$4,$5)
 `
 
 type ReserveTenantParams struct {
 	ID         pgtype.UUID
 	Slug       string
 	LegalName  string
-	Cnpj       string
 	SchemaName string
 	DbRole     string
+	Cnpj       string
 }
 
 func (q *Queries) ReserveTenant(ctx context.Context, arg ReserveTenantParams) error {
@@ -140,9 +140,9 @@ func (q *Queries) ReserveTenant(ctx context.Context, arg ReserveTenantParams) er
 		arg.ID,
 		arg.Slug,
 		arg.LegalName,
-		arg.Cnpj,
 		arg.SchemaName,
 		arg.DbRole,
+		arg.Cnpj,
 	)
 	return err
 }

@@ -1,5 +1,9 @@
 import { createAppClient, type AppComponents } from "@crmf/api-client";
 import { createAuthClient } from "@crmf/auth";
+import {
+  createFirstAdminClient,
+  type FirstAdminClient,
+} from "./first-admin-client";
 export type Network = AppComponents["schemas"]["Network"];
 export type NetworkInput = AppComponents["schemas"]["NetworkInput"];
 export type NetworkProfileInput =
@@ -42,6 +46,7 @@ function checkedVersion(p: NetworkProfile | undefined): NetworkProfile {
 }
 export type NetworkPage = { items: Network[]; next_cursor?: string };
 export interface NetworkClient {
+  readonly firstAdmins?: FirstAdminClient;
   list(after: string, signal?: AbortSignal): Promise<NetworkPage>;
   updateProfile(
     network: Network,
@@ -121,6 +126,7 @@ export function createNetworkClient(
     }
   }
   return {
+    firstAdmins: createFirstAdminClient(api),
     lookup: (cnpj, signal) =>
       guarded(async () => {
         if (!/^[A-Z0-9]{12}[0-9]{2}$/.test(cnpj)) throw new NetworkFailure(400);

@@ -59,7 +59,7 @@ func NewNetworks(ctx context.Context, pool *pgxpool.Pool, queueName string) (*Ne
 	return &Networks{pool: pool, queue: queue, queueName: queueName}, nil
 }
 func networkRow(row control.NetworkBySlugRow) Network {
-	return Network{ID: uuid.UUID(row.ID.Bytes), Slug: row.Slug, LegalName: row.LegalName, CNPJ: row.Cnpj, Status: row.Status, PlanName: row.PlanName, PlanID: uuid.UUID(row.PlanID.Bytes), SchemaVersion: row.SchemaVersion, Generation: row.Generation}
+	return Network{ID: uuid.UUID(row.ID.Bytes), Slug: row.Slug, LegalName: row.LegalName, CNPJ: row.Cnpj.String, Status: row.Status, PlanName: row.PlanName, PlanID: uuid.UUID(row.PlanID.Bytes), SchemaVersion: row.SchemaVersion, Generation: row.Generation}
 }
 func networkState(ready bool, state string) string {
 	if ready {
@@ -165,7 +165,7 @@ func (n *Networks) CreateWithProfile(ctx context.Context, in tenancy.ProvisionIn
 	}
 	existing, err := q.NetworkBySlug(ctx, in.Slug)
 	if err == nil {
-		if existing.LegalName != in.LegalName || existing.Cnpj != in.CNPJ || uuid.UUID(existing.PlanID.Bytes) != in.PlanID || existing.Generation < 1 {
+		if existing.LegalName != in.LegalName || existing.Cnpj.String != in.CNPJ || uuid.UUID(existing.PlanID.Bytes) != in.PlanID || existing.Generation < 1 {
 			return Network{}, ErrNetworkConflict
 		}
 		saved, e := loadProfile(ctx, tx, uuid.UUID(existing.ID.Bytes))
@@ -262,7 +262,7 @@ func (n *Networks) Retry(ctx context.Context, id uuid.UUID, generation int32) (N
 	if err != nil {
 		return Network{}, ErrNetworkConflict
 	}
-	in := tenancy.ProvisionInput{Slug: previous.Slug, LegalName: previous.LegalName, CNPJ: previous.Cnpj, PlanID: uuid.UUID(previous.PlanID.Bytes)}
+	in := tenancy.ProvisionInput{Slug: previous.Slug, LegalName: previous.LegalName, CNPJ: previous.Cnpj.String, PlanID: uuid.UUID(previous.PlanID.Bytes)}
 	if err := n.enqueue(ctx, tx, id, generation+1, in); err != nil {
 		return Network{}, err
 	}

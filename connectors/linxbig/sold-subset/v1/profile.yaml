@@ -1,0 +1,133 @@
+{
+  "version": "linxbig-sold-subset/v1",
+  "status": "candidate_subset_only_not_runtime_approval",
+  "mapper_version": "linxbig-sold-map/v1",
+  "declaration_sha256": "1d8041624061a515f31c63961c93c3179ec1a8657aa06b02f07a1959a47b077b",
+  "source": {
+    "Database": "gerente",
+    "Table": "movment",
+    "Columns": [
+      {
+        "Name": "filial_id",
+        "SQLType": "int(11)",
+        "Nullable": "NO"
+      },
+      {
+        "Name": "movment_id",
+        "SQLType": "bigint(20)",
+        "Nullable": "NO"
+      },
+      {
+        "Name": "numlanc",
+        "SQLType": "bigint(20)",
+        "Nullable": "NO"
+      },
+      {
+        "Name": "data_hora",
+        "SQLType": "datetime",
+        "Nullable": "NO"
+      },
+      {
+        "Name": "quanti_uni",
+        "SQLType": "int(11)",
+        "Nullable": "NO"
+      },
+      {
+        "Name": "preco_cad",
+        "SQLType": "decimal(11,2)",
+        "Nullable": "NO"
+      },
+      {
+        "Name": "valor_tot",
+        "SQLType": "decimal(11,2)",
+        "Nullable": "YES"
+      },
+      {
+        "Name": "oper",
+        "SQLType": "tinyint(4)",
+        "Nullable": "NO"
+      },
+      {
+        "Name": "E_S",
+        "SQLType": "char(1)",
+        "Nullable": "NO"
+      },
+      {
+        "Name": "apagado",
+        "SQLType": "char(1)",
+        "Nullable": "YES"
+      },
+      {
+        "Name": "cancelado",
+        "SQLType": "char(1)",
+        "Nullable": "YES"
+      },
+      {
+        "Name": "produto_id",
+        "SQLType": "int(11)",
+        "Nullable": "NO"
+      }
+    ],
+    "PrimaryKey": [
+      {
+        "Index": "PRIMARY",
+        "NonUnique": 0,
+        "Ordinal": 1,
+        "Name": "filial_id"
+      },
+      {
+        "Index": "PRIMARY",
+        "NonUnique": 0,
+        "Ordinal": 2,
+        "Name": "movment_id"
+      }
+    ]
+  },
+  "source_engine": "InnoDB",
+  "isolation_candidate": "one readonly repeatable-read transaction per source store/window; operational homologation pending",
+  "page_limit": 200,
+  "max_sql_seconds": 20,
+  "source_time": {
+    "field": "data_hora",
+    "representation": "store_local_datetime_0",
+    "pilot_timezone": "America/Sao_Paulo",
+    "rules_sha256": "fa2ceb222f065c0289f3997ff0c54ba05a74a599b4522870fa86a96e24e18891",
+    "window": "half_open_local_DATETIME_not_UTC",
+    "invalid_gap_fold": "error_and_zero_no_normalization"
+  },
+  "parameters": {
+    "first": [
+      "trusted_expected_source_filial",
+      "from_local_inclusive",
+      "until_local_exclusive"
+    ],
+    "next": [
+      "trusted_expected_source_filial",
+      "from_local_inclusive",
+      "until_local_exclusive",
+      "last_local_datetime",
+      "last_local_datetime",
+      "last_signed_movement_id"
+    ]
+  },
+  "cursor": {
+    "order": [
+      "data_hora",
+      "movment_id"
+    ],
+    "first_page": "no_cursor_sentinel",
+    "next_page": "strictly_after_actual_last_row_in_same_view",
+    "lost_transaction": "incomplete_new_view_requires_new_read_not_cursor_resume"
+  },
+  "semantics": {
+    "sold": "oper in (2,3), E_S exactly S, apagado exactly N and cancelado exactly N",
+    "unsupported": "preserve_raw_error_zero_no_skip_or_coverage_seal",
+    "product_reference": "source_filial_scoped_signed_int32_including_explicit_zero_not_catalog_existence",
+    "seller_group": "unknown_null_no_inference",
+    "historical_cost": "unvalidated_null_no_fallback"
+  },
+  "runtime_enabled": false,
+  "parquet_wire_approved": false,
+  "coverage_or_deletion_authority": false,
+  "full_mapper_approved": false
+}

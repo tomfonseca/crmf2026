@@ -10,6 +10,7 @@ import { createPlanClient } from "./plans-client";
 import { createNetworkClient } from "./networks-client";
 import { createStoreClient } from "./stores-client";
 import { createPairingClient } from "./pairing-client";
+import { createDeviceClient } from "./device-client";
 import { QGPreview } from "./QGPreview";
 
 function configuredClients() {
@@ -21,6 +22,7 @@ function configuredClients() {
       networks: createNetworkClient(base, import.meta.env.DEV),
       stores: createStoreClient(base, import.meta.env.DEV),
       pairing: createPairingClient(base, import.meta.env.DEV),
+      devices: createDeviceClient(base, import.meta.env.DEV),
     };
   } catch {
     return null;
@@ -49,6 +51,7 @@ export function App() {
           networks={clients.networks}
           stores={clients.stores}
           pairing={clients.pairing}
+          devices={clients.devices}
           onExpired={expire}
           theme={theme}
           toggleTheme={toggleTheme}

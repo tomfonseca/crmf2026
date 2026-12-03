@@ -1,0 +1,109 @@
+.auth-app > .dashboard {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+.live-store select {
+  max-width: 270px;
+  min-width: 0;
+}
+.live-account > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.live-account > summary::-webkit-details-marker {
+  display: none;
+}
+.live-account > .popover {
+  right: 0;
+  min-width: 180px;
+}
+.live-data-notice {
+  padding: 12px 16px;
+  margin: 0;
+  border: 1px solid var(--ds-border);
+  border-radius: 6px;
+  background: var(--ds-surface);
+}
+.live-locked {
+  padding: 24px;
+}
+.dashboard-dialog {
+  color: var(--ds-text);
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: 8px;
+  max-width: min(560px, calc(100vw - 32px));
+}
+.dashboard-dialog::backdrop {
+  background: #0008;
+}
+.annual-stats > div > span {
+  display: block;
+}
+.network-users {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.network-user-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 12px;
+}
+.network-user-card {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  padding: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.network-user-card > div {
+  min-width: 0;
+}
+.network-user-card h3,
+.network-user-card h4 {
+  margin: 0 0 8px;
+}
+.network-user-card p {
+  margin: 6px 0;
+}
+.network-user-card ul {
+  padding-left: 20px;
+}
+.network-user-card code {
+  white-space: normal;
+}
+@media (max-width: 767px) {
+  .network-user-card {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 767px) {
+  .live-store select {
+    max-width: 150px;
+    width: 100%;
+  }
+  .live-account .user-copy {
+    display: none;
+  }
+  .header-actions {
+    gap: 0;
+    min-width: 0;
+  }
+  .live-account .user-button {
+    gap: 2px;
+    padding-inline: 2px;
+  }
+  .topbar {
+    gap: 4px;
+  }
+}
+@media (max-width: 380px) {
+  .live-store select {
+    max-width: 120px;
+  }
+}

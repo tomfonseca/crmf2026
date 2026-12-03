@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { dashReport } from "../test/dash-fixtures";
 
 // Native WebAuthn through Chromium's virtual authenticator, never a real
 // operator credential. API replies are synthetic; Go/Postgres tests verify
@@ -75,6 +76,22 @@ for (const realm of ["platform", "tenant"] as const) {
           headers,
           body: JSON.stringify({ items: [] }),
         });
+      if (realm === "tenant" && path === "/v1/dash/report") {
+        expect(authenticated).toBe(true);
+        const url = new URL(request.url());
+        const report = dashReport(
+          url.searchParams.get("from")!,
+          url.searchParams.get("to")!,
+        );
+        report.user_id = identity.user_id;
+        report.stores = [];
+        report.store_options = [];
+        return route.fulfill({
+          status: 200,
+          headers,
+          body: JSON.stringify(report),
+        });
+      }
       actions.push(path);
       if (path === prefix + "/auth/login") {
         const options = credentialID
@@ -176,6 +193,8 @@ for (const realm of ["platform", "tenant"] as const) {
     expect(credentials[0].isResidentCredential).toBe(true);
     if (realm === "platform")
       await page.getByRole("button", { name: "Menu do usuário" }).click();
+    else
+      await page.getByRole("button", { name: "Abrir opções da conta" }).click();
     await page.getByRole("button", { name: "Sair", exact: true }).click();
     await login();
     await expect(
@@ -190,6 +209,8 @@ for (const realm of ["platform", "tenant"] as const) {
     ).toEqual([0, 0]);
     if (realm === "platform")
       await page.getByRole("button", { name: "Menu do usuário" }).click();
+    else
+      await page.getByRole("button", { name: "Abrir opções da conta" }).click();
     await page.getByRole("button", { name: "Sair", exact: true }).click();
     await expect(page.getByLabel("Senha", { exact: true })).toBeVisible();
     expect(actions).toEqual([

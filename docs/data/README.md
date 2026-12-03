@@ -18,5 +18,9 @@ local autorizado antes de implementar regras dependentes dessas evidências;
 não publique os arquivos para resolver referências ausentes. Nunca substitua
 dados indisponíveis por números inventados.
 
-O conector e o carregamento analítico de produção ainda não estão completos.
-A prévia do dashboard usa dados sintéticos e não é uma integração com o ERP.
+O conector e o carregamento analítico automático de produção ainda não estão
+completos. A prévia/demo do dashboard continua usando dados sintéticos. O
+[protótipo assistido](../implementation/prototype-sales-ingestion.md) tem um
+recorte real recebido/processado alimentando os indicadores existentes em
+visão de loja, para o lote explicitamente autorizado. Não há homologação
+financeira completa nem atribuição pessoal inventada. Evidências reais dessa execução continuam privadas.

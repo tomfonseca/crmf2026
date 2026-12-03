@@ -58,7 +58,7 @@ func (q *Queries) LockIdentity(ctx context.Context, arg LockIdentityParams) (Loc
 }
 
 const lockSession = `-- name: LockSession :one
-SELECT id, user_id, mfa_verified, idle_expires_at, expires_at, revoked_at
+SELECT id, user_id, mfa_verified, idle_expires_at, expires_at, revoked_at, created_at
 FROM auth.user_sessions WHERE token_hash = $1 AND realm = $2 FOR UPDATE
 `
 
@@ -74,6 +74,7 @@ type LockSessionRow struct {
 	IdleExpiresAt pgtype.Timestamptz
 	ExpiresAt     pgtype.Timestamptz
 	RevokedAt     pgtype.Timestamptz
+	CreatedAt     pgtype.Timestamptz
 }
 
 func (q *Queries) LockSession(ctx context.Context, arg LockSessionParams) (LockSessionRow, error) {
@@ -86,6 +87,7 @@ func (q *Queries) LockSession(ctx context.Context, arg LockSessionParams) (LockS
 		&i.IdleExpiresAt,
 		&i.ExpiresAt,
 		&i.RevokedAt,
+		&i.CreatedAt,
 	)
 	return i, err
 }

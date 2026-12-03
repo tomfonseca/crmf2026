@@ -80,7 +80,7 @@ func (p *Provisioner) Close() {
 	_ = p.analytics.Close(context.Background())
 }
 func validProvisionInput(in ProvisionInput) bool {
-	return slugPattern.MatchString(in.Slug) && utf8.ValidString(in.LegalName) && strings.TrimSpace(in.LegalName) == in.LegalName && utf8.RuneCountInString(in.LegalName) > 0 && utf8.RuneCountInString(in.LegalName) <= 200 && !strings.ContainsFunc(in.LegalName, unicode.IsControl) && regexp.MustCompile(`^[A-Z0-9]{12}[0-9]{2}$`).MatchString(in.CNPJ) && in.PlanID != uuid.Nil
+	return slugPattern.MatchString(in.Slug) && utf8.ValidString(in.LegalName) && strings.TrimSpace(in.LegalName) == in.LegalName && utf8.RuneCountInString(in.LegalName) > 0 && utf8.RuneCountInString(in.LegalName) <= 200 && !strings.ContainsFunc(in.LegalName, unicode.IsControl) && (in.CNPJ == "" || regexp.MustCompile(`^[A-Z0-9]{12}[0-9]{2}$`).MatchString(in.CNPJ)) && in.PlanID != uuid.Nil
 }
 func auditActor(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: id != uuid.Nil} }
 func auditSource(id uuid.UUID) string {
@@ -105,7 +105,7 @@ func (p *Provisioner) ProvisionQueued(ctx context.Context, id uuid.UUID, generat
 	if err != nil || uuid.UUID(row.ActorUserID.Bytes) == uuid.Nil {
 		return ErrConflict
 	}
-	_, err = p.provision(ctx, ProvisionInput{Slug: row.Slug, LegalName: row.LegalName, CNPJ: row.Cnpj, PlanID: uuid.UUID(row.PlanID.Bytes)}, uuid.UUID(row.ActorUserID.Bytes))
+	_, err = p.provision(ctx, ProvisionInput{Slug: row.Slug, LegalName: row.LegalName, CNPJ: row.Cnpj.String, PlanID: uuid.UUID(row.PlanID.Bytes)}, uuid.UUID(row.ActorUserID.Bytes))
 	return err
 }
 func ValidateProvisionInput(in ProvisionInput) bool { return validProvisionInput(in) }
@@ -211,7 +211,7 @@ func (p *Provisioner) reserve(ctx context.Context, in ProvisionInput, actor uuid
 	q := control.New(p.control)
 	row, err := q.ProvisionTenant(ctx, in.Slug)
 	if err == nil {
-		if row.LegalName != in.LegalName || row.Cnpj != in.CNPJ || uuid.UUID(row.PlanID.Bytes) != in.PlanID || row.Status != "trial" && row.Status != "active" {
+		if row.LegalName != in.LegalName || row.Cnpj.String != in.CNPJ || uuid.UUID(row.PlanID.Bytes) != in.PlanID || row.Status != "trial" && row.Status != "active" {
 			return row, ErrConflict
 		}
 		return row, nil

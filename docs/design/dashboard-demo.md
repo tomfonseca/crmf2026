@@ -27,7 +27,7 @@ tipografia system-ui, acento teal, cartões, filtros e tabela horizontal.
 
 ```sh
 pnpm --dir web install --frozen-lockfile
-pnpm --dir web --filter @crmf/dash dev
+VITE_DASH_DEMO=true pnpm --dir web --filter @crmf/dash dev
 ```
 
 - http://localhost:5174/meu-desempenho
@@ -35,6 +35,9 @@ pnpm --dir web --filter @crmf/dash dev
 - A raiz redireciona para Meu desempenho.
 - Em conflito com o container Dash, use `dev --port 5176`.
 - Docker, API, Keycloak, bancos e restauração ERP não são necessários.
+- Perfil explicitamente opt-in e somente DEV. Sem ele, os mesmos caminhos abrem
+  o [workspace real autenticado](../implementation/dash-web.md). O conteúdo demo
+  não integra a build de produção; `VITE_DASH_DEMO=true` não sobrepõe esse guard.
 
 Filtros de mês/ano, período personalizado, loja, cenário e indicador do gráfico
 ficam na URL; links diretos e voltar/avançar preservam o estado. As datas de

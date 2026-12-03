@@ -120,6 +120,11 @@ func TestProvisionInputAndSecretNames(t *testing.T) {
 			t.Fatal("invalid identity accepted")
 		}
 	}
+	withoutDocument := valid
+	withoutDocument.CNPJ = ""
+	if !validProvisionInput(withoutDocument) {
+		t.Fatal("network must not require a CNPJ")
+	}
 	if secretName("a_b") != "pg-tenant-a-b" {
 		t.Fatal("Azure name incompatible")
 	}

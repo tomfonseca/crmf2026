@@ -34,8 +34,8 @@ func TestControlConstraints(t *testing.T) {
 INSERT INTO core.tenants (id,slug,legal_name,cnpj,status,schema_name,db_role) VALUES
 ('00000000-0000-7000-8000-000000000001','test_a','Synthetic A','synthetic-a','active','t_test_a','r_test_a'),
 ('00000000-0000-7000-8000-000000000002','test_b','Synthetic B','synthetic-b','active','t_test_b','r_test_b');
-INSERT INTO core.stores (id,tenant_id,code,name,status) VALUES
-('00000000-0000-7000-8000-000000000003','00000000-0000-7000-8000-000000000001','fixture','Synthetic store','active');
+INSERT INTO core.stores (id,tenant_id,code,name,status,cnpj) VALUES
+('00000000-0000-7000-8000-000000000003','00000000-0000-7000-8000-000000000001','fixture','Synthetic store','active','00000000000191');
 INSERT INTO auth.users (id,email,name,status) VALUES
 ('00000000-0000-7000-8000-000000000004','fixture@example.invalid','Synthetic user','invited'),
 ('00000000-0000-7000-8000-000000000007','fixture2@example.invalid','Synthetic user 2','invited');

@@ -1,0 +1,71 @@
+# Opt-in overlay for a REVIEWED new release, not an activation script.
+# Merge with the original pilot/device layers; preserve their custody and networks.
+# All bind sources must be preprepared, private, and backed up separately.
+services:
+  devices:
+    image: ${CRMF_DEVICES_IMAGE:?Reviewed immutable pipeline image digest required}
+    command: [devices]
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 96
+    cpus: 0.5
+    mem_limit: 256m
+    restart: "no"
+    stop_grace_period: 30s
+    ulimits: {core: {soft: 0, hard: 0}}
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    environment:
+      APP_ENV: production
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: 192MiB
+      DEVICE_HTTP_ADDR: :8080
+      DEVICE_TRUSTED_PROXIES: 10.224.58.2/32
+      CONTROL_DATABASE_URL: postgres://crmf_core@postgres:5432/crmf_control?sslmode=disable&pool_max_conns=4
+      PGPASSFILE: /run/secrets/devices.pgpass
+      DEVICE_SIGNING_PROJECTION_FILE: /run/secrets/device-signing.json
+      DEVICE_SIGNING_VERSION: ${DEVICE_SIGNING_VERSION:?Preserve original signing version}
+      DEVICE_SIGNING_PUBLIC_SHA256: ${DEVICE_SIGNING_PUBLIC_SHA256:?Preserve original signing public pin}
+      DEVICE_RAW_ROOT: /var/lib/crmf/device-raw
+      DEVICE_TENANT_CREDENTIALS_FILE: /run/secrets/device-tenant-credentials.json
+      DEVICE_ANALYTICS_DATABASE_URL: postgres://crmf_platform_writer@postgres:5432/crmf_analytics?sslmode=disable
+      DEVICE_CAPTURE_WINDOW_FILE: /run/secrets/device-capture-window.json
+    volumes:
+      - type: bind
+        source: ${CRMF_DEVICES_PGPASS_FILE:?Original bounded device pgpass}
+        target: /run/secrets/devices.pgpass
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CRMF_DEVICE_SIGNING_FILE:?Original independent device signing projection}
+        target: /run/secrets/device-signing.json
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CRMF_DEVICE_RAW_ROOT:?NEW private raw namespace, never the assisted lot root}
+        target: /var/lib/crmf/device-raw
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CRMF_DEVICE_TENANT_CREDENTIALS_FILE:?Explicit restricted tenant projection for this process}
+        target: /run/secrets/device-tenant-credentials.json
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CRMF_DEVICE_CAPTURE_WINDOW_FILE:?Separately authorized canonical first-cycle window}
+        target: /run/secrets/device-capture-window.json
+        read_only: true
+        bind: {create_host_path: false}
+    networks:
+      database: {ipv4_address: 10.224.57.4}
+      ingress: {ipv4_address: 10.224.58.4}
+    healthcheck:
+      test: [CMD, /server, check-ready]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    logging: {driver: json-file, options: {max-size: 5m, max-file: "3"}}
+  api:
+    environment:
+      CRMF_RECEIVED_SALES_LATEST: "1"
+      CRMF_PROTOTYPE_BATCH_ID: ""

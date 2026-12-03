@@ -37,7 +37,7 @@ func (q *Queries) AuditNetworkRequest(ctx context.Context, arg AuditNetworkReque
 
 const insertNetworkRequest = `-- name: InsertNetworkRequest :exec
 INSERT INTO core.network_requests(tenant_id,generation,job_id,actor_user_id,slug,legal_name,cnpj,plan_id)
-VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+VALUES($1,$2,$3,$4,$5,$6,NULLIF($8::text,''),$7)
 `
 
 type InsertNetworkRequestParams struct {
@@ -47,8 +47,8 @@ type InsertNetworkRequestParams struct {
 	ActorUserID pgtype.UUID
 	Slug        string
 	LegalName   string
-	Cnpj        string
 	PlanID      pgtype.UUID
+	Cnpj        string
 }
 
 func (q *Queries) InsertNetworkRequest(ctx context.Context, arg InsertNetworkRequestParams) error {
@@ -59,8 +59,8 @@ func (q *Queries) InsertNetworkRequest(ctx context.Context, arg InsertNetworkReq
 		arg.ActorUserID,
 		arg.Slug,
 		arg.LegalName,
-		arg.Cnpj,
 		arg.PlanID,
+		arg.Cnpj,
 	)
 	return err
 }
@@ -79,7 +79,7 @@ type ListNetworksRow struct {
 	ID             pgtype.UUID
 	Slug           string
 	LegalName      string
-	Cnpj           string
+	Cnpj           pgtype.Text
 	Status         string
 	SchemaName     string
 	DbRole         string
@@ -154,7 +154,7 @@ type NetworkBySlugRow struct {
 	ID             pgtype.UUID
 	Slug           string
 	LegalName      string
-	Cnpj           string
+	Cnpj           pgtype.Text
 	Status         string
 	SchemaName     string
 	DbRole         string
@@ -209,7 +209,7 @@ SELECT r.tenant_id, r.generation, r.job_id, r.actor_user_id, r.slug, r.legal_nam
 JOIN core.tenants t ON t.id=r.tenant_id
 JOIN core.subscriptions s ON s.tenant_id=t.id
 WHERE r.tenant_id=$1 AND r.generation=$2 AND r.job_id=$3
-AND t.slug=r.slug AND t.legal_name=r.legal_name AND t.cnpj=r.cnpj AND s.plan_id=r.plan_id
+AND t.slug=r.slug AND t.legal_name=r.legal_name AND t.cnpj IS NOT DISTINCT FROM r.cnpj AND s.plan_id=r.plan_id
 `
 
 type NetworkWorkParams struct {

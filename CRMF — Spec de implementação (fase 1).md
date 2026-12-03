@@ -2,11 +2,112 @@
 
 Nov 25, 2026 · @Antonio Fonseca
 
+> Estado operacional de 27/11/2026: [primeiro tenant e API pilot-dash](docs/implementation/pilot-dash-first-tenant.md)
+> preparados na VPS com Essencial, tenant v2 vazio e projeção individual read-only.
+> O intervalo efetivamente cadastrado é 5400s/90min; não sobrescrever pela referência
+> anterior de 10800s. Três lojas cadastradas e conferidas (CNPJ sintático por loja,
+> auditoria/quota 3/3). O operador autorizou administrador da rede, sem vínculo
+> automático de vendedor. [Admissão assistida](docs/implementation/first-network-admin.md)
+> publicada com control 00024 e MFA recente do QG. Criação/ativação de cliente
+> conferidas: um network_admin separado do QG, quota 1/15, três lojas, sem vendedor.
+> Às 13:48 UTC, confirmação humana de login/abertura das duas telas e conferência
+> de auth.login/sessão tenant válida concluíram o item 5/Fase 1 **do piloto**.
+> Aceite de acesso/navegação com ausência verdadeira, não de indicadores ERP.
+> Sem carga ERP, cobrança automática ou prova de recuperação coordenada.
+>
+> **Fase 2 offline autorizada:** com MariaDB indisponível, avançam contratos e
+> bibliotecas testáveis sem a base: [anúncio v1, canônico exato e bruto imutável](docs/implementation/offline-sales-ingestion.md),
+> [ADR0030](docs/adr/0030-offline-sales-ingestion-primitives.md). O incremento seguinte
+> acrescenta [device auth isolado](docs/implementation/device-authentication.md),
+> [ADR0031](docs/adr/0031-isolated-device-authentication.md): serviço/HTTP opt-in,
+> cliente gerado e migration 00025 testados apenas em PostgreSQL/TLS descartáveis.
+> [Gestão QG de dispositivos](docs/implementation/device-administration.md)/ADR0032
+> acrescenta consulta paginada, UI/revogação autorizada com MFA e índice 00026,
+> também apenas em fonte/fixtures, sem migração ou ativação do piloto.
+> [Custódia de assinatura própria](docs/implementation/device-signing-custody.md)/ADR0033
+> acrescenta original/cópia cifrada, pin público/projeção e leitor restrito, com
+> migration 00027 apenas descartável e configuração recusada pelos perfis atuais.
+> [Ingresso isolado](docs/implementation/device-ingress.md) acrescenta limites
+> pré-parse/conexões/concorrência e deadlines reais, só em fonte/fixtures.
+> [Limpeza agendada](docs/implementation/device-maintenance.md) acrescenta passe
+> atômico limitado/skip-locked, auditoria e migration 00028 só em fixture.
+> [Confirmação positiva de pareamento incerto](docs/implementation/device-pair-state.md)
+> acrescenta prova nova da chave original/helper sem rematrícula, propósito 00029
+> só em fixture; agente/DPAPI/UI e operação real permanecem pendentes.
+> [Cliente HTTPS restrito](docs/implementation/device-client-transport.md)/ADR0035
+> acrescenta origem/TLS/limites fechados, sem redirects/proxy/cookies/replay,
+> testado no protocolo real descartável, sem wiring ou deploy.
+> Sem chave/wiring ou migration de produção, agente, upload/fila, Parquet/carga;
+> itens 6–8 seguem abertos e piloto permanece control24/tenant2, sem deploy.
+
+> **Ordem vigente: piloto em duas fases**, conforme
+> [ADR0020](docs/adr/0020-dash-before-erp-pipeline.md) e
+> [plano de execução](docs/implementation/pilot-two-phases.md): primeiro schema,
+> backend, Dash/API e publicação; depois mapeamento, extração/carga, conferência
+> e, como **último item da Fase 2 (item 10)**, backup e recuperação coordenada de
+> bancos + chaves + credenciais, por solicitação do operador. A proteção básica
+> das chaves/backups permanece na Fase 1; o ensaio completo segue pendente e a
+> reordenação não representa aceite implícito de risco de perda do host/RPO/RTO.
+> A ordem P1–P6 anterior foi substituída. O piloto usa o plano **Essencial**, não
+> um plano gratuito. Por decisão do operador, CNPJ é obrigatório por loja e não
+> por rede; as três lojas usam America/Sao_Paulo, conforme
+> [ADR0028](docs/adr/0028-store-fiscal-identity-and-essential-plan.md).
+> Mantêm-se os controles de segurança do [ADR0019](docs/adr/0019-three-store-sales-pilot.md).
+> Esse perfil substitui a ordem linear e os requisitos de infraestrutura/envio,
+> instalação e custo descritos abaixo apenas no recorte do piloto: ingestão
+> direta HTTPS, bruto privado com backup, custódia VPS explícita/testada, instalação
+> assistida, operação manual e Dash de vendas. Não exigir cobrança, e-mail,
+> object store gerenciado, MSI/OTA ou M1 completo para esse aceite específico.
+
+> Estratégia atualizada: produção inicial em VPS HostGator, conforme
+> [ADR0018](docs/adr/0018-vps-first-production-strategy.md) e
+> [planejamento VPS-first](docs/implementation/vps-first-plan.md).
+> O marco de 200 usuários provoca avaliação de AWS/GCP, não migração automática.
+> Definir cadastrados versus simultâneos e medir capacidade; não há compra ou
+> suporte comprovado a 100 lojas implícitos. Adapters Azure existentes continuam
+> com seus guards até substituição segura; este ajuste é documental, não deploy.
+
+> Decisão operacional do piloto: [ADR0022](docs/adr/0022-native-vps-custody-and-local-backup-staging.md)
+> aprova custódia nativa VPS e backups inicialmente em pasta privada no próprio
+> host; a [tela de download no app](docs/implementation/backup-download.md) está
+> registrada como demanda, não implementada. A cópia local não cumpre o requisito
+> de backup externo: download/conservação fora da VPS e restauração ainda exigem
+> evidência. Nenhuma chave, conta ou release foi criada por essa decisão.
+> A [inicialização de custódia](docs/implementation/production-key-initialization.md),
+> conforme [ADR0025](docs/adr/0025-fresh-database-production-key-pin.md), exige banco
+> sem estado auth e pin imutável de versão/digest no banco, além da projeção privada;
+> foi validada em PostgreSQL descartável e aplicada na VPS nova em 27/11/2026,
+> sem adoção de chaves existentes; [estado real](docs/implementation/pilot-vps-installation.md).
+> As [projeções por processo](docs/implementation/runtime-projections.md) têm
+> comandos explícitos e testes locais de UID/mount read-only; a projeção auth
+> já foi publicada na VPS, mas projeção tenant/mounts da API ainda pendem.
+> Não equivale a recuperação do conjunto completo.
+> O [Compose/PG privado](docs/implementation/pilot-private-postgres.md),
+> [ADR0026](docs/adr/0026-private-postgres-pilot-runtime.md), tem redes/roles e
+> operadores segregados, limites explícitos e bootstrap sem senhas em argv/ambiente;
+> foi ensaiado localmente e aplicado ao PostgreSQL/operadores na VPS; API,
+> cadastro inicial e aceite público continuam pendentes.
+> O [perfil pilot-control](docs/implementation/pilot-control-public-access.md),
+> ADR0027, publica auth/catálogos antes do primeiro tenant sem projeção fictícia,
+> Blob ou worker. API/Caddy foram ativados com o pin original e o primeiro login/
+> passkey administrativo foi confirmado pelo operador e por flags técnicas;
+> pilot-dash mantém suas exigências de projeção/mounts e ainda não foi aceito.
+
+> **Direção funcional autorizada em28/11/2026:** avançar solução utilizável,
+> telas e integração do subconjunto confirmado em paralelo à homologação numérica,
+> conforme [plano ativo](docs/implementation/pilot-two-phases.md#direção-vigente--desenvolver-fluxos-e-conferir-números-em-paralelo).
+> Item6 aberto não bloqueia todo desenvolvimento; indicadores pendentes continuam
+> indisponíveis, sem zero/fallback sintético ou aprovação implícita. Conferência
+> pelas telas segue item9, recuperação coordenada10 por último; histórico real
+> depende de lookback/admissão e ativação/deploy continuam controles separados.
+> Primeiro recorte: consulta autorizada de usuários no Dash do administrador,
+> sem convites/mutação de grants/associação automática ao ERP ou novo schema.
+
 ## 1. Contexto e escopo
 
 O CRMF é um dashboard operacional multitenant para redes de farmácias: um agente instalado em cada filial extrai vendas do ERP local, envia para a nuvem, e a plataforma exibe mix de vendas, lucratividade, CMV e outros indicadores por rede, loja e funcionário. Esta spec orienta um agente de código a criar todos os codebases da fase 1.
 
-**Como usar esta spec.** Implemente na ordem dos marcos da seção 13. Cada marco termina com testes passando e critérios de aceite atendidos. Quando esta spec não decidir algo, escolha a opção mais simples, registre a decisão em `docs/adr/` e siga.
+**Como usar esta spec.** Para o piloto, execute as duas fases do plano vinculado acima; isso não encerra os marcos completos. Para o restante do produto, implemente na ordem dos marcos da seção 13. Cada marco termina com testes passando e critérios de aceite atendidos. Quando esta spec não decidir algo, escolha a opção mais simples, registre a decisão em `docs/adr/` e siga.
 
 **Escopo da fase 1**
 
@@ -14,7 +115,7 @@ O CRMF é um dashboard operacional multitenant para redes de farmácias: um agen
 - Backend único em Go: API de ingestão, worker e API de aplicação.
 - Banco de controle e Postgres analítico com schema e role por tenant.
 - Front-end do QG (time interno) e dash web (clientes).
-- Infraestrutura Azure em Terraform e pipelines no GitHub Actions.
+- Infraestrutura inicial em VPS HostGator com Docker Compose de produção e pipelines no GitHub Actions; avaliação posterior de AWS/GCP.
 
 **Fora de escopo**
 
@@ -23,11 +124,11 @@ O CRMF é um dashboard operacional multitenant para redes de farmácias: um agen
 - Conectores para ERPs além do Linx Big.
 - Qualquer dado que identifique o cliente final (CPF, nome, telefone). Nunca extrair.
 
-**Piloto:** uma rede com 3 lojas, ERP Linx Big sobre MariaDB, instalação manual do agente.
+**Piloto vigente:** três lojas parceiras sem cobrança, ERP Linx Big sobre MariaDB, instalação assistida. Confirmar se pertencem à mesma rede; parceiros independentes mantêm redes/schemas e acessos separados.
 
 ## 2. Decisões fechadas e stack
 
-Todo o backend e o agente são Go; todas as telas são React com TypeScript; a nuvem é Azure, descrita em Terraform. Não trocar nenhuma tecnologia desta tabela sem um ADR.
+Todo o backend e o agente são Go; todas as telas são React com TypeScript; a produção inicial é VPS HostGator, com Docker Compose próprio. A mudança de infraestrutura está registrada no ADR0018; os demais componentes e critérios de isolamento permanecem. AWS/GCP serão avaliadas pelo uso medido e pelo marco de 200 usuários, sem migração ou provedor pré-aprovados.
 
 | Componente | Tecnologia | Observação |
 | --- | --- | --- |
@@ -38,11 +139,11 @@ Todo o backend e o agente são Go; todas as telas são React com TypeScript; a n
 | Migrações | `pressly/goose` | Controle, tenant e plataforma em pastas separadas |
 | Front-ends | React 18, TypeScript, Vite, TanStack Router e Query, pnpm workspaces | Dois apps e pacotes compartilhados |
 | Gráficos | Apache ECharts via `echarts-for-react` | Componentes encapsulados no pacote `charts` |
-| Infraestrutura | Terraform (provider `azurerm`), estado remoto em Blob Storage | Ambientes `hml` e `prd` |
-| CI/CD | GitHub Actions, OIDC para Azure | Sem segredo de nuvem no repositório |
-| Observabilidade | OpenTelemetry, Azure Monitor / Application Insights | Logs estruturados com `slog` |
+| Infraestrutura | VPS HostGator, Docker Compose de produção | Homologação isolada de produção; Terraform Azure preservado como histórico |
+| CI/CD | GitHub Actions, imagens imutáveis e deploy VPS autenticado/restrito | Sem segredos no repositório; promoção de produção explícita |
+| Observabilidade | OpenTelemetry e destino a selecionar | Logs estruturados com `slog`, métricas e alertas independentes de cloud |
 
-**Serviços gerenciados:** Azure Container Apps (API e worker), Azure Database for PostgreSQL Flexible Server (bancos `crmf_control` e `crmf_analytics`), Azure Blob Storage (bruto), Azure Static Web Apps (front-ends), Azure Key Vault (segredos e chaves), Azure Communication Services Email (convites e redefinição de senha), gateway de cobrança com Pix e boleto via webhook.
+**Produção inicial:** Caddy/HTTPS e SPAs compiladas, API/worker/provisioner em processos separados, PostgreSQL com bancos `crmf_control` e `crmf_analytics` e roles restritos na VPS. Custódia versionada de produção, armazenamento de objetos e e-mail transacional terão fornecedores/adapters aprovados e substituíveis; backups criptografados ficam fora da VPS. Nenhum segredo local, banco de fixtures ou ERP é promovido por cópia; nenhum adapter de desenvolvimento vira fallback de produção. Gateway de cobrança com Pix e boleto via webhook permanece no escopo.
 
 **Princípios de arquitetura**
 
@@ -85,7 +186,7 @@ crmf/
       tenancy/                criação de schema e role, pool por tenant
       auth/                   senhas, sessões, MFA, convites, grants, token de dispositivo
       billing/                webhook do gateway
-      storage/                Blob Storage, SAS
+      storage/                Objetos imutáveis e URLs temporárias assinadas
       db/core/  db/auth/  db/analytics/   consultas sqlc (db/auth só é importado por auth/)
   migrations/
     control/  tenant/  platform/
@@ -240,7 +341,7 @@ create table auth.users (
   last_login_at timestamptz
 );
 
--- Credenciais públicas e metadados são selados com AES-256-GCM (Key Vault).
+-- Credenciais públicas e metadados são selados com AES-256-GCM (custódia versionada aprovada).
 -- A chave privada permanece no autenticador; AAD vincula usuário, realm e ID.
 create table auth.passkey_credentials (
   credential_id bytea primary key,
@@ -321,11 +422,18 @@ Cada rede tem um schema `t_<slug>` e um role de login `r_<slug>` com permissão 
 | `crmf_platform_writer` | login | `INSERT`/`UPDATE` em `platform.*` | Worker, ao publicar agregados |
 | `crmf_platform_reader` | login | `SELECT` em `platform.*` | API de aplicação, rotas do QG |
 
-- Senha de cada `r_<slug>` gerada na criação do tenant e guardada no Key Vault como `pg-tenant-<slug>`, substituindo `_` por `-` apenas no nome do segredo (Key Vault não aceita `_`; a transformação é injetiva porque slugs não contêm `-`).
+- Senha de cada `r_<slug>` gerada na criação do tenant e guardada na custódia versionada aprovada, com namespace exclusivo do ambiente e vínculo ao UUID do tenant. O adapter Key Vault existente usa `pg-tenant-<slug>` e transforma `_` em `-`; manter suas versões existentes e não copiar/regenerar credenciais locais na migração de estratégia.
 - O backend mantém um pool `pgx` por tenant, criado sob demanda (máximo 4 conexões, fechado após 10 minutos ocioso). O pool é obtido por `tenancy.Pool(ctx, tenantID)`, que resolve o tenant pelo contexto autenticado. Não existe função que receba um nome de schema vindo de fora.
 - Toda conexão de tenant fixa `search_path = t_<slug>` na abertura. `PUBLIC` perde todos os privilégios no banco e no schema `public`.
 
 ### 5.2 Modelo canônico (por schema de tenant)
+
+**Perfil inicial do Dash:** o [modelo v1](docs/design/dash-data-model.md),
+materializado na migração tenant 00002, precede o exemplo completo abaixo para as
+duas telas com HTML disponível. Usa chave estável de item por loja, sem obrigar
+particionamento neste piloto, cobertura explícita e metas ERP não validadas por
+padrão (ADR0020). A migração prepara o contrato; não importa dados nem aprova
+as correspondências e regras do ERP. As extensões abaixo continuam no backlog.
 
 O modelo canônico é independente de ERP: o conector Linx Big mapeia para ele no worker. Chave de produto entre lojas = EAN/GTIN; quando faltar, usar o código interno do ERP.
 
@@ -355,7 +463,7 @@ create table fact_sale_item (
   gross_amount numeric(14,4) not null,     -- preço × quantidade
   discount_amount numeric(14,4) not null,
   net_amount numeric(14,4) not null,       -- gross - discount
-  cost_amount numeric(14,4) not null,      -- custo do item vendido (CMV)
+  cost_amount numeric(14,4),               -- NULL se custo desconhecido/não homologado (ADR0019)
   status text not null,                    -- sold|cancelled|returned
   source_batch_id uuid not null, loaded_at timestamptz not null,
   primary key (store_id, business_date, sale_id, item_seq)
@@ -392,6 +500,11 @@ create unlogged table stg_rows (
 Agregados são recalculados pelo worker apenas para as combinações (loja, dia) tocadas por um lote, com `delete` + `insert` dentro da mesma transação.
 
 ### 5.4 Definição dos indicadores
+
+No piloto de vendas, CMV/lucro, metas e fidelidade ficam indisponíveis enquanto
+suas regras/fontes não forem homologadas. Custo ausente não é zero e soma parcial
+de custos não representa CMV total. A alteração do modelo será por migração nova,
+sem reescrever migrações aplicadas. Veja ADR0019.
 
 Indicadores consideram só itens com `status = 'sold'`; cancelamentos e devoluções são reportados à parte.
 
@@ -440,19 +553,19 @@ C:\ProgramData\CRMF\
   logs\                            JSON lines, rotação diária, 14 dias, 50 MB no total
 ```
 
-- MSI instala os dois serviços com início automático (atrasado) e ações de recuperação: reiniciar após 1 min, 1 min, 5 min.
+- Alvo final: os dois serviços com início automático (atrasado) e recuperação após falha de processo: 1 min, 1 min, 5 min. Bootstrap sem custódia/vínculo/readiness permanece sob demanda; recuperação nunca é licença para repetir POST/PUT incerto, re-parear ou reextrair snapshot. O MSI de laboratório atual só registra CRMFAgent, não um updater sem implementação.
 - `CRMFAgent` roda como conta virtual `NT SERVICE\CRMFAgent`; `CRMFUpdater` roda como `LocalSystem`, porque reconfigura serviços.
 - ACL de `C:\ProgramData\CRMF`: leitura e escrita para as duas contas e Administradores; nenhum acesso para usuários comuns.
-- Parâmetros do MSI: `PAIRING_CODE`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `API_URL` (padrão: produção). Instalação silenciosa: `msiexec /i crmf-agent.msi /qn PAIRING_CODE=... DB_USER=... DB_PASSWORD=...`.
-- O instalador testa a conexão com o MariaDB e o pareamento antes de concluir; se falhar, desfaz a instalação e mostra o motivo.
+- Segurança vigente do bootstrap: MSI **não recebe código/senha** por propriedades, argv, ambiente ou log. Configuração não sensível vem de perfil explícito, sem destino produção implícito; código e senha entram em terminal nativo sem eco e são protegidos antes da rede. Automação silenciosa com segredos exige futuro canal protegido homologado, não flags.
+- Bootstrap deve conferir conexão autorizada/pareamento antes de habilitar operação automática. Falha preserva identidade, ciphertext, spool e intenções originais; nunca desfazer rede incerta apagando estado/recriando chave. Instalação binária e bootstrap assistido estão separados no incremento atual; validação transacional completa do instalador continua pendente. [Estado e limites](docs/implementation/agent-managed-state.md).
 - `docs/runbooks/mariadb-readonly-user.md` documenta a criação do usuário somente leitura no Linx Big (`GRANT SELECT` apenas nas tabelas usadas pelo conector).
 
 ### 6.2 Pareamento e autenticação do dispositivo
 
 1. O QG gera um código de pareamento por loja: 8 caracteres, uso único, validade de 72 horas.
-2. Na instalação, o agente gera um par de chaves Ed25519, guarda a privada em `secrets.bin` e chama `POST /v1/devices/pair` com o código, a chave pública e dados da máquina. Recebe `device_id`, `store_id` e `tenant_id`.
-3. Para cada sessão, o agente pede um desafio (`POST /v1/devices/challenge`), assina o nonce e troca por um token de acesso de 15 minutos (`POST /v1/devices/token`). Esse fluxo não depende do relógio da máquina da loja.
-4. Revogar o dispositivo no QG invalida a renovação do token; o agente para em até 15 minutos e reporta `revoked` no log local.
+2. Na instalação, o agente gera um par de chaves Ed25519, guarda a privada em `secrets.bin` e chama `POST /v1/devices/pair` com código, chave pública e assinatura de posse. Recebe `device_id`, `store_id` e `tenant_id` derivados no servidor. No contrato v1 isolado esses são os únicos campos de entrada; inventário/dados de máquina e instalação/DPAPI continuam futuros, sem aceitar seletores adicionais.
+3. Para cada sessão, o agente pede um desafio (`POST /v1/devices/challenge`), assina a mensagem v1 que vincula nonce/device/challenge (domínio separado do pareamento) e troca por token de acesso de até 15 minutos (`POST /v1/devices/token`). Esse fluxo não depende do relógio da máquina da loja. O serviço registra só hashes e revalida vínculo/revogação/sessão a cada autenticação.
+4. Revogar o dispositivo no QG deve invalidar renovação e autenticação subsequente; o agente para e reporta `revoked` no log local. Verificação contra estado revogado, substituição atômica e consulta/UI/revogação explícita no QG estão implementadas e testadas somente no fonte/fixtures; ainda não publicadas. A revogação usa alvo UUID exato e transação/auditoria mesmo com rede suspensa/loja inativa; agente continua futuro. Não confundir autenticação de máquina com autorização viva de lotes.
 5. Reinstalar uma loja exige novo código; o dispositivo anterior é revogado automaticamente no pareamento do novo.
 
 ### 6.3 Configuração e conector
@@ -496,7 +609,49 @@ streams:
 
 O SQL real das tabelas do Linx Big é escrito no marco M2, depois de inspecionar a base de teste. A especificação nunca seleciona colunas de cliente final; um teste de CI falha se o SQL contiver colunas da lista `connectors/linxbig/forbidden_columns.txt`.
 
+**Passo 6 em execução:** a [matriz de homologação Linx Big](docs/implementation/linxbig-mapping-homologation.md)
+separa linhagem comprovada, candidata e semântica pendente. `alteracao_em` acima é
+exemplo, não coluna confirmada de `movment`. A PK/data permitem investigar
+paginação, mas não provam CDC: overlap de 2 minutos não garante alterações antigas,
+cancelamentos, mudança de data ou exclusões físicas. Esses pontos exigem protocolo
+homologado de revarredura/completude/correções antes de ativar coleta real. Não
+usar defaults ilustrativos como evidência ou inventar custo/meta/UTC.
+A investigação adicional comprovou cancelamentos com referência a originais
+anteriores à janela recente de7/30dias e confirmou lookup pelo índice reverso
+existente. Reconsultar essas dependências é candidato, não CDC completo nem
+permissão para ultrapassar histórico/loja autorizados. Cancelamento parcial e
+remoção física continuam pendentes; [evidência e requisitos](docs/implementation/linxbig-mapping-homologation.md#31-cancelamentos-tardios-janela-fixa-é-insuficiente).
+A investigação de custo encontrou lacunas/conflitos no histórico e ausência do
+agregado candidato `dash_cmv` no dia conferido. CMV permanece não homologado/NULL,
+sem desempate por ID ou custo atual como fallback. [Escopo e evidência](docs/implementation/linxbig-mapping-homologation.md#32-custo-históricocmv-candidatos-lacunas-e-conflitos).
+O operador confirmou que `movment.data_hora` armazena **hora local da loja**.
+No piloto, interpretar em `America/Sao_Paulo`, preservar o valor bruto/data civil
+local e converter o instante ao gravar o canônico; não usar o timezone do container
+ou offset fixo para todo o histórico. [Regra e limites](docs/implementation/linxbig-mapping-homologation.md#21-confirmação-funcional-hora-local-da-loja).
+A biblioteca pura [storetime](internal/storetime/README.md)/ADR0038 já resolve o
+perfil DATETIME(0) com regras IANA do piloto pinadas por digest e rejeita datas
+inválidas/horários ambíguos ou inexistentes, sem normalizar ou escolher um instante.
+Isso não integra driver/mapper, persiste quarentena ou constrói limites de dia;
+erro não permite ignorar linha e declarar cobertura completa.
+
 ### 6.4 Ciclo de extração
+
+**Ciclo proposto, ainda sem protocolo de completude homologado.** Os
+[ensaios sintéticos](docs/implementation/linxbig-source-consistency.md) reproduzem
+perda/duplicação e conjunto errado mesmo com contagem correta sob READ COMMITTED
+entre páginas. Um cursor salvo não restaura a visão de outra transação. O passo6
+precisa fechar geração/ordem, retomada e limites operacionais antes de certificar
+uma janela como autoritativa; REPEATABLE READ em transação longa também não foi
+escolhido/medido para produção pelos testes.
+A [proposta de gerações](docs/implementation/read-generations.md)/ADR0036 define
+captura versus envio e ordenação conservadora como candidatos. Só a inspeção pura
+de descritores está implementada; digest não autoriza aplicação/deleção, e o
+anúncio v1 continua inalterado. Registry/seq duráveis, snapshot e commit estão
+pendentes de adapters/testes próprios para produção.
+O incremento [capture-local](docs/implementation/agent-local-capture.md) já exerce
+uma loja/dia, sessão RO/RR limitada, conservação Parquet e recibo SQLite local,
+com testes de interrupção. É formato local experimental, não o ciclo de serviço
+abaixo, wire homologado ou sequência/autorização de geração de produção.
 
 1. Agendador decide a próxima execução por trilha. Só uma extração roda por vez; a trilha quente tem prioridade.
 2. Abre conexão com o MariaDB: `SET SESSION TRANSACTION READ ONLY`, isolamento `READ COMMITTED`, timeout de consulta de 60 s.
@@ -509,8 +664,8 @@ O SQL real das tabelas do Linx Big é escrito no marco M2, depois de inspecionar
 
 ### 6.5 Envio
 
-1. Para cada lote pronto, `POST /v1/batches` com `stream`, `track`, `sha256`, `size_bytes`, `row_count`, janela e versão do conector. A API devolve `batch_id` e uma URL SAS de escrita, válida por 15 minutos, para um único blob.
-2. `PUT` do arquivo na URL SAS.
+1. Para cada lote pronto, `POST /v1/batches` com `stream`, `track`, `sha256`, `size_bytes`, `row_count`, janela e versão do conector. A API devolve `batch_id` e uma URL temporária assinada de escrita, válida por 15 minutos, para um único objeto.
+2. `PUT` do arquivo na URL temporária assinada.
 3. `POST /v1/batches/{id}/complete`. Só depois da resposta `200` o arquivo local é apagado.
 4. Falha em qualquer etapa: nova tentativa com espera exponencial (5 s a 15 min, com variação aleatória). Resposta `409` com o mesmo `sha256` = lote já aceito; apagar o arquivo local.
 5. Spool limitado a 2 GB (configurável). Acima disso, a extração para, o envio continua, e o heartbeat reporta `spool_full`.
@@ -531,7 +686,7 @@ A resposta pode trazer comandos, executados uma vez e confirmados no heartbeat s
 
 O updater consulta `GET /v1/devices/releases/target` a cada 5 minutos, com o token do dispositivo (o updater lê a mesma chave em `secrets.bin`).
 
-1. Se a versão-alvo do agente difere da instalada e não está em `release_failures` para o dispositivo, baixa o binário da arquitetura correta pela URL SAS do manifesto.
+1. Se a versão-alvo do agente difere da instalada e não está em `release_failures` para o dispositivo, baixa o binário da arquitetura correta pela URL temporária assinada do manifesto.
 2. Verifica SHA-256 e assinatura Ed25519 com a chave pública embutida no updater em tempo de compilação. Qualquer divergência: descarta e reporta.
 3. Grava em `versions\<nova>\agent.exe`, para o serviço do agente (espera até 60 s pela parada limpa), altera o caminho do binário do serviço e o inicia.
 4. Espera até 5 minutos por um heartbeat da nova versão com `db_reachable = true`. O agente grava esse sucesso em `state.db`, que o updater consulta.
@@ -545,7 +700,7 @@ O updater consulta `GET /v1/devices/releases/target` a cada 5 minutos, com o tok
 ### 6.8 Build e assinatura
 
 - `GOOS=windows`, `GOARCH=amd64` e `386`, `CGO_ENABLED=0`, `-trimpath`, `-ldflags "-s -w -X main.version=<semver>"`.
-- Assinatura Authenticode (certificado de código em Key Vault ou serviço de assinatura) em `agent.exe`, `updater.exe` e no MSI.
+- Assinatura Authenticode (certificado de código em custódia aprovada ou serviço de assinatura) em `agent.exe`, `updater.exe` e no MSI.
 - Assinatura Ed25519 do binário feita por `crmfctl release sign` no pipeline, com a chave privada vinda de segredo do ambiente de release. A chave privada nunca fica no backend nem no banco.
 - Testes do agente rodam em runner `windows-latest`, incluindo instalação e desinstalação do MSI e um ciclo completo de OTA com rollback forçado.
 
@@ -562,7 +717,7 @@ A API de ingestão atende só dispositivos: pareamento, token, configuração, h
 | `POST /v1/devices/token` | nonce assinado | Devolve JWT de 15 min (`sub` = device, claims `tid`, `sid`) |
 | `POST /v1/devices/heartbeat` | token | Atualiza estado do dispositivo; devolve `config_version` e comandos |
 | `GET /v1/devices/config` | token | Intervalos, janela fria e conector assinado |
-| `POST /v1/batches` | token | Anuncia lote; devolve `batch_id` e URL SAS de escrita |
+| `POST /v1/batches` | token | Anuncia lote; devolve `batch_id` e URL temporária assinada de escrita |
 | `POST /v1/batches/{id}/complete` | token | Confirma upload; enfileira processamento |
 | `GET /v1/devices/releases/target` | token | Manifesto da versão-alvo do agente e do updater |
 | `POST /v1/devices/releases/report` | token | Sucesso ou falha de atualização |
@@ -573,7 +728,7 @@ A API de ingestão atende só dispositivos: pareamento, token, configuração, h
 - `POST /v1/batches` recusa com `429` e `Retry-After` quando o stream quente do dispositivo anuncia lotes antes de `hot_interval_seconds × 0,8` desde o último aceito. Streams frios e `diagnostics`: no máximo 10 lotes por hora.
 - Tamanho máximo de lote: 256 MB. Lotes maiores são recusados com `413`; o agente divide por páginas.
 - Caminho do blob, definido só pelo servidor: `raw/<tenant_id>/<store_id>/<stream>/<yyyy>/<mm>/<dd>/<batch_id>.parquet`.
-- SAS: escrita, um blob, 15 minutos, HTTPS apenas, gerada com user delegation key (sem chave de conta).
+- URL temporária assinada: somente escrita, um objeto e método, 15 minutos, HTTPS apenas, prefixo definido pelo servidor e sem sobrescrever bruto confirmado. Não expõe a credencial do armazenamento; SAS é somente a implementação Azure anterior, não requisito do novo fornecedor.
 - `complete` confere no Blob Storage que o arquivo existe e tem o tamanho anunciado; o SHA-256 é recalculado pelo worker. Marca `uploaded` e cria o job `process_batch` na mesma transação do banco de controle.
 - Assinatura `suspended` além de `grace_until` ou tenant `cancelled`: `402` em `batches`; heartbeat continua aceito.
 - Dispositivo revogado: `401` em tudo.
@@ -597,7 +752,7 @@ O worker é o único componente que escreve no banco analítico. Roda como `serv
 | `partition_maintenance` | diário, 03:30 | Cria partições dos próximos 3 meses em todos os tenants |
 | `retention` | mensal | Remove partições além de `history_months` |
 | `reprocess` | manual, pelo QG | Reenfileira lotes de um tenant ou loja num intervalo de datas a partir do bruto |
-| `provision_tenant` | criação de tenant | Cria role, schema, aplica migrações, guarda a senha no Key Vault |
+| `provision_tenant` | criação de tenant | Cria role, schema, aplica migrações, guarda a senha na custódia versionada aprovada |
 | `migrate_tenants` | deploy com migração nova | Aplica migrações de tenant pendentes, um tenant por vez |
 
 `provision_tenant` roda no processo privilegiado separado `server provisioner`,
@@ -609,10 +764,18 @@ Veja [QG Redes](docs/implementation/hq-networks.md) para limites e reexecução.
 
 ### 8.2 `process_batch`, passo a passo
 
+**Guarda de correção pendente de implementação:** substituir janela ou desativar
+fatos ausentes exige geração autoritativa integral validada, não um chunk/lote
+parcial, EOF, silêncio ou COUNT coincidente. O anúncio v1 não implementa esse
+protocolo. Snapshot/ordenação/retomada, mudança de data e exclusão física ainda
+precisam desenho/homologação; ver [ensaios de consistência](docs/implementation/linxbig-source-consistency.md).
+Os passos abaixo não são licença para apagar dados ao receber parte da janela.
+
 1. Marca o lote `processing` e incrementa `attempts`.
-2. Obtém um advisory lock por (tenant, loja): lotes da mesma loja são processados em série, na ordem de `created_at`.
-3. Baixa o blob e recalcula o SHA-256. Divergência: copia para `quarantine/` com o mesmo caminho relativo, marca `quarantined`, sem novas tentativas.
-4. Lê o Parquet e valida colunas e tipos contra o mapeador da versão do conector (`internal/server/worker/mappers/linxbig/v<versão>`). Versão desconhecida ou colunas faltando: `quarantined`.
+2. Obtém um advisory lock por (tenant, loja): lotes da mesma loja são processados em série. `created_at` pode ordenar a fila, mas **não comprova ordem de observação da origem** nem autoriza aplicar geração antiga. Fence/replay/co-commit foram exercitados somente no [ledger PostgreSQL de laboratório](docs/implementation/read-generation-ledger-experiment.md); não há registry/fence de produção homologados.
+3. Baixa o blob e recalcula o SHA-256. Divergência: o fluxo alvo preserva o original e registra quarentena sem novas tentativas cegas. O [preflight físico](docs/implementation/parquet-envelope.md)/ADR0037 já verifica bytes/hash/framing do raw local, mas não decodifica Parquet, mede linhas ou move arquivos. Aprovação de schema/páginas e gestão de quarentena continuam pendentes.
+4. O fluxo alvo lê o Parquet e valida colunas/tipos/linhas contra mapeador homologado da versão do conector (`internal/server/worker/mappers/linxbig/v<versão>`, ainda não implementado). O [decoder físico experimental](experiments/parquetdecode/README.md) testa primitivas/schema explícito e limites em worker descartável, inclusive [DECIMAL assinado exato com P/S/storage](experiments/parquetdecode/DECIMAL.md), não contrato ERP, rescale/aritmética de destino, CMV ou supervisão de produção. Versão desconhecida/colunas faltantes/metadata inconsistente geram erro preservado/quarentena registrada, nunca dados parciais tratados como completos.
+   A [ponte MapLinxSold de laboratório](experiments/parquetdecode/SOLD-MAP.md) já liga perfil físico fixo de12colunas ao soldmap/Summarize reais, com até5000linhas/1MiB de texto e aritmética exata. E_S da origem é alias explícito de e_s no experimento, não normalização ou wire aprovado. Qualquer estado não homologado/duplicata/overflow/falha tardia retorna zero, sem itens parciais; bruto fica com o chamador. Só fixtures sintéticas, sem supervisor/IPC/worker/ativação ou aprovação do contrato Parquet de produção.
 5. Abre transação com o pool do tenant e carrega as linhas em `stg_rows` via `COPY`.
 6. Aplica o modo do stream:
    - `incremental` (vendas quentes): upsert em `fact_sale_item` pela chave primária; upsert de produtos e vendedores desconhecidos com dados mínimos.
@@ -623,14 +786,17 @@ Veja [QG Redes](docs/implementation/hq-networks.md) para limites e reexecução.
 9. Em conexão separada, com `crmf_platform_writer`, faz upsert de `platform.tenant_store_day` para as mesmas combinações.
 10. Marca o lote `processed`, grava `row_count` efetivo e atualiza `devices.last_batch_at`.
 
-Erros transitórios (banco, rede): até 5 tentativas com espera exponencial; depois `failed` com a mensagem em `error`. Processar o mesmo lote duas vezes produz o mesmo resultado.
+Erros transitórios (banco, rede): o fluxo alvo prevê até 5 tentativas com espera exponencial; depois `failed`, com erro sanitizado. **Commit incerto não autoriza retry cego**: preservar material e consultar estado explicitamente; negativo inconclusivo não prova ausência. Idempotência depende do registry/fence e dos efeitos no mesmo commit, ainda não implementados no worker; o experimento scratch não conclui essa integração.
 
 ### 8.3 Mapeador Linx Big
 
-- Funções puras `Map<Stream>(row) (Canonical, error)` com testes de tabela a partir de amostras reais anonimizadas da base de teste.
-- `business_date` = data do movimento no ERP no fuso da loja (`stores.timezone`).
-- `cost_amount`: custo do item gravado na venda, se o Linx Big o registrar; caso contrário, custo médio do produto na data. A regra escolhida fica em ADR após inspeção da base no marco M2.
-- Status: venda cancelada → `cancelled`; devolução → `returned` com quantidades e valores positivos.
+- Alvo: funções puras `Map<Stream>(row) (Canonical, error)` com fixtures sintéticas públicas e conferência real privada autorizada; não copiar registros/gabaritos ERP para testes/CI públicos. Mapeador completo ainda não implementado. O [kernel candidato soldcore](internal/linxbig/soldcore/README.md) já projeta o núcleo do predicado sold/filial esperada/inteiros+DECIMAL(11,2)/NULLs/chaves compostas/horário/valores; não gera Item completo ou disposição de outros estados, schema/SQL/driver/autoridade. Construtor exige CheckMetadata→CheckedShape (declaração exata de11colunas/tipos/NULL/PK, sem extras) e Candidate carrega fingerprint; isto não lê/atesta catálogo vivo/freshness/conexão/role ou valida range/presença no driver. ProjectValues já liga células fonte nomeadas/anuláveis ao projetor com presença/formato/ranges verificados antes de casts; conferido nas páginas ERP reais privadas conservadas contra agregados SQL guardados, não snapshot live/pipeline. Fechamento funcional depende das issues70/57; primeira medição live parou antes do SQL71; na retomada,2SELECTs de metadata e comparação de âncoras constataram divergência host×daemon, sem leitura de movimentos/reparo. A recuperação autorizada do acesso71 é evidência runtime privada, não disponibilidade permanente: consultas do helper principal exigem gate atual com pin do processo/start epoch e conferência live host×container/configuração antes da credencial/SQL; histórico/boolean/health isolado não bastam. Isso não prova coerência da captura nem elimina corrida entre preflight e SQL.
+- O [soldmap parcial](internal/linxbig/soldmap/README.md) estende o perfil declarado para12colunas (núcleo+produto_id INT NOTNULL) e já produz salesbatch.Item real do subconjunto sold com referência estável de produto fonte, inclusive IDs zero/negativos explícitos. Não cria/resolve dimensão de catálogo nem UUID destino; vendedor/grupo continuam NULL/desconhecidos, e resumo mantém custo indisponível. Replay real privado conservado passou pelo construtor/MapValues/Summarize e conferiu contagens/cupons/valores exatos contra SQL salvo nas três lojas. Ensaio privado live posterior de um dia nas três lojas já conferiu catálogo após primeira página/MDL, valores nomeados/NULLs do driver e mapper/Summarize reais contra SQL independente na mesma transação READ ONLY/RR por loja, conservando também estados fora do perfil. O [perfil e SQL versionados candidatos](connectors/linxbig/sold-subset/v1/README.md) fixam esse recorte, não mapper completo/contrato Parquet/driver de produção/autoridade de carga. Não houve mutação original nem homologação de escrita concorrente/MVCC/janelas longas/grants mínimos; estados não homologados seguem erro+zero e bruto preservado, nunca descarte silencioso.
+- A [sondagem privada de janelas](docs/implementation/linxbig-source-consistency.md#sondagem-operacional-privada-de-janelas--não-é-extração-integral) já mediu contagem/extremos e amostras de chaves nos dois sentidos em dia/semana/mês nas três lojas, com sessão/catálogo/índice/plano/ordem/limites e rollback conferidos por transação READ ONLY/RR. Não é paginação integral de períodos maiores, conferência de valores, benchmark de instalação ativa/cache frio, MVCC sob escrita ou grants mínimos; não aprova captura/retomada/remoção/carga.
+- `business_date` = data civil do movimento no fuso aprovado da loja (`stores.timezone`); instante UTC pode cair em outro dia/ano. [storetime](internal/storetime/README.md) resolve o perfil local, sem conferir admissão/cobertura. ResolveWindow já deriva1..31datas inclusivas em limites semiabertos locais/UTC com meias-noites únicas nos dois extremos, sem somar24h ao instante;2101-Jan1 é permitido só como sentinel exclusivo de2100-Dez31, não nova data admitida.
+- [salesbatch.DeriveAmounts](internal/salesbatch/README.md) já deriva bruto=preço-base×quantidade e desconto=bruto−líquido com racionais exatos e saída numeric(14,4), recusando resíduo/overflow sem arredondar. Operandos explícitos não são contrato raw/SQL/driver ou aprovação de schema/CMV.
+- `cost_amount` permanece NULL/indisponível até fonte/método histórico homologados e ADR próprio. Nenhum fallback automático para custo atual/médio/último registro; ação CMV #57 e limites da matriz continuam pendentes.
+- Status requer classificação explícita dos estados/origem homologados; sinal isolado não identifica devolução, e quantidade/valor não são tornados positivos automaticamente. Cancelamentos parciais/devoluções/autoria ainda têm pendências funcionais.
 
 ### 8.4 Retenção do bruto
 
@@ -648,12 +814,12 @@ Autenticação e autorização são próprias: e-mail e senha, MFA por passkeys/
 - **Sessão:** token opaco aleatório de 32 bytes, guardado apenas como SHA-256 em `user_sessions`. Vai em cookie `HttpOnly`, `Secure`, `SameSite=Strict`; sem JWT. A API também aceita `Authorization: Bearer <token>`, reservado ao Pulse na fase 2.
 - **Dois realms:** sessões `platform` só valem em `/v1/hq`; sessões `tenant` só nas rotas de cliente. O QG e o dash têm endpoints de login separados.
 - **Validade:** realm `platform` expira após 30 min ocioso ou 12 h no total; realm `tenant`, após 12 h ocioso ou 7 dias no total. Cada requisição renova o prazo ocioso.
-- **MFA:** obrigatório para papéis `platform_*` desde o primeiro login. Opcional para clientes, e o `network_admin` pode torná-lo obrigatório para a rede (`tenants.require_mfa`). Passkey/WebAuthn (`go-webauthn/webauthn`), com presença e verificação do usuário obrigatórias (PIN/biometria/chave de segurança), credential residente e origem/RP ID exatos por realm. Cadastro inicial não gera sessão até a prova ser validada. Estado dos desafios e registro público da credencial selados com chave do Key Vault; nenhuma chave privada/biometria chega ao servidor. Dez códigos de recuperação de uso único continuam disponíveis como exceção explícita, após senha e somente com passkey já cadastrada; não existe fallback TOTP.
+- **MFA:** obrigatório para papéis `platform_*` desde o primeiro login. Opcional para clientes, e o `network_admin` pode torná-lo obrigatório para a rede (`tenants.require_mfa`). Passkey/WebAuthn (`go-webauthn/webauthn`), com presença e verificação do usuário obrigatórias (PIN/biometria/chave de segurança), credential residente e origem/RP ID exatos por realm. Cadastro inicial não gera sessão até a prova ser validada. Estado dos desafios e registro público da credencial selados com chave da custódia versionada aprovada; nenhuma chave privada/biometria chega ao servidor. Dez códigos de recuperação de uso único continuam disponíveis como exceção explícita, após senha e somente com passkey já cadastrada; não existe fallback TOTP.
 - **Força bruta:** após 5 falhas seguidas, a conta bloqueia por tempo crescente (1, 5, 15 e 60 min); no máximo 20 tentativas de login por minuto por IP. A resposta nunca revela se o e-mail existe.
 - **Convite e redefinição:** o `network_admin` (ou o QG) cadastra o usuário, que recebe por e-mail um link de uso único, válido por 72 h, para definir a senha. Link de redefinição de senha: uso único, 30 min.
 - **Revogação:** trocar ou redefinir a senha, desativar o usuário ou alterar seus grants encerra todas as sessões dele.
 - **CSRF:** além de `SameSite=Strict`, toda requisição que altera estado exige o cabeçalho `X-CRMF-Request: 1`, e o CORS com credenciais só aceita as origens dos dois front-ends.
-- **E-mails:** Azure Communication Services Email, modelos em pt-BR em `internal/server/auth/templates`.
+- **E-mails:** provedor transacional a selecionar, com domínio remetente verificado e adapter independente de cloud; templates pt-BR existentes são reutilizados. Mailpit apenas em desenvolvimento com identidades descartáveis; não é envio público.
 - **Primeiro acesso:** o primeiro `platform_admin` é criado por `crmfctl user create-admin`. Não existe cadastro público.
 - **Auditoria:** login, falha, bloqueio, MFA, convite, redefinição e encerramento de sessão vão para `audit_log`.
 
@@ -662,7 +828,7 @@ Autenticação e autorização são próprias: e-mail e senha, MFA por passkeys/
 | `POST /v1/auth/login` e `POST /v1/hq/auth/login` | E-mail e senha; devolvem sessão ou pedido de MFA |
 | `POST /v1/auth/passkey` e `POST /v1/hq/auth/passkey` | Prova WebAuthn (cadastro/assertion) ou código de recuperação de uso único; concluem o login |
 | `POST /v1/auth/logout` e `POST /v1/hq/auth/logout` | Encerram a sessão atual |
-| `POST /v1/auth/password/forgot` e `POST /v1/hq/auth/password/forgot` | Enfileira sem lookup/envio síncrono; `202` vazio uniforme para contas desconhecidas/inelegíveis e limites. Erros de contrato/origem continuam `400`/`403`/`415`; indisponibilidade global retorna `503`, nunca aceite fictício (ADR0016). Captura local opt-in não substitui ACS/aceite público |
+| `POST /v1/auth/password/forgot` e `POST /v1/hq/auth/password/forgot` | Enfileira sem lookup/envio síncrono; `202` vazio uniforme para contas desconhecidas/inelegíveis e limites. Erros de contrato/origem continuam `400`/`403`/`415`; indisponibilidade global retorna `503`, nunca aceite fictício (ADR0016). Captura local opt-in não substitui provedor transacional/aceite público |
 | `POST /v1/auth/password/reset` | Define nova senha com o token do link |
 | `POST /v1/auth/invite/accept` | Define a senha inicial com o token do convite |
 | `GET` e `DELETE /v1/me/sessions` | Lista e encerra as próprias sessões |
@@ -804,14 +970,14 @@ O requisito número um é nenhum vazamento entre redes. O isolamento é aplicado
 | Identidade | Tenant vem do token do dispositivo ou dos grants do usuário, nunca da requisição | Requisição com `tenant_id` ou `store_id` de outra rede em qualquer campo é ignorada ou devolve `404` |
 | Banco | Schema e role de login por tenant; `r_a` não tem privilégio em `t_b` | Teste de integração: conectado como `r_a`, `SELECT` em `t_b.fact_sale_item` falha com erro de permissão |
 | Código | `tenancy.Pool` só aceita o tenant do contexto autenticado; lint proíbe `fmt.Sprintf` com SQL | Teste de propriedade: para N tenants e usuários aleatórios, nenhuma resposta contém `store_id` fora do escopo |
-| Armazenamento | Caminho do blob definido pelo servidor com o tenant do token; SAS de um único blob | Agente do tenant A não consegue escrever nem ler fora do próprio prefixo |
+| Armazenamento | Caminho do objeto definido pelo servidor com o tenant do token; URL assinada de um único objeto | Agente do tenant A não consegue escrever nem ler fora do próprio prefixo |
 | Visão global | QG lê só `platform.*` com `crmf_platform_reader` | Usuário `platform_admin` não tem rota que leia schema de tenant |
 
 **Outras regras**
 
 - Dados do cliente final nunca são extraídos (lista de colunas proibidas no CI, seção 6.3).
-- Hash de senha, sessões, credenciais públicas e desafios WebAuthn selados ficam no schema auth, acessível só pelo role crmf\_auth. Segredos só no Key Vault; o backend usa identidade gerenciada para ler Key Vault, Blob Storage e Postgres (autenticação Entra para os roles de serviço, senha só para os roles de tenant).
-- Postgres e Storage sem acesso público: integração por rede virtual e endpoints privados; o Blob Storage aceita escrita externa apenas via SAS.
+- Hash de senha, sessões, credenciais públicas e desafios WebAuthn selados ficam no schema auth, acessível só pelo role crmf\_auth. Custódia de produção deve ser explícita, versionada, restrita por processo e recuperável; aprovar e implementar o adapter VPS antes de substituir a exigência Azure do código atual. Proibidos fallback para arquivos de desenvolvimento, cópia de `mfa.key`, reset/re-enrollment do operador e segredos em imagem/Git/logs.
+- Postgres sem porta pública, conexões e credenciais segregadas; serviços por rede privada e volumes persistentes protegidos. Armazenamento só permite escrita externa por URL assinada restrita ao objeto/método/TTL e conserva isolamento/imutabilidade. Backups criptografados ficam fora da VPS; risco de host único e RPO/RTO exigem aceite antes da abertura.
 - TLS 1.2 ou superior em todos os endpoints; HSTS nos front-ends.
 - Chave Ed25519 de releases e conectores: gerada offline, privada só em segredo do ambiente de release do GitHub com aprovação manual; pública embutida no updater e no agente.
 - Logs nunca registram tokens, senhas, corpo de lotes ou valores de venda linha a linha.
@@ -820,9 +986,19 @@ O requisito número um é nenhum vazamento entre redes. O isolamento é aplicado
 
 ## 12. Infraestrutura, CI/CD e observabilidade
 
-Toda a infraestrutura Azure é criada por Terraform em `infra/`, com dois ambientes idênticos em estrutura (`hml` e `prd`) e região Brazil South.
+A produção inicial roda em VPS HostGator com Compose exclusivo de produção, imagens construídas fora do host e separação entre entrada HTTPS, API, worker, provisioner, migrador e bancos. Homologação tem dados, volumes, credenciais e rede isolados de produção; não exige duplicar stacks na VPS pequena. O Terraform Azure existente é histórico e não deve receber `apply` por causa desta mudança.
 
-### 12.1 Recursos por ambiente
+### 12.0 Recursos da estratégia VPS-first
+
+- Dimensionar CPU/RAM/disco por lojas, itens/dia, retenção e usuários ativos; definir o significado do marco de 200 usuários. Não prometer capacidade a partir de usuários cadastrados.
+- Criar bancos de controle/analytics, roles mínimos, limite global de conexões e custódia de produção aprovada; nenhum banco público ou credencial de migração na API/worker.
+- Selecionar e implementar adapters de custódia, armazenamento de objetos e e-mail sem obrigatoriedade de Azure. Recursos pagos, remetente e mudanças DNS exigem aprovações próprias.
+- Backups externos criptografados, retenção de referência de 14 dias em hml/35 em produção, restauração comprovada, RPO/RTO definidos e risco de VPS única explicitamente aceito.
+- Manter SSH/recuperação do host, volumes ACME e DNS existentes; não expor Mailpit, Vite, ERP, MariaDB sintético, Azurite ou Keycloak legado em produção.
+- Publicar por release imutável aprovada, migrações forward-only e rollback de aplicação/entrada sem apagar volumes ou desfazer dados.
+- Avaliar AWS/GCP ao atingir o marco de 200 usuários ou antes se métricas/custos/disponibilidade exigirem; migração é uma decisão futura, não parte automática do aceite M8.
+
+### 12.1 Referência Azure anterior — não executar no plano VPS-first
 
 | Módulo Terraform | Recursos |
 | --- | --- |
@@ -845,13 +1021,13 @@ Toda a infraestrutura Azure é criada por Terraform em `infra/`, com dois ambien
 | --- | --- | --- |
 | `ci.yml` | todo PR | `make gen` sem diff, lint, testes Go (com Postgres e MariaDB em containers), testes web, build das imagens, `govulncheck`, `pnpm audit`, checagem de colunas proibidas |
 | `agent-ci.yml` | PR que toca `cmd/agent`, `cmd/updater`, `internal/agent`, `internal/updater`, `installer` | Testes em `windows-latest`, build amd64 e 386, MSI, teste de instalação e OTA |
-| `infra.yml` | PR em `infra/` | `terraform fmt`, `validate`, `plan` comentado no PR; `apply` em `hml` no merge, em `prd` com aprovação |
-| `deploy.yml` | merge em `main` | Publica imagem, roda migrações de controle e plataforma, atualiza `api` e `worker` em `hml`, dispara `migrate_tenants`; promoção para `prd` com aprovação manual |
-| `web-deploy.yml` | merge em `main` | Build e publicação de `hq` e `dash` |
+| Validação de infraestrutura VPS a criar | PR em deploy/infra | Validar Compose, limites, redes, guards e ausência de segredos; Terraform Azure fica somente como histórico/validação, sem apply |
+| `deploy.yml` a criar | release imutável selecionada, com promoção explícita | Testa/escaneia artefatos, transfere/puxa imagens fora do host de build, aplica migrações e valida serviços privados; abre entrada pública só após readiness e aceites |
+| `web-deploy.yml` a criar | release imutável selecionada | Build externo e publicação dos estáticos QG/Dash com Caddy na VPS; preservar certificados e bloquear demos/previews |
 | `agent-release.yml` | tag `agent-v*` | Build, Authenticode, assinatura Ed25519, upload em `releases/`, registro como `draft` no QG via API |
 | `connector-release.yml` | tag `connector-linxbig-v*` | Valida o YAML, assina, registra como `draft` |
 
-Autenticação no Azure por OIDC federado; nenhum segredo de nuvem fica no GitHub. O ambiente `release` do GitHub guarda a chave Ed25519 e exige aprovação manual.
+Deploy VPS usa autenticação restrita, host key SSH fixada, sem agent forwarding nem segredo em argumentos/logs/Git; definir a custódia dos acessos de deploy antes da automação. Não há dependência de login Azure/OIDC no caminho inicial. O ambiente `release` do GitHub guarda a chave Ed25519 e exige aprovação manual.
 
 ### 12.3 Observabilidade
 
@@ -910,7 +1086,7 @@ O agente de código pode começar M0 e M1 sem nenhum destes pontos; os demais ma
 | Ponto | Premissa adotada até decidir | Bloqueia |
 | --- | --- | --- |
 | Quem desenvolve e mantém (time ou agentes de código) | API de aplicação em Go, como o resto do backend | Nada; trocar para TypeScript exige ADR antes de M1 |
-| Domínio de envio dos e-mails de convite e senha | Azure Communication Services com domínio próprio; Mailpit no ambiente local | M1 em `hml` |
+| Provedor/domínio de envio dos e-mails de convite e senha | Provedor transacional a selecionar; Mailpit somente no desenvolvimento descartável | Aceite público M1; não bloqueia implementar/testar fluxo local |
 | Gateway de cobrança | Interface `billing.Gateway` com implementação falsa; cadastro manual no QG | Nada na fase 1 |
 | Tabelas do Linx Big e coluna de cursor confiável nas vendas | A confirmar na base de teste | M2 |
 | PDV grava direto na base do servidor da loja ou sincroniza em lotes | A medir no piloto; define a latência real do plano de 3 minutos | Aceite do piloto |
@@ -919,7 +1095,7 @@ O agente de código pode começar M0 e M1 sem nenhum destes pontos; os demais ma
 | Windows Server 2012 em alguma loja | Piso Windows 10 e Server 2016 | M8 |
 | O que o funcionário vê dos colegas | Só a própria linha e a posição no ranking | M5 |
 | Acesso de suporte ao dash de um cliente | Fora da fase 1; o time interno vê só `platform` | Nada |
-| Domínio da plataforma | Variável `domain` no Terraform | M0 em `hml` |
+| Domínio da plataforma | Preservar hosts HTTPS existentes; configurar ingestão e remetente somente após autorização | Aceite público dos serviços correspondentes |
 | Arquivo do design system CRMF | Pedido ao Antonio antes de M5 | M5 |
 | Certificado de assinatura de código (OV ou EV) | Builds de `hml` sem Authenticode | M7 em `prd` |
 | Retenção do bruto (400 dias) frente a `history_months` do plano | 400 dias para todos | Nada |

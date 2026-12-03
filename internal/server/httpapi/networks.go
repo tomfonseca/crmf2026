@@ -63,14 +63,18 @@ func (h *handler) CreateNetwork(w http.ResponseWriter, r *http.Request, _ appcon
 		return
 	}
 	var input appcontract.NetworkInput
-	if !decodeNetworkJSON(w, r, &input, []string{"slug", "legal_name", "cnpj", "plan_id"}, true) {
+	if !decodeNetworkJSON(w, r, &input, []string{"slug", "legal_name", "plan_id"}, true) {
 		return
 	}
 	var profile app.NetworkProfile
 	if input.Profile != nil {
 		profile = profileInput(*input.Profile)
 	}
-	network, err := h.auth.Networks.CreateWithProfile(ctx, tenancy.ProvisionInput{Slug: input.Slug, LegalName: input.LegalName, CNPJ: input.Cnpj, PlanID: input.PlanId}, profile)
+	cnpj := ""
+	if input.Cnpj != nil {
+		cnpj = *input.Cnpj
+	}
+	network, err := h.auth.Networks.CreateWithProfile(ctx, tenancy.ProvisionInput{Slug: input.Slug, LegalName: input.LegalName, CNPJ: cnpj, PlanID: input.PlanId}, profile)
 	if err != nil {
 		h.networkError(w, err)
 		return

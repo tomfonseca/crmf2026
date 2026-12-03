@@ -21,6 +21,7 @@ const store: HQStore = {
   code: "S001",
   city: "",
   uf: "",
+  cnpj: "00000000000191",
   timezone: "America/Sao_Paulo",
   erp: "linx_big",
   status: "active",

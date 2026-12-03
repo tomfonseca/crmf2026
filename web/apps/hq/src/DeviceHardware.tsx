@@ -1,0 +1,109 @@
+import type { DeviceRegistration } from "./device-setup-client";
+
+const missing = "Não informado";
+function capacity(bytes: number | null | undefined) {
+  if (bytes == null) return missing;
+  if (bytes === 0) return "0 B";
+  const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
+  const index = Math.min(
+    Math.floor(Math.log(bytes) / Math.log(1024)),
+    units.length - 1,
+  );
+  return `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(bytes / 1024 ** index)} ${units[index]}`;
+}
+export function DeviceHardware({
+  device,
+  timezone,
+}: {
+  device: DeviceRegistration;
+  timezone: string;
+}) {
+  const inventory = device.inventory;
+  return (
+    <section
+      className="device-hardware"
+      aria-label="Informações do agente e servidor"
+    >
+      <dl>
+        <dt>Versão do agente</dt>
+        <dd>{device.agent_version ?? missing}</dd>
+        <dt>Último contato confirmado</dt>
+        <dd>
+          {device.last_contact_at
+            ? new Date(device.last_contact_at).toLocaleString("pt-BR", {
+                timeZone: timezone,
+              })
+            : missing}
+        </dd>
+      </dl>
+      <p>
+        Contato e inventário são informações operacionais; não confirmam coleta
+        nem processamento de vendas.
+      </p>
+      {!inventory ? (
+        <p>Inventário do servidor ainda não informado.</p>
+      ) : (
+        <details>
+          <summary>Inventário do servidor</summary>
+          <dl>
+            <dt>Sistema operacional</dt>
+            <dd>
+              {inventory.os
+                ? `${inventory.os.name} · ${inventory.os.version}`
+                : missing}
+            </dd>
+            <dt>Arquitetura do sistema</dt>
+            <dd>
+              {inventory.os
+                ? inventory.os.architecture === "amd64"
+                  ? "64 bits"
+                  : "32 bits"
+                : missing}
+            </dd>
+            <dt>Processador</dt>
+            <dd>{inventory.processor?.model ?? missing}</dd>
+            <dt>Núcleos físicos</dt>
+            <dd>{inventory.processor?.physical_cores ?? missing}</dd>
+            <dt>Processadores lógicos</dt>
+            <dd>{inventory.processor?.logical_processors ?? missing}</dd>
+            <dt>Memória RAM instalada</dt>
+            <dd>{capacity(inventory.memory_bytes)}</dd>
+          </dl>
+          {inventory.volumes === null ? (
+            <p>Capacidade das unidades locais não informada.</p>
+          ) : inventory.volumes.length === 0 ? (
+            <p>Nenhuma unidade local montada informada.</p>
+          ) : (
+            <div
+              className="devices-table-scroll"
+              role="region"
+              aria-label="Capacidade das unidades locais"
+              tabIndex={0}
+            >
+              <table className="devices-table">
+                <thead>
+                  <tr>
+                    <th>Unidade</th>
+                    <th>Total</th>
+                    <th>Ocupado</th>
+                    <th>Livre</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {inventory.volumes.map((volume) => (
+                    <tr key={volume.unit}>
+                      <th scope="row">{volume.unit}</th>
+                      <td>{capacity(volume.total_bytes)}</td>
+                      <td>{capacity(volume.used_bytes)}</td>
+                      <td>{capacity(volume.free_bytes)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </details>
+      )}
+    </section>
+  );
+}

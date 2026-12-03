@@ -6,6 +6,7 @@ const configuredStore: StoreRecord = {
   networkId: "00000000-0000-7000-8000-000000000002",
   networkSlug: "synthetic",
   networkName: "Rede sintética",
+  cnpj: "00000000000191",
   code: "S001",
   name: "Loja sintética",
   city: "",

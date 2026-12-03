@@ -24,7 +24,9 @@ import {
 } from "./PlanPresentation";
 import { Networks } from "./Networks";
 import { Stores } from "./Stores";
+import { Devices } from "./Devices";
 import type { PairingClient } from "./pairing-client";
+import type { DeviceClient } from "./device-client";
 import { type StoreClient } from "./stores-client";
 import type { NetworkClient } from "./networks-client";
 import { Shell, type WorkspaceActions } from "./Shell";
@@ -62,6 +64,7 @@ export function CatalogHost(props: {
   networks?: NetworkClient;
   stores?: StoreClient;
   pairing?: PairingClient;
+  devices?: DeviceClient;
   client: PlanClient;
   onExpired: () => void;
   theme: string;
@@ -113,12 +116,21 @@ export function CatalogHost(props: {
             theme={props.theme}
             toggleTheme={props.toggleTheme}
           />
-        ) : /^\/stores(?:\/new|\/[^/?]+(?:\/(?:edit|pairing))?)?(?:\?.*)?$/.test(
+        ) : path.split("?")[0] === "/devices" ? (
+          <Devices
+            canWrite={!support}
+            stores={props.stores}
+            client={props.devices}
+            navigate={navigate}
+            onExpired={props.onExpired}
+          />
+        ) : /^\/stores(?:\/new|\/[^/?]+(?:\/(?:edit|pairing|devices))?)?(?:\?.*)?$/.test(
             path,
           ) ? (
           <Stores
             client={props.stores}
             pairing={props.pairing}
+            devices={props.devices}
             route={path}
             navigate={navigate}
             networks={props.networks}

@@ -1,0 +1,3 @@
+# Confirmação positiva de pareamento sem rematrícula
+
+Uma resposta perdida depois do commit não autoriza repetir Pair, gerar outra chave ou interpretar 401 como ausência de matrícula. Escolhemos confirmar somente o vínculo ativo inequívoco da **chave original**, após nonce novo de 60s e assinatura em domínio próprio; reutilizamos o armazenamento/limite de desafios com propósito imutável e negamos seu uso para emitir JWT. A alternativa de replay do código/prova de pareamento enfraqueceria uso único; uma resposta negativa definitiva seria incorreta com transação em voo/revogação/indisponibilidade, portanto qualquer falta de confirmação preserva a chave e exige consulta explícita/inspeção autenticada, nunca reset ou adoção.

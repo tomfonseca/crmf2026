@@ -4,6 +4,78 @@
  */
 
 export interface paths {
+    "/v1/hq/tenants/{id}/first-admin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Platform administrator only. Admission state/revision; never returns a proof or identity. */
+        get: operations["getFirstAdmin"];
+        put?: never;
+        /** @description Assisted FIRST network administrator only, separate identity. Requires platform MFA session created within 15 minutes, ready tenant, live plan/quota and expected revision. Initial revision 0 requires zero client grants. Renewal must match the original invited identity and invalidates the old proof. No DEV mail or identity adoption. Never auto-retry uncertain writes. */
+        post: operations["issueFirstAdmin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/first-admin/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Consume only a QG-assisted first-admin proof, atomically set the invited identity password and activate it. Does not log in, prove MFA, change grants or accept DEV invitations/reset tokens. */
+        post: operations["acceptFirstAdmin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dash/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Personal dashboard read model. Tenant, stores and ERP seller links come from the live session. No facts, colleagues, fake zeroes or demo fallback. Dates may be clamped per store timezone/history; decimals are strings. Projection/calendar rules remain explicitly unvalidated. */
+        get: operations["getDashReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Network administrator only. Tenant is derived exclusively from the live cookie owner. Ascending UUID cursor; at most 100 directory entries. No credential or session state. */
+        get: operations["listNetworkUsers"];
+        put?: never;
+        /** @description Development opt-in only, UUID@example.invalid destinations. Network admin only; tenant and quota come from live authorization. Atomically create invited identity, grants, 72-hour proof, encrypted pending delivery and audit. Never returns a token, session or delivery confirmation. Uncertain writes must not be retried automatically. */
+        post: operations["createNetworkInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/password/forgot": {
         parameters: {
             query?: never;
@@ -472,6 +544,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/hq/stores/{id}/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Registration metadata only, not collection/heartbeat telemetry. Support may read; no public key, hash or secret. */
+        get: operations["listHQStoreDevices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/stores/{id}/devices/{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description MFA platform administrator revokes exactly this device atomically; clears challenges/sessions and audits. Allowed for suspended networks/inactive stores. Does not revoke pairing codes. Already revoked returns 409; never revokes a replacement by alias. */
+        delete: operations["revokeHQStoreDevice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/stores/{id}/enrollments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listHQDeviceRegistrations"];
+        put?: never;
+        post: operations["createHQDeviceRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/stores/{id}/enrollments/{device_id}/pairing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHQDevicePairing"];
+        put?: never;
+        /** @description Platform admin MFA only. CAS against original invitation and store revision. Atomically retire old proof and bind a new immutable proof to the SAME pending device. Never changes device identity, source binding, profile or a paired key. No automatic write retry after uncertainty. */
+        post: operations["renewHQDevicePairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/stores/{id}/enrollments/{device_id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHQDeviceSetupProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/hq/companies/{cnpj}": {
         parameters: {
             query?: never;
@@ -508,6 +663,185 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        FirstAdminState: {
+            /** @enum {string} */
+            state: "not_issued" | "pending" | "accepted";
+            /** Format: int32 */
+            revision: number;
+        };
+        FirstAdminInput: {
+            name: string;
+            email: string;
+            /** Format: int32 */
+            expected_revision: number;
+        };
+        FirstAdminReceipt: {
+            token: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: int32 */
+            revision: number;
+        };
+        DashDay: {
+            date: string;
+            /** @enum {string} */
+            coverage: "partial" | "complete";
+            coverage_from: string;
+            coverage_until: string;
+            data_as_of: string;
+            store_net: string | null;
+            store_coupons: string | null;
+            net: string | null;
+            quantity: string | null;
+            coupons: string | null;
+            cost: string | null;
+        };
+        DashGroup: {
+            group_key: string | null;
+            label: string | null;
+            net: string;
+            quantity: string;
+            data_as_of: string;
+        };
+        DashTarget: {
+            from: string;
+            to: string;
+            amount: string;
+            /** @enum {string} */
+            validation: "unvalidated" | "complete" | "unavailable";
+            group_key?: string | null;
+        };
+        /** @description Operator-selected prototype batch; store totals, not personal KPIs or full-day coverage. */
+        ReceivedSales: {
+            data_as_of?: string;
+            /** @enum {string} */
+            state: "processed_unvalidated" | "unavailable";
+            /** Format: uuid */
+            batch_id: string;
+            date: string;
+            gross: string;
+            discount: string;
+            net: string;
+            quantity: string;
+            coupons: string;
+        };
+        DashStore: {
+            received_sales?: components["schemas"]["ReceivedSales"];
+            /** Format: uuid */
+            id: string;
+            name: string;
+            timezone: string;
+            today: string;
+            from: string;
+            to: string;
+            seller_linked: boolean;
+            /** @enum {string} */
+            status: "not_received" | "seller_link_missing" | "unvalidated" | "invalid" | "partial" | "complete";
+            /** @enum {string|null} */
+            sales_state: "not_received" | "received" | "processed" | "invalid" | null;
+            /** @enum {string|null} */
+            sales_validation: "unvalidated" | "complete" | "unavailable" | null;
+            days: components["schemas"]["DashDay"][];
+            groups: components["schemas"]["DashGroup"][];
+            targets: components["schemas"]["DashTarget"][];
+            group_targets: components["schemas"]["DashTarget"][];
+        };
+        DashMetrics: {
+            /** @enum {string} */
+            status: "not_received" | "partial" | "complete";
+            net: string | null;
+            store_net: string | null;
+            coupons: string | null;
+            quantity: string | null;
+            ticket: string | null;
+            units_per_coupon: string | null;
+            store_ticket: string | null;
+            store_coupons: string | null;
+            coupon_share: string | null;
+            share: string | null;
+            cmv: string | null;
+            target: string | null;
+            attainment: string | null;
+            remaining: string | null;
+            data_as_of: string | null;
+        };
+        DashMonth: components["schemas"]["DashMetrics"] & {
+            month: string;
+        };
+        DashGoal: {
+            /** Format: uuid */
+            store_id: string;
+            store_name: string;
+            group_key: string | null;
+            label: string | null;
+            /** @enum {string} */
+            status: "not_received" | "unavailable" | "partial" | "complete";
+            net: string | null;
+            quantity: string | null;
+            target: string | null;
+            attainment: string | null;
+            remaining: string | null;
+            share: string | null;
+        };
+        DashStoreOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            timezone: string;
+            today: string;
+        };
+        DashReport: {
+            /** @enum {string} */
+            metric_basis?: "store";
+            store_options: components["schemas"]["DashStoreOption"][];
+            metrics: components["schemas"]["DashMetrics"];
+            series: components["schemas"]["DashMonth"][];
+            goals: components["schemas"]["DashGoal"][];
+            export_allowed: boolean;
+            /** Format: uuid */
+            user_id: string;
+            from: string;
+            to: string;
+            /** @enum {string} */
+            projection_status: "unvalidated";
+            stores: components["schemas"]["DashStore"][];
+        };
+        InvitationInput: {
+            email: string;
+            name: string;
+            grants: components["schemas"]["NetworkUserGrant"][];
+        };
+        InvitationReceipt: {
+            /** Format: uuid */
+            user_id: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** @enum {string} */
+            delivery_status: "pending";
+        };
+        NetworkUserGrant: {
+            /** @enum {string} */
+            role: "network_admin" | "store_manager" | "employee";
+            /** Format: uuid */
+            store_id?: string;
+            seller_code?: string;
+        };
+        NetworkUser: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            name: string;
+            /** @enum {string} */
+            status: "invited" | "active" | "disabled";
+            /** Format: date-time */
+            created_at: string;
+            grants: components["schemas"]["NetworkUserGrant"][];
+        };
+        NetworkUserPage: {
+            items: components["schemas"]["NetworkUser"][];
+            /** Format: uuid */
+            next_cursor?: string;
+        };
         RecoveryRequestInput: {
             email: string;
         };
@@ -542,6 +876,128 @@ export interface components {
             /** Format: uuid */
             next_cursor?: string;
         };
+        DeviceRegistration: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            store_id: string;
+            name: string;
+            /** @enum {string} */
+            status: "pending" | "paired" | "active" | "cancelled" | "revoked";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            paired_at?: string;
+            /** Format: date-time */
+            pairing_expires_at?: string;
+            agent_version?: string;
+            /** Format: date-time */
+            last_contact_at?: string;
+            inventory?: components["schemas"]["MachineInventory"];
+        };
+        MachineInventory: {
+            /** @enum {integer} */
+            schema_version: 1;
+            os: {
+                name: string;
+                version: string;
+                /** @enum {string} */
+                architecture: "amd64" | "386";
+            } | null;
+            processor: {
+                model: string | null;
+                physical_cores: number | null;
+                logical_processors: number;
+            } | null;
+            /** Format: int64 */
+            memory_bytes: number | null;
+            volumes: {
+                unit: string;
+                /** Format: int64 */
+                total_bytes: number;
+                /** Format: int64 */
+                used_bytes: number;
+                /** Format: int64 */
+                free_bytes: number;
+            }[] | null;
+        };
+        DeviceRegistrationPage: {
+            items: components["schemas"]["DeviceRegistration"][];
+            /** Format: uuid */
+            next_cursor?: string;
+            email_available: boolean;
+        };
+        DeviceEnrollmentInput: {
+            name: string;
+            /** Format: int32 */
+            store_version: number;
+            send_email: boolean;
+            copy_network: boolean;
+            /**
+             * Format: int32
+             * @description Filial ERP explicitamente indicada pelo administrador central. Imutável na reserva; não inferida pelo código comercial da loja. Omissão preserva o formato legado sem vínculo de origem.
+             */
+            source_store?: number;
+        };
+        DevicePairingMetadata: {
+            /** Format: uuid */
+            device_id: string;
+            /** Format: uuid */
+            pairing_id: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        DevicePairingRenewalInput: {
+            /** Format: uuid */
+            previous_pairing_id: string;
+            /** Format: int32 */
+            store_version: number;
+        };
+        DeviceEnrollmentReceipt: {
+            device: components["schemas"]["DeviceRegistration"];
+            code: string;
+            /** @enum {string} */
+            delivery_status: "not_requested" | "accepted" | "unconfirmed";
+        };
+        /** @description Schema 1 sem source_store; schema 2 exige source_store. Perfil não secreto é uma asserção de configuração, não uma assinatura nem autorização de captura. */
+        DeviceSetupProfile: {
+            /** @enum {integer} */
+            schema_version: 1 | 2;
+            /** Format: int32 */
+            source_store?: number;
+            /** Format: uuid */
+            expected_device_id: string;
+            /** Format: uuid */
+            expected_tenant_id: string;
+            /** Format: uuid */
+            expected_store_id: string;
+            device_name: string;
+            store_name: string;
+            network_name: string;
+            /** Format: uri */
+            origin: string;
+            /**
+             * Format: uri
+             * @description Omitido durante instalação assistida sem distribuidor aprovado. A ausência não autoriza fallback de instalador.
+             */
+            download_url?: string;
+            timezone: string;
+            /** @enum {string} */
+            erp: "linx_big";
+            interval_seconds: number;
+        };
+        StoreDevice: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            store_id: string;
+            /** @enum {string} */
+            status: "active" | "revoked";
+            /** Format: date-time */
+            paired_at: string;
+            /** Format: date-time */
+            revoked_at?: string;
+        };
         PairingMetadata: {
             /** Format: uuid */
             id: string;
@@ -555,6 +1011,8 @@ export interface components {
         HQStoreFields: {
             code: string;
             name: string;
+            /** @description Mandatory canonical store CNPJ on writes; empty only for preserved legacy incomplete records. */
+            cnpj: string;
             city: string;
             uf: string;
             timezone: string;
@@ -572,6 +1030,7 @@ export interface components {
             version: number;
         };
         HQStore: components["schemas"]["HQStoreFields"] & {
+            received_sales?: components["schemas"]["ReceivedSales"];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -599,7 +1058,8 @@ export interface components {
         NetworkInput: {
             slug: string;
             legal_name: string;
-            cnpj: string;
+            /** @description Optional legacy network document. Fiscal identity is required per store. */
+            cnpj?: string;
             /** Format: uuid */
             plan_id: string;
             profile?: components["schemas"]["NetworkProfileInput"];
@@ -725,6 +1185,206 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getFirstAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current admission state, not a client session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstAdminState"];
+                };
+            };
+            /** @description Rejected or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    issueFirstAdmin: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirstAdminInput"];
+            };
+        };
+        responses: {
+            /** @description One-time proof returned once for private assisted transfer; no email or session */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstAdminReceipt"];
+                };
+            };
+            /** @description Rejected or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    acceptFirstAdmin: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetInput"];
+            };
+        };
+        responses: {
+            /** @description Admission accepted. Continue with ordinary login and required MFA. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid proof, password policy, rate limit or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getDashReport: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                store?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized store snapshots including truthful missing-data states */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashReport"];
+                };
+            };
+            /** @description Rejected or unavailable, never a synthetic success */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listNetworkUsers: {
+        parameters: {
+            query?: {
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized network directory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkUserPage"];
+                };
+            };
+            /** @description Authentication, authorization, contract or storage failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createNetworkInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationInput"];
+            };
+        };
+        responses: {
+            /** @description Created with delivery pending, not delivered */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationReceipt"];
+                };
+            };
+            /** @description Request rejected or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     requestRecoveryTenant: {
         parameters: {
             query?: never;
@@ -1814,6 +2474,191 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    listHQStoreDevices: {
+        parameters: {
+            query?: {
+                after?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 100 device records; empty array means no registered devices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["StoreDevice"][];
+                        /** Format: uuid */
+                        next_cursor?: string;
+                    };
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    revokeHQStoreDevice: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path: {
+                id: string;
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exact device revoked; no response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    listHQDeviceRegistrations: {
+        parameters: {
+            query?: {
+                after?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Registered and pending devices; no pairing secrets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceRegistrationPage"];
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    createHQDeviceRegistration: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceEnrollmentInput"];
+            };
+        };
+        responses: {
+            /** @description Device reserved and one-time code shown once; delivery failure does not undo registration */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceEnrollmentReceipt"];
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    getHQDevicePairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current invitation metadata for the same pending reservation; never its code or hash */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevicePairingMetadata"];
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    renewHQDevicePairing: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path: {
+                id: string;
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DevicePairingRenewalInput"];
+            };
+        };
+        responses: {
+            /** @description Same device, fresh single-use code shown only in this response; original proof preserved and invalidated */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceEnrollmentReceipt"];
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    getHQDeviceSetupProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Nonsecret setup profile, never a password or pairing code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceSetupProfile"];
+                };
             };
             default: components["responses"]["CatalogError"];
         };

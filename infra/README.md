@@ -1,4 +1,10 @@
-# Terraform foundation
+# Terraform foundation — historical Azure implementation
+
+> Current strategy: [VPS first](../docs/implementation/vps-first-plan.md),
+> [ADR0018](../docs/adr/0018-vps-first-production-strategy.md).
+> The instructions below document the previous Azure path, not the active deploy
+> plan. Do not provision paid resources or run apply without separate approval.
+> Existing code and validation are preserved; AWS/GCP evaluation is deferred.
 
 M0 includes a remote-state bootstrap and the hml resource group in Brazil South.
 It does not provision the full section 12 infrastructure yet.

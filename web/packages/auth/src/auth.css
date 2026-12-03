@@ -152,6 +152,8 @@ body:has(.auth-app) {
   max-width: 26rem;
 }
 .auth-cover {
+  position: relative;
+  overflow: hidden;
   flex: 2 1 640px;
   min-height: 100dvh;
   background: var(--auth-cover);
@@ -160,6 +162,15 @@ body:has(.auth-app) {
   align-items: center;
   justify-content: center;
   font-size: 13px;
+}
+.auth-cover > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 60% center;
+  opacity: 0.5;
 }
 .auth-brand {
   display: flex;

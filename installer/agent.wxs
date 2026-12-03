@@ -1,0 +1,42 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- No password/pairing properties, custom shell actions or ProgramData removal.
+       Assisted init is a separate native no-echo operation AFTER installation. -->
+  <Package Name="CRMF Agent $(var.Label)" Manufacturer="CRMF" Version="$(var.Version)"
+           UpgradeCode="9CA49277-A3CE-4F12-914F-056383C050D3" Scope="perMachine" InstallerVersion="500">
+    <Property Id="CRMF_EXISTING_SERVICE">
+      <RegistrySearch Id="ExistingCRMFService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\CRMFAgent" Name="ImagePath" Type="raw" />
+    </Property>
+    <Launch Condition="Installed OR NOT CRMF_EXISTING_SERVICE" Message="CRMFAgent já registrado. Preserve instalação/estado; este MSI de laboratório não adota serviços nem faz upgrade." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="CRMFDir" Name="CRMF">
+        <Component Id="UpdaterBinary" Guid="*">
+          <File Id="UpdaterExe" Source="$(var.BinaryDir)\updater.exe" KeyPath="yes">
+            <PermissionEx Sddl="O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFX;;;AU)" />
+          </File>
+        </Component>
+        <Directory Id="VersionsDir" Name="versions">
+          <Directory Id="CurrentVersionDir" Name="$(var.Version)">
+            <Component Id="AgentBinary" Guid="*">
+              <File Id="AgentExe" Source="$(var.BinaryDir)\agent.exe" KeyPath="yes">
+                <PermissionEx Sddl="O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFX;;;AU)" />
+              </File>
+              <!-- Demand start until original custody and binding are ready.
+                   No start during MSI rollback/repair, no implicit enrollment. -->
+              <ServiceInstall Id="AgentService" Name="CRMFAgent" DisplayName="CRMF Agent"
+                  Description="Envio conservador de lotes brutos preparados; sem porta de entrada."
+                  Type="ownProcess" Start="demand" ErrorControl="normal" Vital="yes"
+                  Account="NT SERVICE\CRMFAgent"
+                  Arguments="service --state &quot;[CommonAppDataFolder]CRMF&quot;" />
+              <ServiceControl Id="AgentServiceControl" Name="CRMFAgent" Stop="both" Remove="uninstall" Wait="yes" />
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <Feature Id="Main" Title="CRMF Agent" Level="1">
+      <ComponentRef Id="AgentBinary" />
+      <ComponentRef Id="UpdaterBinary" />
+    </Feature>
+  </Package>
+</Wix>

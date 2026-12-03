@@ -16,7 +16,7 @@ remain separate unavailable services.
    passkey. Do not rerun administrator bootstrap.
 2. In Planos, create an active plan if none exists. No commercial values are seeded.
 3. Open Redes → Cadastrar rede. Supply legal name, immutable lowercase identifier,
-   canonical CNPJ and an existing active plan.
+   an existing active plan; network CNPJ is optional legacy metadata. Store CNPJ is mandatory on writes (ADR0028, migration 00023).
 4. Cadastrar e preparar reserves a trial tenant/trialing subscription and a durable
    job. Na fila / Preparando does **not** mean that the network is ready.
 5. Concluída is shown only after the isolated provisioner has created and checked
@@ -48,8 +48,8 @@ Q02–Q09 images and privately supplied layout specifications/HTML:
   Identificação, Dados cadastrais, Contato comercial, Assinatura. Display name,
   registered company name, city/UF, commercial contact, default timezone and manual
   billing reference are persisted in a versioned profile. CNPJ lookup supplies
-  suggestions, never verified fiscal status. Identifier/CNPJ policy and active-plan
-  selection remain unchanged; detail → Editar saves profile with revision checks.
+  suggestions, never verified fiscal status. Identifier and active-plan policies
+  remain unchanged; network CNPJ is optional (mandatory per store); detail → Editar saves profile with revision checks.
 - Accepted creation opens `/tenants/:slug/setup`. Five reference steps are
   visible, but intermediate schema/migration progress is not fabricated.
   Readiness/version alone confirms steps 2–3. Subscription reservation happens

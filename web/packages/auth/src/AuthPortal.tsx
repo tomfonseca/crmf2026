@@ -69,6 +69,7 @@ export function AuthPortal({
   onThemeChange,
   realm: configuredRealm,
   renderWorkspace,
+  loginCover,
 }: {
   client: AuthClient;
   title: string;
@@ -76,6 +77,7 @@ export function AuthPortal({
   theme?: Theme;
   onThemeChange?: () => void;
   realm?: Realm;
+  loginCover?: { src: string; alt: string };
   renderWorkspace?: (controls: {
     onAccount: () => void;
     onLogout: () => void;
@@ -327,8 +329,10 @@ export function AuthPortal({
       </AuthFrame>
     );
   if (
-    publicScreen === "reset" &&
-    client.resetPassword &&
+    ((publicScreen === "reset" && client.resetPassword) ||
+      (publicScreen === "invite" &&
+        realm === "tenant" &&
+        client.acceptFirstAdmin)) &&
     state.kind !== "passkey" &&
     state.kind !== "recovery"
   )
@@ -336,7 +340,12 @@ export function AuthPortal({
       <AuthFrame {...common}>
         <PasswordReset
           realm={realm}
-          reset={client.resetPassword}
+          purpose={publicScreen === "invite" ? "first-admin" : "reset"}
+          reset={
+            publicScreen === "invite"
+              ? client.acceptFirstAdmin!
+              : client.resetPassword!
+          }
           onAttempt={() => {
             // A late identity response must not restore pre-reset scope.
             pending.current?.abort();
@@ -447,7 +456,7 @@ export function AuthPortal({
     );
   if (state.kind === "login")
     return (
-      <AuthFrame {...common} split>
+      <AuthFrame {...common} split cover={loginCover}>
         <LoginScreen
           realm={realm}
           busy={busy}

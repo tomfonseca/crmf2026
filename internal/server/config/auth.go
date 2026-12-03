@@ -4,6 +4,9 @@ import (
 	"errors"
 	"net/netip"
 	"net/url"
+	"path/filepath"
+
+	"github.com/google/uuid"
 	"strconv"
 	"strings"
 )
@@ -11,6 +14,7 @@ import (
 type Auth struct {
 	Enabled, Development                                             bool
 	DatabaseURL, KeyFile, KeyVaultSecretURL, ManagedIdentityClientID string
+	KeyProjectionFile, KeyVersion, KeySHA256                         string
 	TenantOrigin, PlatformOrigin                                     string
 	RecoveryMailpitURL                                               string
 	TrustedProxies                                                   []netip.Prefix
@@ -30,14 +34,15 @@ func LoadAuth(lookup func(string) string) (Auth, error) {
 	a.KeyFile = lookup("AUTH_KEY_FILE")
 	a.KeyVaultSecretURL = lookup("AUTH_KEYVAULT_SECRET_URL")
 	a.ManagedIdentityClientID = lookup("AZURE_CLIENT_ID")
+	a.KeyProjectionFile, a.KeyVersion, a.KeySHA256 = lookup("AUTH_KEY_PROJECTION_FILE"), lookup("AUTH_KEY_VERSION"), lookup("AUTH_KEY_SHA256")
 	a.TenantOrigin = lookup("AUTH_TENANT_ORIGIN")
 	a.PlatformOrigin = lookup("AUTH_PLATFORM_ORIGIN")
 	u, err := url.Parse(a.DatabaseURL)
 	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Host == "" {
 		return Auth{}, errors.New("invalid auth database configuration")
 	}
-	if (a.KeyFile == "") == (a.KeyVaultSecretURL == "") || (a.KeyFile != "" && !a.Development) {
-		return Auth{}, errors.New("auth requires exactly one key source; files are development-only")
+	if !ValidAuthKeySource(a) || (a.KeyProjectionFile != "" && lookup("APP_ENV") != "production") {
+		return Auth{}, errors.New("auth requires one explicit valid key source")
 	}
 	if a.KeyVaultSecretURL != "" {
 		if _, _, _, err := ParseVaultReference(a.KeyVaultSecretURL); err != nil {
@@ -62,6 +67,26 @@ func LoadAuth(lookup func(string) string) (Auth, error) {
 	}
 	return a, nil
 }
+
+// ValidAuthKeySource preserves the existing Vault/development guards. A production
+// projection is a distinct, pinned, read-only source, never a file fallback.
+func ValidAuthKeySource(a Auth) bool {
+	count := 0
+	for _, s := range []string{a.KeyFile, a.KeyVaultSecretURL, a.KeyProjectionFile} {
+		if s != "" {
+			count++
+		}
+	}
+	if count != 1 || (a.KeyFile != "" && !a.Development) {
+		return false
+	}
+	if a.KeyProjectionFile == "" {
+		return a.KeyVersion == "" && a.KeySHA256 == ""
+	}
+	version, err := uuid.Parse(a.KeyVersion)
+	return !a.Development && filepath.IsAbs(a.KeyProjectionFile) && err == nil && version != uuid.Nil && version.String() == a.KeyVersion && len(a.KeySHA256) == 64 && strings.Trim(a.KeySHA256, "0123456789abcdef") == ""
+}
+
 func ValidOrigin(raw string, development bool) bool {
 	u, err := url.Parse(raw)
 	if err != nil || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" || u.Host != strings.ToLower(u.Host) || strings.ContainsAny(raw, "\r\n?#") {

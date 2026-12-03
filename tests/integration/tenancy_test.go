@@ -168,7 +168,7 @@ func TestTenantProvisioningAndDatabaseIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal("provision B", err)
 	}
-	if a.ID == b.ID || a.SchemaVersion != 1 || b.SchemaVersion != 1 {
+	if a.ID == b.ID || a.SchemaVersion != 3 || b.SchemaVersion != 3 {
 		t.Fatal("incorrect provisioned identity/version")
 	}
 	secret, err := files.Get(ctx, a.ID, aIn.Slug, "")
@@ -219,6 +219,12 @@ func TestTenantProvisioningAndDatabaseIsolation(t *testing.T) {
 	if pa == pb || pa.Config().MaxConns != 4 {
 		t.Fatal("shared or unbounded tenant pool")
 	}
+	t.Run("dashboard_read_model", func(t *testing.T) {
+		assertDashboardReadModel(t, ctx, pa, pb, "t_"+bIn.Slug)
+	})
+	t.Run("dashboard_service", func(t *testing.T) {
+		assertDashboardService(t, ctx, admin, core, pa, pb, sessions, manager, a.ID, b.ID, plan, principal(uuid.Nil, true))
+	})
 	for _, in := range []tenancy.ProvisionInput{aIn, bIn} {
 		query := "CREATE TABLE " + pgx.Identifier{"t_" + in.Slug, "isolation_fixture"}.Sanitize() + "(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,value text)"
 		if _, err := analytics.Exec(ctx, query); err != nil {

@@ -76,7 +76,11 @@ func (m *Manager) Pool(ctx context.Context) (*pgxpool.Pool, error) {
 	if m == nil {
 		return nil, ErrUnavailable
 	}
-	row, err := control.New(m.core).RuntimeTenant(ctx, pgID(scope.TenantID()))
+	return m.tenantPool(ctx, scope.TenantID())
+}
+
+func (m *Manager) tenantPool(ctx context.Context, id uuid.UUID) (*pgxpool.Pool, error) {
+	row, err := control.New(m.core).RuntimeTenant(ctx, pgID(id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, auth.ErrSuspended
 	}
@@ -90,7 +94,6 @@ func (m *Manager) Pool(ctx context.Context) (*pgxpool.Pool, error) {
 		return nil, ErrConflict
 	}
 	fingerprint := row.SecretVersion + ":" + row.SchemaName + ":" + row.DbRole
-	id := scope.TenantID()
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()

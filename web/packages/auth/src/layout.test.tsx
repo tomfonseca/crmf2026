@@ -17,6 +17,27 @@ function client(): AuthClient {
     logout: vi.fn().mockResolvedValue(undefined),
   };
 }
+test("login uses its configured cover without changing the form or QG default", async () => {
+  render(
+    <AuthPortal
+      client={client()}
+      realm="tenant"
+      title="Acesso CRMF"
+      loginCover={{
+        src: "/assets/login-cover.webp",
+        alt: "Fachada de farmácia com atendimento ao cliente",
+      }}
+    />,
+  );
+  expect(
+    await screen.findByRole("img", {
+      name: "Fachada de farmácia com atendimento ao cliente",
+    }),
+  ).toHaveAttribute("src", "/assets/login-cover.webp");
+  expect(screen.queryByText("[Imagem de capa]")).toBeNull();
+  expect(screen.getByLabelText("E-mail")).toBeVisible();
+  expect(screen.getByLabelText("Senha")).toHaveAttribute("type", "password");
+});
 test("login validates fields, focuses first error and hides secrets from storage", async () => {
   const backend = client();
   render(<AuthPortal client={backend} title="QG CRMF" />);

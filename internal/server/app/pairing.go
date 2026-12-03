@@ -2,11 +2,11 @@ package app
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"errors"
 	"github.com/crmf/crmf/internal/server/auth"
 	"github.com/crmf/crmf/internal/server/db/control"
+	"github.com/crmf/crmf/internal/shared/paircode"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -32,17 +32,7 @@ func pairingRow(r control.LatestHQPairingRow) Pairing {
 
 // 8 uniform independent base32 symbols, 40 bits. No modulo bias (256 divisible by 32).
 // Future unauthenticated redemption MUST add distributed online attempt limits.
-func newPairingCode() (string, error) {
-	var b [8]byte
-	if _, e := rand.Read(b[:]); e != nil {
-		return "", e
-	}
-	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	for i := range b {
-		b[i] = alphabet[b[i]&31]
-	}
-	return string(b[:]), nil
-}
+func newPairingCode() (string, error) { return paircode.New() }
 func (s *StoreCatalog) Pairing(ctx context.Context, id uuid.UUID) (*Pairing, error) {
 	if e := RequirePlatform(ctx, false); e != nil {
 		return nil, e
@@ -74,11 +64,6 @@ func (s *StoreCatalog) IssuePairing(ctx context.Context, id uuid.UUID, version i
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := control.New(tx)
 	actor, _ := auth.Principal(ctx)
-	if _, e = q.ReservePairingIssuer(ctx, planUUID(actor.UserID())); errors.Is(e, pgx.ErrNoRows) {
-		return IssuedPairing{}, ErrPairingRate
-	} else if e != nil {
-		return IssuedPairing{}, ErrStoreUnavailable
-	}
 	original, e := q.HQStore(ctx, planUUID(id))
 	if errors.Is(e, pgx.ErrNoRows) {
 		return IssuedPairing{}, ErrStoreNotFound
@@ -99,12 +84,23 @@ func (s *StoreCatalog) IssuePairing(ctx context.Context, id uuid.UUID, version i
 	if original.Status != "active" {
 		return IssuedPairing{}, ErrStoreNetworkUnavailable
 	}
+	if blocked, err := reservedDeviceStore(ctx, tx, id); err != nil {
+		return IssuedPairing{}, ErrStoreUnavailable
+	} else if blocked {
+		return IssuedPairing{}, ErrPairingConflict
+	}
 	latest, e := q.LatestHQPairing(ctx, planUUID(id))
 	if e != nil && !errors.Is(e, pgx.ErrNoRows) {
 		return IssuedPairing{}, ErrStoreUnavailable
 	}
 	if (errors.Is(e, pgx.ErrNoRows) && previous != uuid.Nil) || (e == nil && uuid.UUID(latest.ID.Bytes) != previous) {
 		return IssuedPairing{}, ErrPairingConflict
+	}
+	// All issuers acquire the actor budget after tenant/store policy locks.
+	if _, e = q.ReservePairingIssuer(ctx, planUUID(actor.UserID())); errors.Is(e, pgx.ErrNoRows) {
+		return IssuedPairing{}, ErrPairingRate
+	} else if e != nil {
+		return IssuedPairing{}, ErrStoreUnavailable
 	}
 	recent, e := q.RecentStorePairing(ctx, planUUID(id))
 	if e != nil {
@@ -169,6 +165,11 @@ func (s *StoreCatalog) RevokePairing(ctx context.Context, store, id uuid.UUID) e
 	}
 	if _, e = q.LockPairingTenant(ctx, original.TenantID); e != nil {
 		return ErrStoreUnavailable
+	}
+	if blocked, err := reservedDeviceStore(ctx, tx, store); err != nil {
+		return ErrStoreUnavailable
+	} else if blocked {
+		return ErrPairingConflict
 	}
 	rows, e := q.RevokeHQPairing(ctx, control.RevokeHQPairingParams{StoreID: planUUID(store), ID: planUUID(id)})
 	if e != nil {

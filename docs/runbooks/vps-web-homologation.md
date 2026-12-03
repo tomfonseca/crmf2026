@@ -1,5 +1,12 @@
 # VPS de homologação — somente entrada web
 
+> Estratégia futura atualizada pelo [ADR0018](../adr/0018-vps-first-production-strategy.md):
+> a primeira produção será VPS HostGator; veja o [plano VPS-first](../implementation/vps-first-plan.md).
+> Este runbook registra a entrada web já implantada, não um backend de produção.
+> As exigências Azure abaixo descrevem o código/planejamento anteriores: novos
+> adapters aprovados ainda precisam ser implementados e validados. Não remover
+> guards, copiar chaves locais ou mudar a manutenção pública por causa do plano.
+
 O operador forneceu uma VPS e os domínios qg.crmfarma.app.br,
 dash.crmfarma.app.br e api.crmfarma.app.br. Veja [ADR 0012](../adr/0012-vps-homologation-web-edge-only.md).
 Isto **não** implanta a API autenticada nem conclui M1/M8 ou a infraestrutura Azure.

@@ -1,0 +1,32 @@
+# Import this FILE at top level, then `import device_pipeline_routes` inside
+# the API site's explicit `route`, BEFORE the human /v1/* matcher.
+# This is candidate configuration only; no existing release is rewritten here.
+(device_pipeline_routes) {
+ @capture_authorization {
+  method GET
+  path /v1/devices/capture-authorization
+ }
+ handle @capture_authorization {
+  request_body {
+   max_size 4KB
+  }
+  reverse_proxy 10.224.58.4:8080 {
+   transport http {
+    dial_timeout 2s
+    response_header_timeout 8s
+   }
+  }
+ }
+ @batch_machine path_regexp batch_machine ^/v1/batches(/by-request/[0-9a-f-]{36}|/[0-9a-f-]{36}(/content|/complete|/processing)?)?$
+ handle @batch_machine {
+  request_body {
+   max_size 4MB
+  }
+  reverse_proxy 10.224.58.4:8080 {
+   transport http {
+    dial_timeout 2s
+    response_header_timeout 8s
+   }
+  }
+ }
+}

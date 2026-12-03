@@ -51,6 +51,13 @@ func (e *Engine) reserveAttempt(ctx context.Context, ip netip.Addr) error {
 // PruneExpiredState removes stale IP buckets and expired proofs; schedule
 // it before deployment. No bucket in the sliding window can be removed.
 func (e *Engine) PruneExpiredState(ctx context.Context) error {
+	invites := authdb.New(e.sessions.pool)
+	if err := invites.ExpireInvitationDeliveries(ctx); err != nil {
+		return storageError(ctx)
+	}
+	if err := invites.PruneInvitationDeliveries(ctx); err != nil {
+		return storageError(ctx)
+	}
 	if err := e.pruneRecoveryQueue(ctx); err != nil {
 		return err
 	}

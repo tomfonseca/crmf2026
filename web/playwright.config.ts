@@ -13,8 +13,17 @@ export default defineConfig({
   webServer: [
     {
       command:
+        "pnpm --filter @crmf/dash dev --host 127.0.0.1 --port 5178 --strictPort",
+      url: "http://127.0.0.1:5178",
+      env: { VITE_DASH_DEMO: "false" },
+      reuseExistingServer: !process.env.CI,
+      timeout: 60000,
+    },
+    {
+      command:
         "pnpm --filter @crmf/dash dev --host 127.0.0.1 --port 5175 --strictPort",
       url: "http://127.0.0.1:5175",
+      env: { VITE_DASH_DEMO: "true" },
       reuseExistingServer: !process.env.CI,
       timeout: 60000,
     },

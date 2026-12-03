@@ -7,6 +7,10 @@ on:
       - cmd/updater/**
       - internal/shared/**
       - internal/agent/**
+      - internal/linxbig/**
+      - internal/storetime/**
+      - internal/salesbatch/**
+      - connectors/linxbig/**
       - internal/updater/**
       - installer/**
       - scripts/tasks.py
