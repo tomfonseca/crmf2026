@@ -1,4 +1,4 @@
-# E03 — Implementado; execução Linux bloqueada pela imagem fixada
+# E03 — Implementado; validação Linux executada com falhas de regressão
 
 ## Identificação
 
@@ -30,7 +30,7 @@
 - `python scripts/tasks.py lint-backend`: não passou globalmente. A primeira execução encontrou o lock de outro golangci-lint; nova execução com TEMP/TMP exclusivos encontrou QF1001 em `internal/agent/privatefs/parent_lease_windows.go:115`, arquivo não alterado por E03. As verificações posteriores do alvo foram executadas separadamente e passaram.
 - `python scripts/tasks.py test-backend`: não passou em duas execuções, ambas em `cmd/agent/TestSCMStopCancelsActiveOperationalQueueRead`, `service_fixture_windows_test.go:161`, "queue config not reached" e lease.lock em uso na limpeza; arquivos não alterados por E03. Os demais pacotes passaram. O runner para antes do unittest Python nessa falha; por isso Python foi executado separadamente.
 
-## Tentativa de execução Linux após nova autorização
+## Tentativa anterior de execução Linux (bloqueio superado)
 
 - Lidos `tests/integration/device-auth.sh`, `sales-ingestion.sh`, `agent-portable.sh` e `docs/implementation/device-authentication.md`, conforme nova autorização.
 - Compilação concluída com `GOOS=linux GOARCH=amd64 CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOMAXPROCS=2 go test -p 1 -tags=integration -c -o .tools/e03-linux/deviceauth.test ./internal/server/deviceauth`. GOOS e demais opções definidos somente para o comando.
@@ -39,6 +39,26 @@
 - Tentativa de recuperar o mesmo digest por `docker pull postgres@sha256:e1e9c270edcb6932a13b8daab656a14e939b1420dbe230a5bf9f6ee1149e82ea`: falhou com `not found` no Docker Hub. A referência dos scripts é um ID local sem repositório; não há origem de download recuperável indicada neles. A tentativa via repositório postgres não demonstra que o hash seja um digest de manifesto publicado.
 - Não houve substituição por outra imagem ou alteração dos scripts. Nenhum contêiner foi iniciado nesta tentativa. O harness completo, incluindo TestDeviceRawEvents e a regressão do receptor, **não foi executado**; nenhum teste foi marcado como aprovado a partir da compilação.
 - Necessário fornecer a imagem original (por exemplo, um arquivo para docker load) ou sua referência de origem recuperável. A execução deve preservar UID 999:999, rede none, rootfs read-only, cap-drop ALL, no-new-privileges, limites de memória/CPU/PIDs, tmpfs restrito e mounts read-only dos scripts modelo. Não foi usado o alvo genérico integration.
+
+## Execução Linux completa com troca controlada de referência
+
+Após autorização expressa, foi executada a suíte completa do script sales-ingestion, sem filtros e sem alterações nos scripts versionados.
+
+- `docker pull postgres:16-bookworm`: passou (imagem atualizada).
+- `docker image inspect postgres:16-bookworm --format '{{index .RepoDigests 0}}'`: retornou `postgres@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37`. Essa referência de registro, não o ID local, foi usada na validação.
+- `psql --version` executado dentro de contêiner dessa mesma referência: `psql (PostgreSQL) 16.16 (Debian 16.16-1.pgdg12+1)`.
+- Criada cópia temporária de `tests/integration/sales-ingestion.sh` fora do repositório, com substituição somente da linha `image=`. A cópia foi executada por `GO_BIN='D:/dev/casa/crmf/.tools/go/bin/go.exe' bash -c 'source "$1"' tests/integration/sales-ingestion.sh '<cópia temporária>'`; o argumento zero preserva a resolução original do diretório do projeto. A cópia foi removida ao final.
+- A própria cópia compilou `archive`, `processing` e `reception` para Linux/amd64, CGO desativado, tags integration, usando as demais opções originais. Os binários ficaram em `.tools/sales-ingestion/`, ignorados pelo Git.
+- Preservadas todas as restrições do script: UID/GID 999:999, network none, rootfs read-only, cap-drop ALL, no-new-privileges, 768 MiB, 2 CPUs, 128 PIDs, tmpfs /tmp de 192 MiB com nosuid/nodev/noexec e bind mounts read-only. O Docker avisou que o kernel não suporta limite de swap; o limite de memória foi aplicado, sem limite de swap.
+- `archive`: PASS, 11 testes top-level aprovados, zero falhas/skips.
+- `processing`: PASS, 7 testes top-level aprovados, zero falhas/skips.
+- `reception`: FAIL, 53 testes top-level aprovados, 11 falhas, zero skips. Código final do comando: 1.
+- Os três testes novos passaram: `TestDeviceRawEventsOutcomesAndNoReplay`, `TestDeviceRawEventsInsertFailureDoesNotChangeHTTP` e `TestDeviceRawEventsAppendOnlyRole`.
+- Os oito testes antigos TestDeviceRawReceiver falharam: `OpaqueConservationRestartAndNoReplay`, `FailedBodiesRemainOneShot`, `ReceiptSurvivesDatabaseFinishFailure`, `IsolationRevocationAndDurableRate`, `LivePolicyAndImmutableReservation`, `ConcurrentReservationAndUpload`, `ReservationBudget`, `AgentSpoolRealTLSAndBrowserGuards`. Os erros foram recusas de política (`raw reception outside enabled policy`, inclusive HTTP 403 no teste TLS); ReservationBudget esperava ErrLimit e recebeu ErrDenied.
+- As outras três falhas top-level foram `TestDeviceReceivedParquetProcessing` (recusa de política), `TestDeviceDurableTransferExplicitCompleteAfterSealedDatabaseFailure` ("local intent reset <nil>") e `TestDeviceDurableTransferSealedSpoolTLSAndLostAcknowledgements` ("transfer unconfirmed" nos três subcasos normal/lost_reservation_ack/lost_upload_ack).
+- Esses resultados são observações da regressão executada, não uma prova comparativa de que todas as falhas já existiam no commit-base. Os fixtures antigos e a política não foram alterados para tornar a suíte verde.
+- O harness device-auth foi executado integralmente para processing e reception, com seus próprios clusters descartáveis e limpeza. Os contêineres usaram --rm; nenhum contêiner desta execução foi mantido. Não houve uso do alvo genérico integration nem acesso ao ERP/banco real.
+- `git diff --exit-code -- tests/integration/sales-ingestion.sh tests/integration/agent-portable.sh`: passou, ambos permanecem intactos. A correção das referências versionadas continua fora deste ramo.
 
 ## Leituras adicionais autorizadas utilizadas
 
@@ -51,7 +71,7 @@
 
 ## Pendente para o operador/líder
 
-- Disponibilizar a imagem fixada identificada acima e executar o harness inteiro: `bash tests/integration/device-auth.sh TEST_BINARY INIT_SQL ROLES_SQL`, dentro do contêiner restrito dos scripts modelo, com o binário Linux compilado, `deploy/postgres/00-init.sql` e `deploy/postgres/10-app-roles.sql` montados read-only. O harness cria o fixture nonce-owned, com rede desativada, CRMF_DEVICE_TEST=1, socket /tmp/crmf-device-<nonce>, porta 55432 e cluster_name=crmf-device-fixture-v1, e roda toda a suíte sem filtro. Compilação e go vet cruzados passaram, mas a execução real permanece bloqueada pela imagem indisponível.
+- Investigar e tratar as 11 falhas da regressão Linux de reception antes do aceite global. Os novos testes E03 passaram, mas a suíte completa não está verde. A indisponibilidade da imagem foi superada nesta validação pela troca controlada autorizada; não há mais pendência de executar o harness nesta rodada.
 - Tratar as duas falhas globais fora do diff antes de considerar o aceite global verde. Não houve tentativa de corrigir agente/Windows nesta etapa.
 - Integrar E01/00035 e repetir as migrações no fixture da rodada. Não existe migração fictícia 00035 neste ramo.
 - Sem execução do alvo genérico integration, conforme esclarecimento do usuário: ele não executa esse fixture e iniciaria serviços não necessários.
@@ -62,4 +82,4 @@ A tabela cresce sem purga nesta etapa. E18 deve definir prazo de retenção, cap
 
 ## Fora de escopo e segurança
 
-Sem API HQ/QG, agente, salesingest, MSI, mudanças de política, deploy ou push. Não foi acessado ERP real, E:\crmf\db ou crmf-local-db-1. Migração aplicada somente no contêiner descartável próprio, nunca no ambiente real. A implementação está pronta no ramo; a validação global não está verde e a integração de execução Linux continua pendente.
+Sem API HQ/QG, agente, salesingest, MSI, mudanças de política, deploy ou push. Não foi acessado ERP real, E:\crmf\db ou crmf-local-db-1. Migração aplicada somente no contêiner descartável próprio, nunca no ambiente real. A implementação está no ramo; a integração Linux completa foi executada, mas a validação global não está verde, pelos resultados descritos acima.
