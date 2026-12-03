@@ -9,17 +9,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"strconv"
-	"unicode/utf8"
 
-	candidate "github.com/crmf/crmf/connectors/linxbig/sold-subset/v1"
 	"github.com/crmf/crmf/internal/batchmeta"
-	"github.com/crmf/crmf/internal/linxbig/soldcore"
-	"github.com/crmf/crmf/internal/linxbig/soldmap"
 	"github.com/crmf/crmf/internal/parquetenvelope"
 	"github.com/crmf/crmf/internal/salesbatch"
 	"github.com/crmf/crmf/internal/shared/rawsales"
-	"github.com/crmf/crmf/internal/storetime"
 	"github.com/parquet-go/parquet-go"
 )
 
@@ -76,21 +70,9 @@ func Decode(ctx context.Context, filial int32, a batchmeta.Announcement, data []
 	if e != nil || f.NumRows() != a.RowCount || f.Schema().String() != parquet.SchemaOf(rawsales.Row{}).String() {
 		return out, ErrBatch
 	}
-	metadata, e := candidate.Metadata()
+	mapper, e := newRowMapper(filial)
 	if e != nil {
 		return out, ErrBatch
-	}
-	mapper, e := soldmap.New(filial, "America/Sao_Paulo", metadata)
-	if e != nil {
-		return out, ErrBatch
-	}
-	clock, e := storetime.New("America/Sao_Paulo")
-	if e != nil {
-		return out, ErrBatch
-	}
-	names := make([]string, len(metadata.Columns))
-	for i, c := range metadata.Columns {
-		names[i] = c.Name
 	}
 	reader := parquet.NewGenericReader[rawsales.Row](f)
 	defer func() {
@@ -120,39 +102,17 @@ func Decode(ctx context.Context, filial int32, a batchmeta.Announcement, data []
 			return Decoded{}, ErrBatch
 		}
 		row := one[0]
-		cells := row.Cells()
-		for _, v := range cells {
-			if v != nil && (len(*v) > 128 || !utf8.ValidString(*v)) {
-				return Decoded{}, ErrBatch
-			}
-		}
-		if row.LocalTime == nil || row.Movement == nil || row.Product == nil {
+		mapped, e := mapper.mapRow(row)
+		if e != nil || mapped.day < a.WindowFrom || mapped.day > a.WindowTo {
 			return Decoded{}, ErrBatch
 		}
-		when, e := clock.Resolve(*row.LocalTime)
-		if e != nil || when.BusinessDate < a.WindowFrom || when.BusinessDate > a.WindowTo {
+		if seen[mapped.key] {
 			return Decoded{}, ErrBatch
 		}
-		movement, e := strconv.ParseInt(*row.Movement, 10, 64)
-		if e != nil || strconv.FormatInt(movement, 10) != *row.Movement {
-			return Decoded{}, ErrBatch
-		}
-		product, e := strconv.ParseInt(*row.Product, 10, 32)
-		if e != nil || strconv.FormatInt(product, 10) != *row.Product {
-			return Decoded{}, ErrBatch
-		}
-		key := "linxbig/movment/" + strconv.FormatInt(int64(filial), 10) + "/" + *row.Movement
-		if seen[key] {
-			return Decoded{}, ErrBatch
-		}
-		seen[key] = true
-		mapped, e := mapper.MapValues(names, cells[:])
-		if e != nil && !errors.Is(e, soldcore.ErrOutsideProfile) {
-			return Decoded{}, ErrBatch
-		}
+		seen[mapped.key] = true
 		result.rows = append(result.rows, row)
-		if e == nil {
-			result.items = append(result.items, mapped.Item)
+		if mapped.sold {
+			result.items = append(result.items, mapped.item)
 		}
 	}
 	if int64(len(result.rows)) != a.RowCount {

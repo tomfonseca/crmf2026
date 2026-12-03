@@ -336,6 +336,7 @@ func (p *Provisioner) grants(ctx context.Context, row control.ProvisionTenantRow
 		"GRANT USAGE ON SCHEMA " + schema + " TO " + role,
 		"GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA " + schema + " TO " + role,
 		"REVOKE ALL ON " + schema + ".goose_db_version FROM " + role,
+		"REVOKE UPDATE,DELETE,TRUNCATE ON " + schema + ".source_sale_row_changes FROM " + role,
 		"GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA " + schema + " TO " + role,
 		"REVOKE ALL ON SEQUENCE " + schema + ".goose_db_version_id_seq FROM " + role,
 		"ALTER DEFAULT PRIVILEGES IN SCHEMA " + schema + " GRANT SELECT,INSERT,UPDATE,DELETE ON TABLES TO " + role,
