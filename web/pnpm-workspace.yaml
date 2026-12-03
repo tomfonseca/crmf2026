@@ -1,3 +1,6 @@
 packages:
   - apps/*
   - packages/*
+# GHSA-ghv9-86vm-4v8m: reject vulnerable Windows batch spawning in ESLint's tree.
+overrides:
+  cross-spawn: 7.1.0
