@@ -9,5 +9,13 @@
   "scripts": {
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@crmf/api-client": "workspace:*",
+    "@crmf/ui": "workspace:*",
+    "@simplewebauthn/browser": "14.0.0"
+  },
+  "peerDependencies": {
+    "react": "18.3.1"
   }
 }

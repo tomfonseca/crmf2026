@@ -19,6 +19,15 @@ sql:
         out: internal/server/db/auth
         sql_package: pgx/v5
   - engine: postgresql
+    schema: migrations/tenant
+    queries: internal/server/db/tenant/queries
+    gen:
+      go:
+        package: tenant
+        omit_unused_structs: true
+        out: internal/server/db/tenant
+        sql_package: pgx/v5
+  - engine: postgresql
     schema: migrations/platform
     queries: internal/server/db/analytics/queries
     gen:

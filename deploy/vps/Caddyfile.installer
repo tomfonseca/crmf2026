@@ -1,0 +1,51 @@
+# Candidate only. Import at top level and `import installer_device_routes` in
+# the ingestion HTTPS site's explicit route BEFORE the human /v1/* matcher.
+# Activate only alongside control34 and DEVICE_INSTALLER_V1=1. No catch-all
+# device proxy, secret-bearing URL, auth bypass or agent/batch route expansion.
+(installer_device_routes) {
+ @installer_prevalidate {
+  method POST
+  path /v1/devices/install/prevalidate
+ }
+ handle @installer_prevalidate {
+  request_body {
+   max_size 128B
+  }
+  reverse_proxy 10.224.58.5:8080 {
+   transport http {
+    dial_timeout 2s
+    response_header_timeout 8s
+   }
+  }
+ }
+ @updater_observation {
+  method POST
+  path /v1/devices/updater/heartbeats
+ }
+ handle @updater_observation {
+  request_body {
+   max_size 8KB
+  }
+  reverse_proxy 10.224.58.5:8080 {
+   transport http {
+    dial_timeout 2s
+    response_header_timeout 8s
+   }
+  }
+ }
+ @updater_receipt {
+  method GET
+  path_regexp updater_receipt ^/v1/devices/updater/heartbeats/[0-9a-f-]{36}$
+ }
+ handle @updater_receipt {
+  request_body {
+   max_size 1B
+  }
+  reverse_proxy 10.224.58.5:8080 {
+   transport http {
+    dial_timeout 2s
+    response_header_timeout 8s
+   }
+  }
+ }
+}

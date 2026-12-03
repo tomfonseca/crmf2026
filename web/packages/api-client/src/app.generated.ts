@@ -4,6 +4,214 @@
  */
 
 export interface paths {
+    "/v1/hq/tenants/{id}/first-admin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Platform administrator only. Admission state/revision; never returns a proof or identity. */
+        get: operations["getFirstAdmin"];
+        put?: never;
+        /** @description Assisted FIRST network administrator only, separate identity. Requires platform MFA session created within 15 minutes, ready tenant, live plan/quota and expected revision. Initial revision 0 requires zero client grants. Renewal must match the original invited identity and invalidates the old proof. No DEV mail or identity adoption. Never auto-retry uncertain writes. */
+        post: operations["issueFirstAdmin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/first-admin/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Consume only a QG-assisted first-admin proof, atomically set the invited identity password and activate it. Does not log in, prove MFA, change grants or accept DEV invitations/reset tokens. */
+        post: operations["acceptFirstAdmin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dash/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Personal dashboard read model. Tenant, stores and ERP seller links come from the live session. No facts, colleagues, fake zeroes or demo fallback. Dates may be clamped per store timezone/history; decimals are strings. Projection/calendar rules remain explicitly unvalidated. */
+        get: operations["getDashReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Network administrator only. Tenant is derived exclusively from the live cookie owner. Ascending UUID cursor; at most 100 directory entries. No credential or session state. */
+        get: operations["listNetworkUsers"];
+        put?: never;
+        /** @description Development opt-in only, UUID@example.invalid destinations. Network admin only; tenant and quota come from live authorization. Atomically create invited identity, grants, 72-hour proof, encrypted pending delivery and audit. Never returns a token, session or delivery confirmation. Uncertain writes must not be retried automatically. */
+        post: operations["createNetworkInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/password/forgot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Queue only; no synchronous account lookup or delivery. Uniform 202 includes unknown/ineligible/rate-limited recipients. Global configuration/storage failures return 503 independently of account existence. Local capture is opt-in, disposable identities only. */
+        post: operations["requestRecoveryTenant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/auth/password/forgot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Platform recovery intake; same uniform acknowledgement and abuse controls as tenant. No cookie or MFA bypass. */
+        post: operations["requestRecoveryPlatform"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/password/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Consume a realm-bound one-use reset proof. Revoke all sessions/challenges, preserve factors, create no session. Issuance is not exposed by this endpoint. */
+        post: operations["resetPasswordTenant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/auth/password/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Platform realm reset proof only; never disables platform MFA or creates a session. */
+        post: operations["resetPasswordPlatform"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Current password required. Atomically revoke all sessions and challenges; preserve passkeys. No email reset. */
+        post: operations["changePasswordTenant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Own live sessions in this realm only, at most 100. IDs are references, never authentication tokens. */
+        get: operations["listSessionsTenant"];
+        put?: never;
+        post?: never;
+        delete: operations["endSessionTenant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Current password required. Atomically revoke all sessions and challenges; preserve passkeys. No email reset. */
+        post: operations["changePasswordPlatform"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/me/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Own live sessions in this realm only, at most 100. IDs are references, never authentication tokens. */
+        get: operations["listSessionsPlatform"];
+        put?: never;
+        post?: never;
+        delete: operations["endSessionPlatform"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -53,7 +261,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/auth/mfa": {
+    "/v1/auth/passkey": {
         parameters: {
             query?: never;
             header?: never;
@@ -63,7 +271,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** @description Realm-bound authentication; mutations require the allowed Origin and X-CRMF-Request header. */
-        post: operations["mfaTenant"];
+        post: operations["passkeyTenant"];
         delete?: never;
         options?: never;
         head?: never;
@@ -87,7 +295,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/me/mfa": {
+    "/v1/me/passkey": {
         parameters: {
             query?: never;
             header?: never;
@@ -138,7 +346,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/hq/auth/mfa": {
+    "/v1/hq/auth/passkey": {
         parameters: {
             query?: never;
             header?: never;
@@ -148,7 +356,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** @description Realm-bound authentication; mutations require the allowed Origin and X-CRMF-Request header. */
-        post: operations["mfaPlatform"];
+        post: operations["passkeyPlatform"];
         delete?: never;
         options?: never;
         head?: never;
@@ -172,7 +380,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/hq/me/mfa": {
+    "/v1/hq/me/passkey": {
         parameters: {
             query?: never;
             header?: never;
@@ -206,25 +414,719 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/hq/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPlans"];
+        put?: never;
+        post: operations["createPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/plans/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updatePlan"];
+        post?: never;
+        delete: operations["deletePlan"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/tenants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listNetworks"];
+        put?: never;
+        post: operations["createNetwork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/tenants/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retryNetwork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listHQStores"];
+        put?: never;
+        post: operations["createHQStore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/stores/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHQStore"];
+        put: operations["updateHQStore"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/stores/{id}/pairing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHQPairing"];
+        put?: never;
+        post: operations["issueHQPairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/stores/{id}/pairing/{pairing_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["revokeHQPairing"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/stores/{id}/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Registration metadata only, not collection/heartbeat telemetry. Support may read; no public key, hash or secret. */
+        get: operations["listHQStoreDevices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/stores/{id}/devices/{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description MFA platform administrator revokes exactly this device atomically; clears challenges/sessions and audits. Allowed for suspended networks/inactive stores. Does not revoke pairing codes. Already revoked returns 409; never revokes a replacement by alias. */
+        delete: operations["revokeHQStoreDevice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/stores/{id}/enrollments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listHQDeviceRegistrations"];
+        put?: never;
+        post: operations["createHQDeviceRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/stores/{id}/enrollments/{device_id}/pairing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHQDevicePairing"];
+        put?: never;
+        /** @description Platform admin MFA only. CAS against original invitation and store revision. Atomically retire old proof and bind a new immutable proof to the SAME pending device. Never changes device identity, source binding, profile or a paired key. No automatic write retry after uncertainty. */
+        post: operations["renewHQDevicePairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/stores/{id}/enrollments/{device_id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHQDeviceSetupProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/companies/{cnpj}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["lookupCompany"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/tenants/{id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateNetworkProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        FirstAdminState: {
+            /** @enum {string} */
+            state: "not_issued" | "pending" | "accepted";
+            /** Format: int32 */
+            revision: number;
+        };
+        FirstAdminInput: {
+            name: string;
+            email: string;
+            /** Format: int32 */
+            expected_revision: number;
+        };
+        FirstAdminReceipt: {
+            token: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: int32 */
+            revision: number;
+        };
+        DashDay: {
+            date: string;
+            /** @enum {string} */
+            coverage: "partial" | "complete";
+            coverage_from: string;
+            coverage_until: string;
+            data_as_of: string;
+            store_net: string | null;
+            store_coupons: string | null;
+            net: string | null;
+            quantity: string | null;
+            coupons: string | null;
+            cost: string | null;
+        };
+        DashGroup: {
+            group_key: string | null;
+            label: string | null;
+            net: string;
+            quantity: string;
+            data_as_of: string;
+        };
+        DashTarget: {
+            from: string;
+            to: string;
+            amount: string;
+            /** @enum {string} */
+            validation: "unvalidated" | "complete" | "unavailable";
+            group_key?: string | null;
+        };
+        /** @description Operator-selected prototype batch; store totals, not personal KPIs or full-day coverage. */
+        ReceivedSales: {
+            data_as_of?: string;
+            /** @enum {string} */
+            state: "processed_unvalidated" | "unavailable";
+            /** Format: uuid */
+            batch_id: string;
+            date: string;
+            gross: string;
+            discount: string;
+            net: string;
+            quantity: string;
+            coupons: string;
+        };
+        DashStore: {
+            received_sales?: components["schemas"]["ReceivedSales"];
+            /** Format: uuid */
+            id: string;
+            name: string;
+            timezone: string;
+            today: string;
+            from: string;
+            to: string;
+            seller_linked: boolean;
+            /** @enum {string} */
+            status: "not_received" | "seller_link_missing" | "unvalidated" | "invalid" | "partial" | "complete";
+            /** @enum {string|null} */
+            sales_state: "not_received" | "received" | "processed" | "invalid" | null;
+            /** @enum {string|null} */
+            sales_validation: "unvalidated" | "complete" | "unavailable" | null;
+            days: components["schemas"]["DashDay"][];
+            groups: components["schemas"]["DashGroup"][];
+            targets: components["schemas"]["DashTarget"][];
+            group_targets: components["schemas"]["DashTarget"][];
+        };
+        DashMetrics: {
+            /** @enum {string} */
+            status: "not_received" | "partial" | "complete";
+            net: string | null;
+            store_net: string | null;
+            coupons: string | null;
+            quantity: string | null;
+            ticket: string | null;
+            units_per_coupon: string | null;
+            store_ticket: string | null;
+            store_coupons: string | null;
+            coupon_share: string | null;
+            share: string | null;
+            cmv: string | null;
+            target: string | null;
+            attainment: string | null;
+            remaining: string | null;
+            data_as_of: string | null;
+        };
+        DashMonth: components["schemas"]["DashMetrics"] & {
+            month: string;
+        };
+        DashGoal: {
+            /** Format: uuid */
+            store_id: string;
+            store_name: string;
+            group_key: string | null;
+            label: string | null;
+            /** @enum {string} */
+            status: "not_received" | "unavailable" | "partial" | "complete";
+            net: string | null;
+            quantity: string | null;
+            target: string | null;
+            attainment: string | null;
+            remaining: string | null;
+            share: string | null;
+        };
+        DashStoreOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            timezone: string;
+            today: string;
+        };
+        DashReport: {
+            /** @enum {string} */
+            metric_basis?: "store";
+            store_options: components["schemas"]["DashStoreOption"][];
+            metrics: components["schemas"]["DashMetrics"];
+            series: components["schemas"]["DashMonth"][];
+            goals: components["schemas"]["DashGoal"][];
+            export_allowed: boolean;
+            /** Format: uuid */
+            user_id: string;
+            from: string;
+            to: string;
+            /** @enum {string} */
+            projection_status: "unvalidated";
+            stores: components["schemas"]["DashStore"][];
+        };
+        InvitationInput: {
+            email: string;
+            name: string;
+            grants: components["schemas"]["NetworkUserGrant"][];
+        };
+        InvitationReceipt: {
+            /** Format: uuid */
+            user_id: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** @enum {string} */
+            delivery_status: "pending";
+        };
+        NetworkUserGrant: {
+            /** @enum {string} */
+            role: "network_admin" | "store_manager" | "employee";
+            /** Format: uuid */
+            store_id?: string;
+            seller_code?: string;
+        };
+        NetworkUser: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            name: string;
+            /** @enum {string} */
+            status: "invited" | "active" | "disabled";
+            /** Format: date-time */
+            created_at: string;
+            grants: components["schemas"]["NetworkUserGrant"][];
+        };
+        NetworkUserPage: {
+            items: components["schemas"]["NetworkUser"][];
+            /** Format: uuid */
+            next_cursor?: string;
+        };
+        RecoveryRequestInput: {
+            email: string;
+        };
+        PasswordResetInput: {
+            token: string;
+            new_password: string;
+        };
+        PasswordChangeInput: {
+            current_password: string;
+            new_password: string;
+        };
+        EndSessionInput: {
+            /** Format: uuid */
+            session_id: string;
+        };
+        OwnSession: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_seen_at: string;
+            /** Format: date-time */
+            idle_expires_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            current: boolean;
+            mfa_verified: boolean;
+        };
+        SessionPage: {
+            items: components["schemas"]["OwnSession"][];
+            /** Format: uuid */
+            next_cursor?: string;
+        };
+        DeviceRegistration: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            store_id: string;
+            name: string;
+            /** @enum {string} */
+            status: "pending" | "paired" | "active" | "cancelled" | "revoked";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            paired_at?: string;
+            /** Format: date-time */
+            pairing_expires_at?: string;
+            agent_version?: string;
+            /** Format: date-time */
+            last_contact_at?: string;
+            inventory?: components["schemas"]["MachineInventory"];
+        };
+        MachineInventory: {
+            /** @enum {integer} */
+            schema_version: 1;
+            os: {
+                name: string;
+                version: string;
+                /** @enum {string} */
+                architecture: "amd64" | "386";
+            } | null;
+            processor: {
+                model: string | null;
+                physical_cores: number | null;
+                logical_processors: number;
+            } | null;
+            /** Format: int64 */
+            memory_bytes: number | null;
+            volumes: {
+                unit: string;
+                /** Format: int64 */
+                total_bytes: number;
+                /** Format: int64 */
+                used_bytes: number;
+                /** Format: int64 */
+                free_bytes: number;
+            }[] | null;
+        };
+        DeviceRegistrationPage: {
+            items: components["schemas"]["DeviceRegistration"][];
+            /** Format: uuid */
+            next_cursor?: string;
+            email_available: boolean;
+        };
+        DeviceEnrollmentInput: {
+            name: string;
+            /** Format: int32 */
+            store_version: number;
+            send_email: boolean;
+            copy_network: boolean;
+            /**
+             * Format: int32
+             * @description Filial ERP explicitamente indicada pelo administrador central. Imutável na reserva; não inferida pelo código comercial da loja. Omissão preserva o formato legado sem vínculo de origem.
+             */
+            source_store?: number;
+        };
+        DevicePairingMetadata: {
+            /** Format: uuid */
+            device_id: string;
+            /** Format: uuid */
+            pairing_id: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        DevicePairingRenewalInput: {
+            /** Format: uuid */
+            previous_pairing_id: string;
+            /** Format: int32 */
+            store_version: number;
+        };
+        DeviceEnrollmentReceipt: {
+            device: components["schemas"]["DeviceRegistration"];
+            code: string;
+            /** @enum {string} */
+            delivery_status: "not_requested" | "accepted" | "unconfirmed";
+        };
+        /** @description Schema 1 sem source_store; schema 2 exige source_store. Perfil não secreto é uma asserção de configuração, não uma assinatura nem autorização de captura. */
+        DeviceSetupProfile: {
+            /** @enum {integer} */
+            schema_version: 1 | 2;
+            /** Format: int32 */
+            source_store?: number;
+            /** Format: uuid */
+            expected_device_id: string;
+            /** Format: uuid */
+            expected_tenant_id: string;
+            /** Format: uuid */
+            expected_store_id: string;
+            device_name: string;
+            store_name: string;
+            network_name: string;
+            /** Format: uri */
+            origin: string;
+            /**
+             * Format: uri
+             * @description Omitido durante instalação assistida sem distribuidor aprovado. A ausência não autoriza fallback de instalador.
+             */
+            download_url?: string;
+            timezone: string;
+            /** @enum {string} */
+            erp: "linx_big";
+            interval_seconds: number;
+        };
+        StoreDevice: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            store_id: string;
+            /** @enum {string} */
+            status: "active" | "revoked";
+            /** Format: date-time */
+            paired_at: string;
+            /** Format: date-time */
+            revoked_at?: string;
+        };
+        PairingMetadata: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            store_id: string;
+            /** @enum {string} */
+            status: "pending" | "used" | "revoked" | "expired" | "invalidated";
+            /** Format: date-time */
+            expires_at: string;
+        };
+        HQStoreFields: {
+            code: string;
+            name: string;
+            /** @description Mandatory canonical store CNPJ on writes; empty only for preserved legacy incomplete records. */
+            cnpj: string;
+            city: string;
+            uf: string;
+            timezone: string;
+            /** @enum {string} */
+            erp: "linx_big";
+            /** @enum {string} */
+            status: "active" | "inactive";
+        };
+        HQStoreInput: components["schemas"]["HQStoreFields"] & {
+            /** Format: uuid */
+            tenant_id: string;
+        };
+        HQStoreUpdate: components["schemas"]["HQStoreFields"] & {
+            /** Format: int32 */
+            version: number;
+        };
+        HQStore: components["schemas"]["HQStoreFields"] & {
+            received_sales?: components["schemas"]["ReceivedSales"];
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tenant_id: string;
+            network_name: string;
+            network_slug: string;
+            /** Format: int32 */
+            version: number;
+        };
+        NetworkProfileInput: {
+            display_name: string;
+            registered_name: string;
+            city: string;
+            uf: string;
+            contact_name: string;
+            contact_email: string;
+            default_timezone: string;
+            billing_customer_id: string;
+        };
+        NetworkProfile: {
+            data: components["schemas"]["NetworkProfileInput"];
+            /** Format: int32 */
+            version: number;
+        };
+        NetworkInput: {
+            slug: string;
+            legal_name: string;
+            /** @description Optional legacy network document. Fiscal identity is required per store. */
+            cnpj?: string;
+            /** Format: uuid */
+            plan_id: string;
+            profile?: components["schemas"]["NetworkProfileInput"];
+        };
+        Network: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            legal_name: string;
+            cnpj: string;
+            /** Format: uuid */
+            plan_id: string;
+            plan_name: string;
+            /** @enum {string} */
+            status: "trial" | "active" | "suspended" | "cancelled";
+            /** @enum {string} */
+            provision_status: "queued" | "preparing" | "ready" | "failed";
+            /** Format: int64 */
+            schema_version: number;
+            /** Format: int32 */
+            generation: number;
+            profile?: components["schemas"]["NetworkProfile"];
+        };
+        PlanFields: {
+            name: string;
+            /** Format: int32 */
+            price_cents: number;
+            active: boolean;
+            /** Format: int32 */
+            sync_interval_seconds: number;
+            /** Format: int32 */
+            history_months: number;
+            /** Format: int32 */
+            max_stores: number | null;
+            /** Format: int32 */
+            max_users: number | null;
+            modules: ("core" | "realtime" | "export" | "pulse")[];
+        };
+        PlanInput: components["schemas"]["PlanFields"] & {
+            code?: string;
+        };
+        PlanUpdate: components["schemas"]["PlanFields"] & {
+            /** Format: int32 */
+            version: number;
+        };
+        Plan: components["schemas"]["PlanInput"] & {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            version: number;
+        };
         LoginInput: {
             email: string;
             password: string;
         };
-        MFAInput: {
-            code: string;
+        PasskeyInput: {
+            /** @description Serialized WebAuthn credential JSON or an explicit single-use recovery code; never a TOTP */
+            response: string;
         };
         EnrollmentInput: {
             password: string;
         };
         AuthOutcome: {
             /** @enum {string} */
-            status: "authenticated" | "mfa_required" | "enrollment_required";
-            /** @description Secret provisioning URI; show once */
-            enrollment_uri?: string;
+            status: "authenticated" | "passkey_required" | "enrollment_required";
+            /** @description JSON-serialized WebAuthn creation or request options; ephemeral and realm-bound */
+            public_key?: string;
             /** @description One-time enrollment response only */
             recovery_codes?: string[];
         };
@@ -254,7 +1156,26 @@ export interface components {
             status: number;
         };
     };
-    responses: never;
+    responses: {
+        /** @description Network request rejected or unavailable */
+        NetworkProblem: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Invalid input (400), unauthenticated (401), forbidden (403), missing (404), stale/duplicate/in-use (409) or unavailable (503) */
+        CatalogError: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+    };
     parameters: {
         CRMFRequest: "1";
     };
@@ -264,6 +1185,532 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getFirstAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current admission state, not a client session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstAdminState"];
+                };
+            };
+            /** @description Rejected or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    issueFirstAdmin: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirstAdminInput"];
+            };
+        };
+        responses: {
+            /** @description One-time proof returned once for private assisted transfer; no email or session */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstAdminReceipt"];
+                };
+            };
+            /** @description Rejected or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    acceptFirstAdmin: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetInput"];
+            };
+        };
+        responses: {
+            /** @description Admission accepted. Continue with ordinary login and required MFA. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid proof, password policy, rate limit or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getDashReport: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                store?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized store snapshots including truthful missing-data states */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashReport"];
+                };
+            };
+            /** @description Rejected or unavailable, never a synthetic success */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listNetworkUsers: {
+        parameters: {
+            query?: {
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized network directory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkUserPage"];
+                };
+            };
+            /** @description Authentication, authorization, contract or storage failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createNetworkInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationInput"];
+            };
+        };
+        responses: {
+            /** @description Created with delivery pending, not delivered */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationReceipt"];
+                };
+            };
+            /** @description Request rejected or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    requestRecoveryTenant: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoveryRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Uniform acknowledgement, not confirmation of an account or delivery */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request or globally unavailable intake */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    requestRecoveryPlatform: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoveryRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Uniform acknowledgement only */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request or globally unavailable intake */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resetPasswordTenant: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetInput"];
+            };
+        };
+        responses: {
+            /** @description Password reset; browser cookies cleared; fresh login and any required MFA remain necessary */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid proof, password policy, abuse limit or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resetPasswordPlatform: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetInput"];
+            };
+        };
+        responses: {
+            /** @description Password reset; fresh password plus passkey login required */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid proof, password policy, abuse limit or unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changePasswordTenant: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChangeInput"];
+            };
+        };
+        responses: {
+            /** @description Password changed; all sessions revoked and browser cookies cleared */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request rejected or service unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listSessionsTenant: {
+        parameters: {
+            query?: {
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Live session metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionPage"];
+                };
+            };
+            /** @description Request rejected or service unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    endSessionTenant: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndSessionInput"];
+            };
+        };
+        responses: {
+            /** @description Own session revoked (idempotent); cookies cleared if current */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request rejected or service unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changePasswordPlatform: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChangeInput"];
+            };
+        };
+        responses: {
+            /** @description Password changed; all sessions revoked and browser cookies cleared */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request rejected or service unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listSessionsPlatform: {
+        parameters: {
+            query?: {
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Live session metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionPage"];
+                };
+            };
+            /** @description Request rejected or service unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    endSessionPlatform: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndSessionInput"];
+            };
+        };
+        responses: {
+            /** @description Own session revoked (idempotent); cookies cleared if current */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request rejected or service unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     healthz: {
         parameters: {
             query?: never;
@@ -348,7 +1795,7 @@ export interface operations {
             };
         };
     };
-    mfaTenant: {
+    passkeyTenant: {
         parameters: {
             query?: never;
             header: {
@@ -359,7 +1806,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MFAInput"];
+                "application/json": components["schemas"]["PasskeyInput"];
             };
         };
         responses: {
@@ -511,7 +1958,7 @@ export interface operations {
             };
         };
     };
-    mfaPlatform: {
+    passkeyPlatform: {
         parameters: {
             query?: never;
             header: {
@@ -522,7 +1969,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MFAInput"];
+                "application/json": components["schemas"]["PasskeyInput"];
             };
         };
         responses: {
@@ -637,6 +2084,635 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+        };
+    };
+    listPlans: {
+        parameters: {
+            query?: {
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 100 plans in stable code order; support is read-only */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Plan"][];
+                        next_cursor?: string;
+                    };
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    createPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanInput"];
+            };
+        };
+        responses: {
+            /** @description Plan persisted and audited; platform_admin only */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    updatePlan: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanUpdate"];
+            };
+        };
+        responses: {
+            /** @description Plan updated and audited; stale version is rejected with 409 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    deletePlan: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int32 */
+                    version: number;
+                    /** @description Exact plan code */
+                    confirmation: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Unsubscribed plan deleted and audited */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    listNetworks: {
+        parameters: {
+            query?: {
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bounded network page with confirmed provisioning status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Network"][];
+                        next_cursor?: string;
+                    };
+                };
+            };
+            default: components["responses"]["NetworkProblem"];
+        };
+    };
+    createNetwork: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NetworkInput"];
+            };
+        };
+        responses: {
+            /** @description Reserved network and durable job, or exact existing request */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Network"];
+                };
+            };
+            default: components["responses"]["NetworkProblem"];
+        };
+    };
+    retryNetwork: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int32 */
+                    generation: number;
+                };
+            };
+        };
+        responses: {
+            /** @description A new attempt for the same network, never a second tenant */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Network"];
+                };
+            };
+            default: components["responses"]["NetworkProblem"];
+        };
+    };
+    listHQStores: {
+        parameters: {
+            query?: {
+                after?: string;
+                tenant_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bounded configuration catalog; no telemetry claims */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["HQStore"][];
+                        /** Format: uuid */
+                        next_cursor?: string;
+                    };
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    createHQStore: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HQStoreInput"];
+            };
+        };
+        responses: {
+            /** @description Store reserved within locked live plan quota and audited */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HQStore"];
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    getHQStore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Checked store identity and configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HQStore"];
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    updateHQStore: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HQStoreUpdate"];
+            };
+        };
+        responses: {
+            /** @description Configuration updated with checked revision; identity cannot move network */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HQStore"];
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    getHQPairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Latest code metadata only, never the code or digest. Empty object means no issued code. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        current?: components["schemas"]["PairingMetadata"];
+                    };
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    issueHQPairing: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int32 */
+                    store_version: number;
+                    /** @description Latest code UUID or empty string for none. Compare-and-swap */
+                    previous_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Code shown once, valid 72 hours; five issues per operator/minute and one per store/minute. No M3 redemption endpoint implied. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        current: components["schemas"]["PairingMetadata"];
+                        code: string;
+                    };
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    revokeHQPairing: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path: {
+                id: string;
+                pairing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unused code revoked and audited */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    listHQStoreDevices: {
+        parameters: {
+            query?: {
+                after?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 100 device records; empty array means no registered devices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["StoreDevice"][];
+                        /** Format: uuid */
+                        next_cursor?: string;
+                    };
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    revokeHQStoreDevice: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path: {
+                id: string;
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exact device revoked; no response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    listHQDeviceRegistrations: {
+        parameters: {
+            query?: {
+                after?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Registered and pending devices; no pairing secrets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceRegistrationPage"];
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    createHQDeviceRegistration: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceEnrollmentInput"];
+            };
+        };
+        responses: {
+            /** @description Device reserved and one-time code shown once; delivery failure does not undo registration */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceEnrollmentReceipt"];
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    getHQDevicePairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current invitation metadata for the same pending reservation; never its code or hash */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevicePairingMetadata"];
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    renewHQDevicePairing: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path: {
+                id: string;
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DevicePairingRenewalInput"];
+            };
+        };
+        responses: {
+            /** @description Same device, fresh single-use code shown only in this response; original proof preserved and invalidated */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceEnrollmentReceipt"];
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    getHQDeviceSetupProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Nonsecret setup profile, never a password or pairing code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceSetupProfile"];
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    lookupCompany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cnpj: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public company suggestions only; not fiscal verification */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkProfileInput"];
+                };
+            };
+            default: components["responses"]["NetworkProblem"];
+        };
+    };
+    updateNetworkProfile: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NetworkProfile"];
+            };
+        };
+        responses: {
+            /** @description Commercial metadata saved and audited */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkProfile"];
+                };
+            };
+            default: components["responses"]["NetworkProblem"];
         };
     };
 }

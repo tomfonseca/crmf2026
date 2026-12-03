@@ -55,7 +55,7 @@ func newSessionFixture(t *testing.T) *sessionFixture {
 	if err != nil {
 		t.Fatal("seed tenant: ", err)
 	}
-	_, err = admin.Exec(ctx, "INSERT INTO core.stores (id,tenant_id,code,name,status) VALUES ($1,$2,'fixture','Synthetic store','active')", f.store, f.tenant)
+	_, err = admin.Exec(ctx, "INSERT INTO core.stores (id,tenant_id,code,name,status,cnpj) VALUES ($1,$2,'fixture','Synthetic store','active','00000000000191')", f.store, f.tenant)
 	if err != nil {
 		t.Fatal("seed store: ", err)
 	}

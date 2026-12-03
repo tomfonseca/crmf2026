@@ -1,0 +1,17 @@
+# Explicit pre-tenant QG capability. Never used as a failure fallback.
+services:
+  api:
+    environment:
+      RUNTIME_PROFILE: pilot-control
+      DASH_CREDENTIALS_FILE: ""
+    volumes: !override
+      - type: bind
+        source: ${CRMF_API_PGPASS_FILE:?Private bounded API credentials}
+        target: /run/secrets/api.pgpass
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CRMF_AUTH_PROJECTION_FILE:?Explicit per-process auth projection}
+        target: /run/secrets/auth-key.json
+        read_only: true
+        bind: {create_host_path: false}

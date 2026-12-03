@@ -1,11 +1,16 @@
 name: Windows foundation
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - cmd/agent/**
       - cmd/updater/**
       - internal/shared/**
       - internal/agent/**
+      - internal/linxbig/**
+      - internal/storetime/**
+      - internal/salesbatch/**
+      - connectors/linxbig/**
       - internal/updater/**
       - installer/**
       - scripts/tasks.py

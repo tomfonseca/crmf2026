@@ -4,6 +4,128 @@
  */
 
 export interface paths {
+    "/v1/devices/install/prevalidate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Non-consuming observation of an active QG reservation with explicit ERP binding. Shared proof/IP/global rate limits. Never consumes a code, creates a device, extends expiration or permits skipping Pair revalidation. Explicit DEVICE_INSTALLER_V1 capability only. */
+        post: operations["prevalidateInstallation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/updater/heartbeats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Updater presence and privileged installer assertions only, not agent health or ERP verification. At most8192 request bytes. Persist original observation before one POST; reconcile an uncertain outcome by GET, never by write replay. Receipts commit before acknowledgment. Twelve new observations per minute per device. Explicit DEVICE_INSTALLER_V1 capability and control34 only. */
+        post: operations["observeUpdaterInstallation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/updater/heartbeats/{observation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authenticated original-observation reconciliation under the current live device binding. No request body/selectors. A generic404 is not absence proof; versioned negatives are issued only after a successful scoped database transaction. Receipt history is not pruned. */
+        get: operations["inspectUpdaterInstallationReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/capture-authorization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Explicit server-pinned first-cycle day, source filial and original device binding. Requires live admission and an unoccupied tenant ledger day. No source-clock inference, continuous scheduling or deletion authority. Absent window is denied. */
+        get: operations["getCaptureAuthorization"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/batches/{id}/processing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["RawID"];
+            };
+            cookie?: never;
+        };
+        /** @description Consult original raw bytes and tenant processing ledger without importing SQL. processed=false does not authorize repeating an uncertain POST. */
+        get: operations["inspectReceivedSalesProcessing"];
+        put?: never;
+        /** @description Single explicit processing attempt on original authenticated received bytes. Restricted tenant pool and immutable filial binding. No body/selectors. Persist intent before POST; uncertainty only permits GET consultation, never automatic SQL replay. */
+        post: operations["processReceivedSales"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Isolated observation-only v1; NOT mounted in published routers. Live device/session binding, PostgreSQL server clock (not ERP time), plan interval including overrides or null when unavailable. Capture/connector/commands disabled. No cookies, selectors or body. Digest detects change, not signature/admission. */
+        get: operations["getDeviceOperationalConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Minimal presence/build/arch observation, not full telemetry or installed update health. Database cadence at least60 seconds; available during billing pause with live identity. Single new observation; lost response never authorizes POST replay or enrollment. No commands in v1. */
+        post: operations["observeDeviceHeartbeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -20,23 +142,732 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/devices/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description QG-issued one-use code plus Ed25519 proof of possession. Machine-only, no cookies/Origin/Authorization/query. Handler exists but production wiring/signing custody are not enabled. */
+        post: operations["pairDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/pair-state/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Explicit uncertain-enrollment check with the ORIGINAL public key. Shared challenge budgets, fresh 60-second nonce. No binding disclosed here. Failure is not evidence that Pair did not commit; NEVER automatically retry Pair or generate another key. */
+        post: operations["challengePairState"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/pair-state/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Fresh one-use original-key proof confirms only a currently active unambiguous binding. No pairing code, mutation of enrollment, JWT, browser session or batch admission. Lost response permits another explicit state challenge, never blind re-pairing. */
+        post: operations["confirmPairState"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Independent hash-only nonce, 60 seconds, at most five live challenges. Machine-only transport. */
+        post: operations["challengeDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description One-use domain-bound Ed25519 proof. JWT identity is not batch admission; live store/plan/grace checks are separate. */
+        post: operations["exchangeDeviceToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Isolated raw-conservation profile, NOT analytical admission. Persist the request UUID before POST. Duplicate requests return 409; resolve a lost response with by-request, never automatic POST replay. One operator-selected connector label, active/trialing ready tenant/core module and active SP store; hot=today or cold=yesterday, single day, 4 MiB maximum. No historical lookback. No cookies, Origin, Referer, query selectors or content encoding. */
+        post: operations["reserveRawBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/batches/by-request/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Resolve an uncertain reservation using the ORIGINAL persisted request UUID. Live device binding only; no caller-selected tenant/store. No request body/query. */
+        get: operations["inspectRawBatchByRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/batches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Recheck registry, receipt and full file hash. Billing suspension does not hide existing state. Missing bytes during uploading do NOT authorize replay. No request body/query. */
+        get: operations["inspectRawBatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/batches/{id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description ONE streaming attempt; Content-Length required, 1..4194304 bytes. Exact announced size and SHA-256 required, opaque bytes only. Persist uploading before reading the body; failure never resets reserved. On uncertain result retain the sealed local batch and GET state. Never retry PUT automatically. No Content-Encoding, Range/resume, browser credentials or query selectors. */
+        put: operations["uploadRawBatch"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/batches/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Explicitly reconcile a sealed receipt after an uncertain DB finish. Rechecks live admission, immutable binding, size and hash; no body/query. Never reconstructs a partial upload or promotes an orphan. */
+        post: operations["completeRawBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        InstallationDestination: {
+            /** @enum {string} */
+            protocol: "installer-preflight/v1";
+            /** Format: uuid */
+            device_id: string;
+            /** Format: uuid */
+            tenant_id: string;
+            /** Format: uuid */
+            store_id: string;
+            network_name: string;
+            store_name: string;
+            device_name: string;
+            /** @enum {string} */
+            erp: "linx_big";
+            /** @enum {string} */
+            timezone: "America/Sao_Paulo";
+            /** Format: int32 */
+            source_store: number;
+            /** Format: int32 */
+            hot_interval_seconds: number;
+            /** Format: date-time */
+            server_time: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        UpdaterInstallationHeartbeat: {
+            /** @enum {string} */
+            protocol: "updater-heartbeat/v1";
+            /** @enum {string} */
+            component: "updater";
+            /** Format: uuid */
+            observation_id: string;
+            /** Format: uuid */
+            installation_id: string;
+            /** Format: uuid */
+            device_id: string;
+            /** Format: uuid */
+            tenant_id: string;
+            /** Format: uuid */
+            store_id: string;
+            /** Format: int64 */
+            sequence: number;
+            /** Format: int64 */
+            revision: number;
+            updater_version: string;
+            /** @enum {string} */
+            stage: "awaiting_database" | "database_verified" | "agent_registered" | "complete";
+            /** @enum {string} */
+            state: "installing" | "interrupted" | "complete";
+            inventory: components["schemas"]["InstallationInventory"];
+        };
+        UpdaterInstallationReceipt: {
+            /** @enum {string} */
+            protocol: "updater-heartbeat/v1";
+            /** @enum {string} */
+            component: "updater";
+            /** Format: uuid */
+            observation_id: string;
+            /** Format: uuid */
+            installation_id: string;
+            /** Format: uuid */
+            device_id: string;
+            /** Format: uuid */
+            tenant_id: string;
+            /** Format: uuid */
+            store_id: string;
+            /** Format: int64 */
+            sequence: number;
+            heartbeat_sha256: string;
+            /** Format: date-time */
+            server_time: string;
+        };
+        MissingUpdaterObservation: {
+            /** @enum {string} */
+            protocol: "updater-heartbeat/v1";
+            /** @enum {string} */
+            component: "updater";
+            /** Format: uuid */
+            observation_id: string;
+            /** Format: uuid */
+            device_id: string;
+            /** Format: uuid */
+            tenant_id: string;
+            /** Format: uuid */
+            store_id: string;
+            /** @enum {boolean} */
+            absent: true;
+        };
+        InstallationInventory: {
+            /** @enum {integer} */
+            schema_version: 1;
+            os: {
+                name: string;
+                version: string;
+                /** @enum {string} */
+                architecture: "amd64" | "386";
+            } | null;
+            processor: {
+                model: string | null;
+                physical_cores: number | null;
+                logical_processors: number;
+            } | null;
+            /** Format: int64 */
+            memory_bytes: number | null;
+            volumes: {
+                unit: string;
+                /** Format: int64 */
+                total_bytes: number;
+                /** Format: int64 */
+                used_bytes: number;
+                /** Format: int64 */
+                free_bytes: number;
+            }[] | null;
+        };
+        CaptureAuthorization: {
+            /** Format: uuid */
+            device_id: string;
+            /** Format: uuid */
+            tenant_id: string;
+            /** Format: uuid */
+            store_id: string;
+            /** Format: int32 */
+            source_store: number;
+            /** Format: date */
+            day: string;
+            /** @enum {string} */
+            track: "hot" | "cold";
+            /** @enum {string} */
+            connector: "linxbig-sold-map-v1";
+        };
+        SalesProcessingReceipt: {
+            receipt: components["schemas"]["RawReceptionStatus"];
+            processed: boolean;
+            /** @enum {boolean} */
+            deletion_authorized: false;
+        };
+        DeviceHeartbeat: components["schemas"]["DeviceHeartbeatV1"] | components["schemas"]["DeviceHeartbeatV2"];
+        DeviceHeartbeatV2: {
+            /** @enum {integer} */
+            schema_version: 2;
+            agent_version: string;
+            /** @enum {string} */
+            arch: "amd64" | "386";
+            telemetry: components["schemas"]["DeviceTelemetry"];
+        };
+        DeviceTelemetry: {
+            windows_version: string | null;
+            updater_version: string | null;
+            /** @enum {unknown|null} */
+            connector_version: null;
+            /** @enum {unknown|null} */
+            erp_version: null;
+            /** @enum {unknown|null} */
+            db_reachable: null;
+            /** @enum {unknown|null} */
+            streams: null;
+            disk: components["schemas"]["DeviceDiskUsage"];
+            spool: components["schemas"]["DeviceSpoolUsage"];
+        };
+        DeviceDiskUsage: {
+            /** Format: int64 */
+            total_bytes: number;
+            /** Format: int64 */
+            free_bytes: number;
+            /** Format: int64 */
+            available_bytes: number;
+        } | null;
+        DeviceSpoolUsage: {
+            /** Format: int64 */
+            total_bytes: number;
+            /** Format: int64 */
+            artifact_bytes: number;
+            lots: number;
+            reading: number;
+            ready: number;
+            abandoned: number;
+            prepared: number;
+            uncertain: number;
+            raw_received: number;
+        } | null;
+        DeviceHeartbeatV1: {
+            /** @enum {integer} */
+            schema_version: 1;
+            /** @description dev or numeric major.minor.patch with each component at most65535; observational only */
+            agent_version: string;
+            /** @enum {string} */
+            arch: "amd64" | "386";
+        };
+        DeviceOperationalConfig: {
+            /** @enum {integer} */
+            schema_version: 1;
+            /** Format: uuid */
+            device_id: string;
+            /** Format: uuid */
+            tenant_id: string;
+            /** Format: uuid */
+            store_id: string;
+            config_version: string;
+            /**
+             * Format: date-time
+             * @description PostgreSQL control-plane clock, canonical UTC, never ERP business date
+             */
+            server_time: string;
+            /**
+             * Format: date-time
+             * @description Current original session expiry; not Windows-clock authority
+             */
+            session_expires_at: string;
+            /** @description Configured plan/override interval or null; never capture admission */
+            hot_interval_seconds: number | null;
+            /** @enum {integer} */
+            heartbeat_interval_seconds: 60;
+            /** @enum {boolean} */
+            capture_authorized: false;
+            /** @enum {boolean} */
+            connector_available: false;
+            commands: string[];
+        };
+        RawReceptionStatus: {
+            /** Format: uuid */
+            device_id: string;
+            /** Format: uuid */
+            tenant_id: string;
+            /** Format: uuid */
+            store_id: string;
+            /** Format: uuid */
+            batch_id: string;
+            /** Format: uuid */
+            request_id: string;
+            /** @enum {string} */
+            state: "reserved" | "uploading" | "raw_received";
+            announcement: components["schemas"]["BatchAnnouncement"];
+            /** @description Current receipt/binding/size/hash verified. False during uploading is not proof of absence, zero rows or permission to replay. */
+            raw_verified: boolean;
+            /** @enum {boolean} */
+            raw_only: true;
+            /** @enum {boolean} */
+            deletion_authorized: false;
+        };
+        DevicePairInput: {
+            code: string;
+            public_key: string;
+            signature: string;
+        };
+        PairStateChallengeInput: {
+            public_key: string;
+        };
+        PairStateConfirmInput: {
+            public_key: string;
+            /** Format: uuid */
+            challenge_id: string;
+            nonce: string;
+            signature: string;
+        };
+        DeviceBinding: {
+            /** Format: uuid */
+            device_id: string;
+            /** Format: uuid */
+            tenant_id: string;
+            /** Format: uuid */
+            store_id: string;
+        };
+        DeviceChallengeInput: {
+            /** Format: uuid */
+            device_id: string;
+        };
+        DeviceChallenge: {
+            /** Format: uuid */
+            challenge_id: string;
+            nonce: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        DeviceTokenInput: {
+            /** Format: uuid */
+            device_id: string;
+            /** Format: uuid */
+            challenge_id: string;
+            nonce: string;
+            signature: string;
+        };
+        DeviceAccess: {
+            access_token: string;
+            /** @enum {string} */
+            token_type: "Bearer";
+            /** Format: date-time */
+            expires_at: string;
+        };
+        Problem: {
+            type: string;
+            title: string;
+            status: number;
+        };
+        /** @description Metadata only, at most 4096 JSON bytes. No tenant/store/device/schema/path selectors. Binding and batch ID come from authenticated server state. Both dates are inclusive, 2000–2100, at most 31 days; the server must also enforce live plan, device, store-local closed-window and connector policy. This does not prove received bytes, valid Parquet, coverage or a known zero. */
+        BatchAnnouncement: {
+            /** @enum {integer} */
+            schema_version: 1;
+            /** @enum {string} */
+            stream: "sales_items";
+            /** @enum {string} */
+            track: "hot" | "cold";
+            sha256: string;
+            /** Format: int64 */
+            size_bytes: number;
+            /** Format: int64 */
+            row_count: number;
+            /** Format: date */
+            window_from: string;
+            /** Format: date */
+            window_to: string;
+            connector_version: string;
+        };
         Health: {
             /** @enum {string} */
             status: "ok";
         };
     };
-    responses: never;
-    parameters: never;
+    responses: {
+        /** @description Raw-only registry and currently verified byte receipt; no processing, financial validity, coverage or deletion authority. No-store, no cookies. */
+        RawStatus: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["RawReceptionStatus"];
+            };
+        };
+        /** @description Invalid request (400), identity (401), admission (403), unavailable binding (404), prior reservation/attempt (409), budget (429), or unconfirmed state (503). Preserve sealed local data; no automatic write retries. No-store; no secret/error detail. */
+        RawProblem: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Invalid request/proof, forbidden browser transport, rate limit or unavailable state. No secrets; no-store; 429 includes Retry-After. */
+        DeviceProblem: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+    };
+    parameters: {
+        RawID: string;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    prevalidateInstallation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Pending destination; no-store, X-CRMF-Installer-Protocol=1. No secrets in response. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallationDestination"];
+                };
+            };
+            default: components["responses"]["DeviceProblem"];
+        };
+    };
+    observeUpdaterInstallation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdaterInstallationHeartbeat"];
+            };
+        };
+        responses: {
+            /** @description Immutable exact observation receipt; no-store, X-CRMF-Updater-Protocol=1. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdaterInstallationReceipt"];
+                };
+            };
+            default: components["responses"]["DeviceProblem"];
+        };
+    };
+    inspectUpdaterInstallationReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                observation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Original immutable receipt; no-store, X-CRMF-Updater-Protocol=1. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdaterInstallationReceipt"];
+                };
+            };
+            /** @description Positive authenticated absence only; no-store, X-CRMF-Updater-Protocol=1. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissingUpdaterObservation"];
+                };
+            };
+            default: components["responses"]["DeviceProblem"];
+        };
+    };
+    getCaptureAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical no-store first-cycle capability; must match protected local configuration and operator window */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureAuthorization"];
+                };
+            };
+            default: components["responses"]["RawProblem"];
+        };
+    };
+    inspectReceivedSalesProcessing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["RawID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Separate byte and processing evidence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesProcessingReceipt"];
+                };
+            };
+            default: components["responses"]["RawProblem"];
+        };
+    };
+    processReceivedSales: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["RawID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Original tenant ledger confirms processing; financial validation, coverage and deletion remain unapproved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesProcessingReceipt"];
+                };
+            };
+            default: components["responses"]["RawProblem"];
+        };
+    };
+    getDeviceOperationalConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No-store configuration, identity bound to the original device; no capture or deletion authority */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceOperationalConfig"];
+                };
+            };
+            default: components["responses"]["DeviceProblem"];
+        };
+    };
+    observeDeviceHeartbeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceHeartbeat"];
+            };
+        };
+        responses: {
+            /** @description Presence committed and current observation-only configuration; no-store, no exact-write receipt */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceOperationalConfig"];
+                };
+            };
+            default: components["responses"]["DeviceProblem"];
+        };
+    };
     healthz: {
         parameters: {
             query?: never;
@@ -55,6 +886,214 @@ export interface operations {
                     "application/json": components["schemas"]["Health"];
                 };
             };
+        };
+    };
+    pairDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DevicePairInput"];
+            };
+        };
+        responses: {
+            /** @description Device bound atomically; not a human session or access token */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceBinding"];
+                };
+            };
+            default: components["responses"]["DeviceProblem"];
+        };
+    };
+    challengePairState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairStateChallengeInput"];
+            };
+        };
+        responses: {
+            /** @description Purpose-bound challenge only, not a registration or session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceChallenge"];
+                };
+            };
+            default: components["responses"]["DeviceProblem"];
+        };
+    };
+    confirmPairState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairStateConfirmInput"];
+            };
+        };
+        responses: {
+            /** @description Binding confirmed at transaction time, not ongoing collection or authority */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceBinding"];
+                };
+            };
+            default: components["responses"]["DeviceProblem"];
+        };
+    };
+    challengeDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceChallengeInput"];
+            };
+        };
+        responses: {
+            /** @description Challenge; no access token or session cookie */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceChallenge"];
+                };
+            };
+            default: components["responses"]["DeviceProblem"];
+        };
+    };
+    exchangeDeviceToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceTokenInput"];
+            };
+        };
+        responses: {
+            /** @description Device-only token, at most 15 minutes, hash registered in control DB */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceAccess"];
+                };
+            };
+            default: components["responses"]["DeviceProblem"];
+        };
+    };
+    reserveRawBatch: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchAnnouncement"];
+            };
+        };
+        responses: {
+            201: components["responses"]["RawStatus"];
+            default: components["responses"]["RawProblem"];
+        };
+    };
+    inspectRawBatchByRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["RawID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RawStatus"];
+            default: components["responses"]["RawProblem"];
+        };
+    };
+    inspectRawBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["RawID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RawStatus"];
+            default: components["responses"]["RawProblem"];
+        };
+    };
+    uploadRawBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["RawID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            200: components["responses"]["RawStatus"];
+            default: components["responses"]["RawProblem"];
+        };
+    };
+    completeRawBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["RawID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RawStatus"];
+            default: components["responses"]["RawProblem"];
         };
     };
 }

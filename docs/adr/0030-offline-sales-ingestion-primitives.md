@@ -1,0 +1,5 @@
+# Preparar ingestão sem acesso à base ERP
+
+A base MariaDB está temporariamente indisponível, mas o modelo analítico e a investigação parcial autorizada já existem. Agente/ingestão ainda são fundação; copiar evidência real para testes, aprovar cursor/CMV/metas por suposição ou ativar uma rota sem autenticação de dispositivo não permite avançar com segurança.
+
+Implementar primeiro metadados v1 estritos no OpenAPI, materialização canônica exata por chunk de uma loja e conservação imutável do bruto Linux, sem integração de produção. Vínculos vêm do controle autenticado, nunca de seletores no anúncio; bruto sob raiz privada explícita usa UUIDs do servidor e recibo de integridade separado de processamento, sem adoção de órfãos. [Limites defensivos e testes](../implementation/offline-sales-ingestion.md) não aprovam capacidade/cobertura: autenticação, Parquet/mapeador, fila e transação analítica continuam pendentes, sem novos endpoints, migrações, permissões, custódia, seeds ou deploy; item 6 aberto e item 10 último.

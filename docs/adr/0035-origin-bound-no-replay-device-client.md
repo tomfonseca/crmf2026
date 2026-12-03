@@ -1,0 +1,3 @@
+# Cliente de dispositivo fechado por origem e sem replay de escrita
+
+O cliente gerado expõe destino, request editors e HTTP sem limites, e o Transport padrão pode repetir certas falhas em conexões reutilizadas: não são defaults adequados a Pair com resultado incerto. Escolhemos fachada tipada com origem HTTPS imutável, transporte privado TLS1.3/HTTP1.1, sem redirects/proxy/cookies/editors e sem keep-alive/GetBody/session cache; erros preservam estado incerto em vez de autorizar retry. O custo de um handshake novo por operação é deliberado e exige medição futura; pooling/HTTP2/retries não devem ser reintroduzidos como otimização sem reavaliar a garantia de não rematrícula/replay.

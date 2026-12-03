@@ -9,9 +9,11 @@ import (
 	"mime"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/crmf/crmf/internal/server/app"
 	"github.com/crmf/crmf/internal/server/auth"
 	"github.com/crmf/crmf/internal/server/config"
 	"github.com/crmf/crmf/internal/server/httpapi/appcontract"
@@ -19,15 +21,26 @@ import (
 )
 
 type AuthBackend interface {
+	Authenticate(context.Context, string, auth.Realm) (context.Context, error)
 	Login(context.Context, string, string, auth.Realm, netip.Addr) (auth.LoginResult, error)
-	CompleteMFA(context.Context, string, string, auth.Realm, netip.Addr) (auth.LoginResult, error)
+	CompletePasskey(context.Context, string, string, auth.Realm, netip.Addr) (auth.LoginResult, error)
 	StartEnrollment(context.Context, string, string, auth.Realm, netip.Addr) (auth.LoginResult, error)
 	Resolve(context.Context, string, auth.Realm) (auth.Scope, error)
 	Revoke(context.Context, string, auth.Realm) error
 	CancelChallenge(context.Context, string, auth.Realm) error
 }
 type AuthOptions struct {
-	Backend                      AuthBackend
+	FirstAdmins *auth.FirstAdmins
+	Dashboard   DashboardBackend
+	Invitations InvitationBackend
+	Recovery    RecoveryRequestBackend
+	Backend     AuthBackend
+	Plans       PlanBackend
+	Networks    NetworkBackend
+	Stores      StoreBackend
+	Companies   interface {
+		Lookup(context.Context, string) (app.NetworkProfile, error)
+	}
 	TenantOrigin, PlatformOrigin string
 	Development                  bool
 	TrustedProxies               []netip.Prefix
@@ -46,10 +59,84 @@ func NewAuthenticated(probes []Probe, logger *slog.Logger, options AuthOptions) 
 	return newRouter(probes, logger, &options), nil
 }
 func authRoute(path string) (auth.Realm, string, bool) {
+	if path == "/v1/hq/stores" {
+		return auth.Platform, "GET, POST", true
+	}
+	if strings.HasPrefix(path, "/v1/hq/stores/") {
+		parts := strings.Split(strings.TrimPrefix(path, "/v1/hq/stores/"), "/")
+		if len(parts) == 1 && parts[0] != "" {
+			return auth.Platform, "GET, PUT", true
+		}
+		if len(parts) == 2 && parts[0] != "" && parts[1] == "enrollments" {
+			return auth.Platform, "GET, POST", true
+		}
+		if len(parts) == 4 && parts[0] != "" && parts[1] == "enrollments" && parts[2] != "" && parts[3] == "profile" {
+			return auth.Platform, "GET", true
+		}
+		if len(parts) == 4 && parts[0] != "" && parts[1] == "enrollments" && parts[2] != "" && parts[3] == "pairing" {
+			return auth.Platform, "GET, POST", true
+		}
+		if len(parts) == 2 && parts[0] != "" && parts[1] == "devices" {
+			return auth.Platform, "GET", true
+		}
+		if len(parts) == 3 && parts[0] != "" && parts[1] == "devices" && parts[2] != "" {
+			return auth.Platform, "DELETE", true
+		}
+		if len(parts) == 2 && parts[0] != "" && parts[1] == "pairing" {
+			return auth.Platform, "GET, POST", true
+		}
+		if len(parts) == 3 && parts[0] != "" && parts[1] == "pairing" && parts[2] != "" {
+			return auth.Platform, "DELETE", true
+		}
+		return "", "", false
+	}
+	if strings.HasPrefix(path, "/v1/hq/companies/") {
+		return auth.Platform, "GET", true
+	}
+	if strings.HasPrefix(path, "/v1/hq/tenants/") && strings.HasSuffix(path, "/first-admin") {
+		return auth.Platform, "GET, POST", true
+	}
+	if strings.HasPrefix(path, "/v1/hq/tenants/") && strings.HasSuffix(path, "/profile") {
+		return auth.Platform, "PUT", true
+	}
+	if path == "/v1/hq/tenants" {
+		return auth.Platform, "GET, POST", true
+	}
+	if strings.HasPrefix(path, "/v1/hq/tenants/") {
+		return auth.Platform, "POST", true
+	}
+	if path == "/v1/hq/plans" {
+		return auth.Platform, "GET, POST", true
+	}
+	if strings.HasPrefix(path, "/v1/hq/plans/") && !strings.Contains(strings.TrimPrefix(path, "/v1/hq/plans/"), "/") {
+		return auth.Platform, "PUT, DELETE", true
+	}
 	switch path {
-	case "/v1/auth/login", "/v1/auth/mfa", "/v1/auth/logout", "/v1/me/mfa":
+	case "/v1/dash/report":
+		return auth.Tenant, "GET", true
+	case "/v1/users":
+		return auth.Tenant, "GET, POST", true
+	case "/v1/auth/password/forgot":
+		return auth.Tenant, "POST", true
+	case "/v1/hq/auth/password/forgot":
+		return auth.Platform, "POST", true
+	case "/v1/auth/first-admin/accept":
+		return auth.Tenant, "POST", true
+	case "/v1/auth/password/reset":
+		return auth.Tenant, "POST", true
+	case "/v1/hq/auth/password/reset":
+		return auth.Platform, "POST", true
+	case "/v1/me/password":
+		return auth.Tenant, "POST", true
+	case "/v1/hq/me/password":
+		return auth.Platform, "POST", true
+	case "/v1/me/sessions":
+		return auth.Tenant, "GET, DELETE", true
+	case "/v1/hq/me/sessions":
+		return auth.Platform, "GET, DELETE", true
+	case "/v1/auth/login", "/v1/auth/passkey", "/v1/auth/logout", "/v1/me/passkey":
 		return auth.Tenant, http.MethodPost, true
-	case "/v1/hq/auth/login", "/v1/hq/auth/mfa", "/v1/hq/auth/logout", "/v1/hq/me/mfa":
+	case "/v1/hq/auth/login", "/v1/hq/auth/passkey", "/v1/hq/auth/logout", "/v1/hq/me/passkey":
 		return auth.Platform, http.MethodPost, true
 	case "/v1/me":
 		return auth.Tenant, http.MethodGet, true
@@ -86,7 +173,7 @@ func (h *handler) authSecurity(next http.Handler) http.Handler {
 		if r.Method == http.MethodOptions {
 			w.Header().Add("Vary", "Access-Control-Request-Method")
 			w.Header().Add("Vary", "Access-Control-Request-Headers")
-			if supplied != origin || r.Header.Get("Access-Control-Request-Method") != method {
+			if supplied != origin || !slices.Contains(strings.Split(method, ", "), r.Header.Get("Access-Control-Request-Method")) {
 				problem(w, 403, "preflight_denied", "Requisição não permitida")
 				return
 			}
@@ -102,7 +189,7 @@ func (h *handler) authSecurity(next http.Handler) http.Handler {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		if r.Method == http.MethodPost && (supplied != origin || len(r.Header.Values("X-CRMF-Request")) != 1 || r.Header.Get("X-CRMF-Request") != "1") {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && (supplied != origin || len(r.Header.Values("X-CRMF-Request")) != 1 || r.Header.Get("X-CRMF-Request") != "1") {
 			problem(w, 403, "csrf_denied", "Requisição não permitida")
 			return
 		}
@@ -252,16 +339,16 @@ func (h *handler) serveAuth(w http.ResponseWriter, r *http.Request, realm auth.R
 			return
 		}
 		result, err = h.auth.Backend.Login(r.Context(), input.Email, input.Password, realm, ip)
-	case "mfa":
-		var input appcontract.MFAInput
+	case "passkey":
+		var input appcontract.PasskeyInput
 		if !decodeAuthJSON(w, r, &input) {
 			return
 		}
-		if len(input.Code) != 6 && len(input.Code) != 32 {
-			problem(w, 400, "invalid_request", "Código inválido")
+		if len(input.Response) == 0 || len(input.Response) > 8192 {
+			problem(w, 400, "invalid_request", "Resposta da passkey inválida")
 			return
 		}
-		result, err = h.auth.Backend.CompleteMFA(r.Context(), challenge, input.Code, realm, ip)
+		result, err = h.auth.Backend.CompletePasskey(r.Context(), challenge, input.Response, realm, ip)
 	case "enroll":
 		var input appcontract.EnrollmentInput
 		if !decodeAuthJSON(w, r, &input) {
@@ -301,10 +388,11 @@ func (h *handler) serveAuth(w http.ResponseWriter, r *http.Request, realm auth.R
 			setAuthCookie(w, realm, false, "")
 		}
 		setAuthCookie(w, realm, true, result.ChallengeToken)
-		outcome.Status = appcontract.MfaRequired
-		if result.EnrollmentURL != "" {
+		outcome.Status = appcontract.PasskeyRequired
+		options := string(result.PasskeyOptions)
+		outcome.PublicKey = &options
+		if result.Enrollment {
 			outcome.Status = appcontract.EnrollmentRequired
-			outcome.EnrollmentUri = &result.EnrollmentURL
 		}
 	} else {
 		h.authError(w, auth.ErrUnavailable)
@@ -331,11 +419,11 @@ func (h *handler) LoginTenant(w http.ResponseWriter, r *http.Request, _ appcontr
 func (h *handler) LoginPlatform(w http.ResponseWriter, r *http.Request, _ appcontract.LoginPlatformParams) {
 	h.serveAuth(w, r, auth.Platform, "login")
 }
-func (h *handler) MfaTenant(w http.ResponseWriter, r *http.Request, _ appcontract.MfaTenantParams) {
-	h.serveAuth(w, r, auth.Tenant, "mfa")
+func (h *handler) PasskeyTenant(w http.ResponseWriter, r *http.Request, _ appcontract.PasskeyTenantParams) {
+	h.serveAuth(w, r, auth.Tenant, "passkey")
 }
-func (h *handler) MfaPlatform(w http.ResponseWriter, r *http.Request, _ appcontract.MfaPlatformParams) {
-	h.serveAuth(w, r, auth.Platform, "mfa")
+func (h *handler) PasskeyPlatform(w http.ResponseWriter, r *http.Request, _ appcontract.PasskeyPlatformParams) {
+	h.serveAuth(w, r, auth.Platform, "passkey")
 }
 func (h *handler) LogoutTenant(w http.ResponseWriter, r *http.Request, _ appcontract.LogoutTenantParams) {
 	h.serveAuth(w, r, auth.Tenant, "logout")

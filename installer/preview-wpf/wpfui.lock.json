@@ -1,0 +1,14 @@
+{
+  "ui_library": "WPF UI",
+  "version": "4.3.0",
+  "framework": ".NET Framework 4.7.2+",
+  "source_commit": "153baadeaf475875a81a4605881ca5c2dbe53972",
+  "packages": [
+    {"id":"WPF-UI","version":"4.3.0","sha256":"522f9a300fb3f3a885e7c0acbdd9b991d638f6011d2a67f3e9ccc6a3c3daad2b","size":17220682,"group":".NETFramework4.7.2","assembly":"lib/net472/Wpf.Ui.dll","dependencies":{"WPF-UI.Abstractions":"4.3.0","System.Memory":"4.6.3"}},
+    {"id":"WPF-UI.Abstractions","version":"4.3.0","sha256":"0c4d22ee4089541c10fd65677d4e719a02eb8e25e7271743897d564ccb321ef2","size":250001,"group":".NETFramework4.7.2","assembly":"lib/net472/Wpf.Ui.Abstractions.dll","dependencies":{}},
+    {"id":"System.Memory","version":"4.6.3","sha256":"26078aeb758c9ae985e8bf851f973026061da6a5eb4837204d0c2d2204c72955","size":192935,"group":".NETFramework4.6.2","assembly":"lib/net462/System.Memory.dll","dependencies":{"System.Buffers":"4.6.1","System.Numerics.Vectors":"4.6.1","System.Runtime.CompilerServices.Unsafe":"6.1.2"}},
+    {"id":"System.Buffers","version":"4.6.1","sha256":"b00451e91d016fbec091ad1e361f3a7015e1d91d4047f7e48a74455b2a673d79","size":67724,"group":".NETFramework4.6.2","assembly":"lib/net462/System.Buffers.dll","dependencies":{}},
+    {"id":"System.Numerics.Vectors","version":"4.6.1","sha256":"2bc500a86dcb02f2032d6d877f9e2d6e9e4a79080e57239b4198679d4031f2c7","size":136872,"group":".NETFramework4.6.2","assembly":"lib/net462/System.Numerics.Vectors.dll","dependencies":{}},
+    {"id":"System.Runtime.CompilerServices.Unsafe","version":"6.1.2","sha256":"5f6a7f53af3465f92beb6da873ebe0e496206c313313b98badee4355a6b25937","size":75106,"group":".NETFramework4.6.2","assembly":"lib/net462/System.Runtime.CompilerServices.Unsafe.dll","dependencies":{}}
+  ]
+}

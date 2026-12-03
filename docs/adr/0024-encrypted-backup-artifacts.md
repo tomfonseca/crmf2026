@@ -1,0 +1,3 @@
+# ADR0024 — Backups criptografados antes da publicação do artefato
+
+Backups de banco usam pg_dump custom e criptografia streaming age v1, com destinatário público Ed25519 dedicado e impressão digital fixada; a identidade privada protegida por frase permanece com o operador, fora da VPS e do app. O manifest privado só é publicado após sucesso do produtor, fechamento autenticado, fsync e publicação sem sobrescrita, conservando tamanho/checksum do ciphertext; credenciais libpq vêm de arquivos privados, nunca de argumentos ou logs. Recuperação automatizada com fixtures e conferência manual da chave real são evidências distintas: não comprovam, por si, backup consistente entre bancos/custódia, cópia externa ou restauração de produção.

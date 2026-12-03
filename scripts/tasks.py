@@ -73,6 +73,28 @@ def dev():
     print("Ready: API :8080 | QG :5173 | Dash :5174 | OIDC :18080")
 
 
+def mail_dev():
+    # Only starts the isolated local capture service, not API/ERP/auth bootstrap.
+    run("docker", "compose", "-f", "compose.yaml", "-f", "compose.mail.yaml",
+        "up", "-d", "--wait", "--wait-timeout", "60", "mailpit")
+    wait_http("http://localhost:18025/readyz", seconds=15)
+    print("Local mail capture: http://localhost:18025; no external delivery or auth links issued.")
+
+
+def recovery_dev():
+    # No key creation/bootstrap, migrations, database restart or volume reset.
+    key = ROOT / ".tools/local-secrets/mfa.key"
+    if key.is_symlink() or not key.is_file():
+        raise RuntimeError("Recover the original local authentication key before enabling capture")
+    run("docker", "compose", "-f", "compose.yaml", "-f", "compose.auth.yaml",
+        "-f", "compose.provision.yaml", "-f", "compose.mail.yaml", "-f", "compose.recovery.yaml",
+        "up", "-d", "--no-deps", "--build", "--wait", "--wait-timeout", "120",
+        "mailpit", "api", "auth-mail", "hq", "dash")
+    wait_http("http://localhost:18025/readyz", seconds=15)
+    wait_http("http://localhost:8080/readyz", seconds=15)
+    print("Local recovery capture opted in; UUID@example.invalid only. No operator recovery or external mail.")
+
+
 def auth_dev():
     # Explicit one-time local provisioning, never an API startup fallback.
     import base64
@@ -88,11 +110,14 @@ def auth_dev():
                                      "-At", "-v", "ON_ERROR_STOP=1", "-c", sql],
                                     cwd=ROOT, env=ENV, check=True, capture_output=True, text=True)
             return result.stdout.strip()
-        for table in ("users", "login_challenges"):
+        for table, column in (("users", "mfa_secret_enc"), ("login_challenges", "secret_enc"),
+                              ("passkey_credentials", "credential_enc"), ("passkey_challenges", "session_enc"),
+                              ("recovery_requests", "recipient_enc"), ("recovery_requests", "recipient_key"),
+                              ("recovery_limits", "key"), ("invitation_deliveries", "payload_enc"),
+                              ("invitation_deliveries", "custody_id")):
             if scalar(f"SELECT to_regclass('auth.{table}') IS NOT NULL") == "t":
-                column = "mfa_secret_enc" if table == "users" else "secret_enc"
                 if scalar(f"SELECT count(*) FROM auth.{table} WHERE {column} IS NOT NULL") != "0":
-                    raise RuntimeError("MFA key missing but encrypted state exists; recover the original key")
+                    raise RuntimeError("Authentication key missing but encrypted state exists; recover the original key")
     try:
         with key.open("xb") as output:
             output.write(base64.b64encode(secrets.token_bytes(32)) + b"\n")
@@ -105,9 +130,9 @@ def auth_dev():
         raise RuntimeError("Invalid local MFA key; refusing replacement") from None
     if len(decoded) != 32:
         raise RuntimeError("Invalid local MFA key; refusing replacement")
-    run("docker", "compose", "-f", "compose.yaml", "-f", "compose.auth.yaml", "up", "-d", "--build", "api", "worker")
+    run("docker", "compose", "-f", "compose.yaml", "-f", "compose.auth.yaml", "-f", "compose.provision.yaml", "up", "-d", "--build", "api", "worker", "provisioner")
     wait_http("http://localhost:8080/readyz")
-    print("Own-auth API enabled locally; no final users are provisioned. SPAs remain mocked.")
+    print("Own-auth API enabled locally; no final users are provisioned. Business dashboards remain mocked.")
 
 
 def test():
@@ -167,7 +192,7 @@ def check():
 
 
 if __name__ == "__main__":
-    commands = {"dev": dev, "auth-dev": auth_dev, "stop": lambda: run("docker", "compose", "stop"), "test": test,
+    commands = {"dev": dev, "auth-dev": auth_dev, "mail-dev": mail_dev, "recovery-dev": recovery_dev, "stop": lambda: run("docker", "compose", "stop"), "test": test,
                 "integration": integration, "gen": gen, "lint": lint, "fmt": fmt,
                 "agent": agent, "build": build, "check": check, "security": security}
     if len(sys.argv) != 2 or sys.argv[1] not in commands:

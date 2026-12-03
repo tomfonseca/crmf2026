@@ -2,10 +2,139 @@ openapi: 3.1.0
 info:
   title: CRMF Ingestion API
   version: 0.0.0
-  description: M0 foundation. Device authentication and ingestion endpoints arrive in M3.
+  description: >-
+    Offline ingestion development. BatchAnnouncement v1 is metadata only.
+    Device authentication has an isolated opt-in handler and PostgreSQL tests;
+    an isolated raw receiver adds reservation, single-attempt streaming and
+    explicit confirmation. An isolated observation-only configuration/heartbeat
+    surface is also available in source; none is enabled in production profiles.
+    Raw receipts do not approve the wire or authorize processing/local deletion.
 servers:
   - url: http://localhost:8080
 paths:
+  /v1/devices/install/prevalidate:
+    post:
+      operationId: prevalidateInstallation
+      description: Non-consuming observation of an active QG reservation with explicit ERP binding. Shared proof/IP/global rate limits. Never consumes a code, creates a device, extends expiration or permits skipping Pair revalidation. Explicit DEVICE_INSTALLER_V1 capability only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: {type: string, writeOnly: true, pattern: '^[A-HJ-NP-Z2-9]{8}$'}
+      responses:
+        '200':
+          description: Pending destination; no-store, X-CRMF-Installer-Protocol=1. No secrets in response.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstallationDestination'}
+        default: {$ref: '#/components/responses/DeviceProblem'}
+  /v1/devices/updater/heartbeats:
+    post:
+      operationId: observeUpdaterInstallation
+      security: [{deviceBearer: []}]
+      description: Updater presence and privileged installer assertions only, not agent health or ERP verification. At most8192 request bytes. Persist original observation before one POST; reconcile an uncertain outcome by GET, never by write replay. Receipts commit before acknowledgment. Twelve new observations per minute per device. Explicit DEVICE_INSTALLER_V1 capability and control34 only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdaterInstallationHeartbeat'}
+      responses:
+        '200':
+          description: Immutable exact observation receipt; no-store, X-CRMF-Updater-Protocol=1.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UpdaterInstallationReceipt'}
+        default: {$ref: '#/components/responses/DeviceProblem'}
+  /v1/devices/updater/heartbeats/{observation_id}:
+    get:
+      operationId: inspectUpdaterInstallationReceipt
+      security: [{deviceBearer: []}]
+      parameters:
+        - {name: observation_id, in: path, required: true, schema: {type: string, format: uuid}}
+      description: Authenticated original-observation reconciliation under the current live device binding. No request body/selectors. A generic404 is not absence proof; versioned negatives are issued only after a successful scoped database transaction. Receipt history is not pruned.
+      responses:
+        '200':
+          description: Original immutable receipt; no-store, X-CRMF-Updater-Protocol=1.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UpdaterInstallationReceipt'}
+        '404':
+          description: Positive authenticated absence only; no-store, X-CRMF-Updater-Protocol=1.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MissingUpdaterObservation'}
+        default: {$ref: '#/components/responses/DeviceProblem'}
+  /v1/devices/capture-authorization:
+    get:
+      operationId: getCaptureAuthorization
+      security: [{deviceBearer: []}]
+      description: Explicit server-pinned first-cycle day, source filial and original device binding. Requires live admission and an unoccupied tenant ledger day. No source-clock inference, continuous scheduling or deletion authority. Absent window is denied.
+      responses:
+        '200':
+          description: Canonical no-store first-cycle capability; must match protected local configuration and operator window
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CaptureAuthorization'}
+        default: {$ref: '#/components/responses/RawProblem'}
+  /v1/batches/{id}/processing:
+    parameters:
+      - $ref: '#/components/parameters/RawID'
+    post:
+      operationId: processReceivedSales
+      security: [{deviceBearer: []}]
+      description: Single explicit processing attempt on original authenticated received bytes. Restricted tenant pool and immutable filial binding. No body/selectors. Persist intent before POST; uncertainty only permits GET consultation, never automatic SQL replay.
+      responses:
+        '200':
+          description: Original tenant ledger confirms processing; financial validation, coverage and deletion remain unapproved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SalesProcessingReceipt'}
+        default: {$ref: '#/components/responses/RawProblem'}
+    get:
+      operationId: inspectReceivedSalesProcessing
+      security: [{deviceBearer: []}]
+      description: Consult original raw bytes and tenant processing ledger without importing SQL. processed=false does not authorize repeating an uncertain POST.
+      responses:
+        '200':
+          description: Separate byte and processing evidence
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SalesProcessingReceipt'}
+        default: {$ref: '#/components/responses/RawProblem'}
+  /v1/devices/config:
+    get:
+      operationId: getDeviceOperationalConfig
+      security: [{deviceBearer: []}]
+      description: Isolated observation-only v1; NOT mounted in published routers. Live device/session binding, PostgreSQL server clock (not ERP time), plan interval including overrides or null when unavailable. Capture/connector/commands disabled. No cookies, selectors or body. Digest detects change, not signature/admission.
+      responses:
+        '200':
+          description: No-store configuration, identity bound to the original device; no capture or deletion authority
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeviceOperationalConfig'}
+        default: {$ref: '#/components/responses/DeviceProblem'}
+  /v1/devices/heartbeat:
+    post:
+      operationId: observeDeviceHeartbeat
+      security: [{deviceBearer: []}]
+      description: Minimal presence/build/arch observation, not full telemetry or installed update health. Database cadence at least60 seconds; available during billing pause with live identity. Single new observation; lost response never authorizes POST replay or enrollment. No commands in v1.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeviceHeartbeat'}
+      responses:
+        '200':
+          description: Presence committed and current observation-only configuration; no-store, no exact-write receipt
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeviceOperationalConfig'}
+        default: {$ref: '#/components/responses/DeviceProblem'}
   /healthz:
     get:
       operationId: healthz
@@ -16,8 +145,570 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
+  /v1/devices/pair:
+    post:
+      operationId: pairDevice
+      description: QG-issued one-use code plus Ed25519 proof of possession. Machine-only, no cookies/Origin/Authorization/query. Handler exists but production wiring/signing custody are not enabled.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DevicePairInput'
+      responses:
+        '201':
+          description: Device bound atomically; not a human session or access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceBinding'
+        default:
+          $ref: '#/components/responses/DeviceProblem'
+  /v1/devices/pair-state/challenge:
+    post:
+      operationId: challengePairState
+      description: Explicit uncertain-enrollment check with the ORIGINAL public key. Shared challenge budgets, fresh 60-second nonce. No binding disclosed here. Failure is not evidence that Pair did not commit; NEVER automatically retry Pair or generate another key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PairStateChallengeInput'
+      responses:
+        '200':
+          description: Purpose-bound challenge only, not a registration or session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceChallenge'
+        default:
+          $ref: '#/components/responses/DeviceProblem'
+  /v1/devices/pair-state/confirm:
+    post:
+      operationId: confirmPairState
+      description: Fresh one-use original-key proof confirms only a currently active unambiguous binding. No pairing code, mutation of enrollment, JWT, browser session or batch admission. Lost response permits another explicit state challenge, never blind re-pairing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PairStateConfirmInput'
+      responses:
+        '200':
+          description: Binding confirmed at transaction time, not ongoing collection or authority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceBinding'
+        default:
+          $ref: '#/components/responses/DeviceProblem'
+  /v1/devices/challenge:
+    post:
+      operationId: challengeDevice
+      description: Independent hash-only nonce, 60 seconds, at most five live challenges. Machine-only transport.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceChallengeInput'
+      responses:
+        '200':
+          description: Challenge; no access token or session cookie
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceChallenge'
+        default:
+          $ref: '#/components/responses/DeviceProblem'
+  /v1/devices/token:
+    post:
+      operationId: exchangeDeviceToken
+      description: One-use domain-bound Ed25519 proof. JWT identity is not batch admission; live store/plan/grace checks are separate.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceTokenInput'
+      responses:
+        '200':
+          description: Device-only token, at most 15 minutes, hash registered in control DB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceAccess'
+        default:
+          $ref: '#/components/responses/DeviceProblem'
+  /v1/batches:
+    post:
+      operationId: reserveRawBatch
+      security: [{deviceBearer: []}]
+      description: >-
+        Isolated raw-conservation profile, NOT analytical admission. Persist the
+        request UUID before POST. Duplicate requests return 409; resolve a lost
+        response with by-request, never automatic POST replay. One operator-selected
+        connector label, active/trialing ready tenant/core module and active SP store;
+        hot=today or cold=yesterday, single day, 4 MiB maximum. No historical lookback.
+        No cookies, Origin, Referer, query selectors or content encoding.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BatchAnnouncement'}
+      responses:
+        '201':
+          $ref: '#/components/responses/RawStatus'
+        default:
+          $ref: '#/components/responses/RawProblem'
+  /v1/batches/by-request/{id}:
+    get:
+      operationId: inspectRawBatchByRequest
+      security: [{deviceBearer: []}]
+      description: Resolve an uncertain reservation using the ORIGINAL persisted request UUID. Live device binding only; no caller-selected tenant/store. No request body/query.
+      parameters:
+        - $ref: '#/components/parameters/RawID'
+      responses:
+        '200':
+          $ref: '#/components/responses/RawStatus'
+        default:
+          $ref: '#/components/responses/RawProblem'
+  /v1/batches/{id}:
+    get:
+      operationId: inspectRawBatch
+      security: [{deviceBearer: []}]
+      description: Recheck registry, receipt and full file hash. Billing suspension does not hide existing state. Missing bytes during uploading do NOT authorize replay. No request body/query.
+      parameters:
+        - $ref: '#/components/parameters/RawID'
+      responses:
+        '200':
+          $ref: '#/components/responses/RawStatus'
+        default:
+          $ref: '#/components/responses/RawProblem'
+  /v1/batches/{id}/content:
+    put:
+      operationId: uploadRawBatch
+      security: [{deviceBearer: []}]
+      description: >-
+        ONE streaming attempt; Content-Length required, 1..4194304 bytes. Exact
+        announced size and SHA-256 required, opaque bytes only. Persist uploading
+        before reading the body; failure never resets reserved. On uncertain result
+        retain the sealed local batch and GET state. Never retry PUT automatically.
+        No Content-Encoding, Range/resume, browser credentials or query selectors.
+      parameters:
+        - $ref: '#/components/parameters/RawID'
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        '200':
+          $ref: '#/components/responses/RawStatus'
+        default:
+          $ref: '#/components/responses/RawProblem'
+  /v1/batches/{id}/complete:
+    post:
+      operationId: completeRawBatch
+      security: [{deviceBearer: []}]
+      description: Explicitly reconcile a sealed receipt after an uncertain DB finish. Rechecks live admission, immutable binding, size and hash; no body/query. Never reconstructs a partial upload or promotes an orphan.
+      parameters:
+        - $ref: '#/components/parameters/RawID'
+      responses:
+        '200':
+          $ref: '#/components/responses/RawStatus'
+        default:
+          $ref: '#/components/responses/RawProblem'
 components:
+  securitySchemes:
+    deviceBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    RawID:
+      in: path
+      name: id
+      required: true
+      schema: {type: string, format: uuid}
+  responses:
+    RawStatus:
+      description: Raw-only registry and currently verified byte receipt; no processing, financial validity, coverage or deletion authority. No-store, no cookies.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/RawReceptionStatus'}
+    RawProblem:
+      description: Invalid request (400), identity (401), admission (403), unavailable binding (404), prior reservation/attempt (409), budget (429), or unconfirmed state (503). Preserve sealed local data; no automatic write retries. No-store; no secret/error detail.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    DeviceProblem:
+      description: Invalid request/proof, forbidden browser transport, rate limit or unavailable state. No secrets; no-store; 429 includes Retry-After.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
   schemas:
+    InstallationDestination:
+      type: object
+      additionalProperties: false
+      required: [protocol, device_id, tenant_id, store_id, network_name, store_name, device_name, erp, timezone, source_store, hot_interval_seconds, server_time, expires_at]
+      properties:
+        protocol: {type: string, enum: [installer-preflight/v1]}
+        device_id: {type: string, format: uuid}
+        tenant_id: {type: string, format: uuid}
+        store_id: {type: string, format: uuid}
+        network_name: {type: string, minLength: 1, maxLength: 400}
+        store_name: {type: string, minLength: 1, maxLength: 400}
+        device_name: {type: string, minLength: 1, maxLength: 100}
+        erp: {type: string, enum: [linx_big]}
+        timezone: {type: string, enum: [America/Sao_Paulo]}
+        source_store: {type: integer, format: int32, minimum: 1}
+        hot_interval_seconds: {type: integer, format: int32, minimum: 60, maximum: 86400}
+        server_time: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+    UpdaterInstallationHeartbeat:
+      type: object
+      additionalProperties: false
+      required: [protocol, component, observation_id, installation_id, device_id, tenant_id, store_id, sequence, revision, updater_version, stage, state, inventory]
+      properties:
+        protocol: {type: string, enum: [updater-heartbeat/v1]}
+        component: {type: string, enum: [updater]}
+        observation_id: {type: string, format: uuid}
+        installation_id: {type: string, format: uuid}
+        device_id: {type: string, format: uuid}
+        tenant_id: {type: string, format: uuid}
+        store_id: {type: string, format: uuid}
+        sequence: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+        revision: {type: integer, format: int64, minimum: 0, maximum: 9007199254740991}
+        updater_version: {type: string, minLength: 1, maxLength: 17}
+        stage: {type: string, enum: [awaiting_database, database_verified, agent_registered, complete]}
+        state: {type: string, enum: [installing, interrupted, complete]}
+        inventory: {$ref: '#/components/schemas/InstallationInventory'}
+    UpdaterInstallationReceipt:
+      type: object
+      additionalProperties: false
+      required: [protocol, component, observation_id, installation_id, device_id, tenant_id, store_id, sequence, heartbeat_sha256, server_time]
+      properties:
+        protocol: {type: string, enum: [updater-heartbeat/v1]}
+        component: {type: string, enum: [updater]}
+        observation_id: {type: string, format: uuid}
+        installation_id: {type: string, format: uuid}
+        device_id: {type: string, format: uuid}
+        tenant_id: {type: string, format: uuid}
+        store_id: {type: string, format: uuid}
+        sequence: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+        heartbeat_sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+        server_time: {type: string, format: date-time}
+    MissingUpdaterObservation:
+      type: object
+      additionalProperties: false
+      required: [protocol, component, observation_id, device_id, tenant_id, store_id, absent]
+      properties:
+        protocol: {type: string, enum: [updater-heartbeat/v1]}
+        component: {type: string, enum: [updater]}
+        observation_id: {type: string, format: uuid}
+        device_id: {type: string, format: uuid}
+        tenant_id: {type: string, format: uuid}
+        store_id: {type: string, format: uuid}
+        absent: {type: boolean, enum: [true]}
+    InstallationInventory:
+      type: object
+      additionalProperties: false
+      required: [schema_version, os, processor, memory_bytes, volumes]
+      properties:
+        schema_version: {type: integer, enum: [1]}
+        os:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [name, version, architecture]
+          properties:
+            name: {type: string, minLength: 1, maxLength: 100}
+            version: {type: string, minLength: 1, maxLength: 64}
+            architecture: {type: string, enum: [amd64, '386']}
+        processor:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [model, physical_cores, logical_processors]
+          properties:
+            model: {type: string, nullable: true, minLength: 1, maxLength: 100}
+            physical_cores: {type: integer, nullable: true, minimum: 1, maximum: 4096}
+            logical_processors: {type: integer, minimum: 1, maximum: 4096}
+        memory_bytes: {type: integer, format: int64, nullable: true, minimum: 1, maximum: 9007199254740991}
+        volumes:
+          type: array
+          nullable: true
+          maxItems: 26
+          items:
+            type: object
+            additionalProperties: false
+            required: [unit, total_bytes, used_bytes, free_bytes]
+            properties:
+              unit: {type: string, pattern: '^[A-Z]:$'}
+              total_bytes: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+              used_bytes: {type: integer, format: int64, minimum: 0, maximum: 9007199254740991}
+              free_bytes: {type: integer, format: int64, minimum: 0, maximum: 9007199254740991}
+    CaptureAuthorization:
+      type: object
+      additionalProperties: false
+      required: [device_id, tenant_id, store_id, source_store, day, track, connector]
+      properties:
+        device_id: {type: string, format: uuid}
+        tenant_id: {type: string, format: uuid}
+        store_id: {type: string, format: uuid}
+        source_store: {type: integer, format: int32, minimum: 1}
+        day: {type: string, format: date}
+        track: {type: string, enum: [hot, cold]}
+        connector: {type: string, enum: [linxbig-sold-map-v1]}
+    SalesProcessingReceipt:
+      type: object
+      additionalProperties: false
+      required: [receipt, processed, deletion_authorized]
+      properties:
+        receipt: {$ref: '#/components/schemas/RawReceptionStatus'}
+        processed: {type: boolean}
+        deletion_authorized: {type: boolean, enum: [false]}
+    DeviceHeartbeat:
+      oneOf:
+        - {$ref: '#/components/schemas/DeviceHeartbeatV1'}
+        - {$ref: '#/components/schemas/DeviceHeartbeatV2'}
+    DeviceHeartbeatV2:
+      type: object
+      additionalProperties: false
+      required: [schema_version, agent_version, arch, telemetry]
+      properties:
+        schema_version: {type: integer, enum: [2]}
+        agent_version: {type: string, minLength: 1, maxLength: 64}
+        arch: {type: string, enum: [amd64, '386']}
+        telemetry: {$ref: '#/components/schemas/DeviceTelemetry'}
+    DeviceTelemetry:
+      type: object
+      additionalProperties: false
+      required: [windows_version, updater_version, connector_version, erp_version, db_reachable, streams, disk, spool]
+      properties:
+        windows_version: {type: string, nullable: true, maxLength: 24}
+        updater_version: {type: string, nullable: true, maxLength: 64}
+        connector_version: {nullable: true, enum: [null]}
+        erp_version: {nullable: true, enum: [null]}
+        db_reachable: {nullable: true, enum: [null]}
+        streams: {nullable: true, enum: [null]}
+        disk: {$ref: '#/components/schemas/DeviceDiskUsage'}
+        spool: {$ref: '#/components/schemas/DeviceSpoolUsage'}
+    DeviceDiskUsage:
+      type: object
+      nullable: true
+      additionalProperties: false
+      required: [total_bytes, free_bytes, available_bytes]
+      properties:
+        total_bytes: {type: integer, format: int64, minimum: 0, maximum: 9007199254740991}
+        free_bytes: {type: integer, format: int64, minimum: 0, maximum: 9007199254740991}
+        available_bytes: {type: integer, format: int64, minimum: 0, maximum: 9007199254740991}
+    DeviceSpoolUsage:
+      type: object
+      nullable: true
+      additionalProperties: false
+      required: [total_bytes, artifact_bytes, lots, reading, ready, abandoned, prepared, uncertain, raw_received]
+      properties:
+        total_bytes: {type: integer, format: int64, minimum: 0, maximum: 67108864}
+        artifact_bytes: {type: integer, format: int64, minimum: 0, maximum: 67108864}
+        lots: {type: integer, minimum: 0, maximum: 128}
+        reading: {type: integer, minimum: 0, maximum: 128}
+        ready: {type: integer, minimum: 0, maximum: 128}
+        abandoned: {type: integer, minimum: 0, maximum: 128}
+        prepared: {type: integer, minimum: 0, maximum: 128}
+        uncertain: {type: integer, minimum: 0, maximum: 128}
+        raw_received: {type: integer, minimum: 0, maximum: 128}
+    DeviceHeartbeatV1:
+      type: object
+      additionalProperties: false
+      required: [schema_version, agent_version, arch]
+      properties:
+        schema_version: {type: integer, enum: [1]}
+        agent_version: {type: string, minLength: 1, maxLength: 64, description: dev or numeric major.minor.patch with each component at most65535; observational only}
+        arch: {type: string, enum: [amd64, '386']}
+    DeviceOperationalConfig:
+      type: object
+      additionalProperties: false
+      required: [schema_version, device_id, tenant_id, store_id, config_version, server_time, session_expires_at, hot_interval_seconds, heartbeat_interval_seconds, capture_authorized, connector_available, commands]
+      properties:
+        schema_version: {type: integer, enum: [1]}
+        device_id: {type: string, format: uuid}
+        tenant_id: {type: string, format: uuid}
+        store_id: {type: string, format: uuid}
+        config_version: {type: string, pattern: '^[a-f0-9]{64}$'}
+        server_time: {type: string, format: date-time, description: 'PostgreSQL control-plane clock, canonical UTC, never ERP business date'}
+        session_expires_at: {type: string, format: date-time, description: Current original session expiry; not Windows-clock authority}
+        hot_interval_seconds: {type: integer, nullable: true, minimum: 1, maximum: 2147483647, description: Configured plan/override interval or null; never capture admission}
+        heartbeat_interval_seconds: {type: integer, enum: [60]}
+        capture_authorized: {type: boolean, enum: [false]}
+        connector_available: {type: boolean, enum: [false]}
+        commands:
+          type: array
+          maxItems: 0
+          items: {type: string}
+    RawReceptionStatus:
+      type: object
+      additionalProperties: false
+      required: [device_id, tenant_id, store_id, batch_id, request_id, state, announcement, raw_verified, raw_only, deletion_authorized]
+      properties:
+        device_id: {type: string, format: uuid}
+        tenant_id: {type: string, format: uuid}
+        store_id: {type: string, format: uuid}
+        batch_id: {type: string, format: uuid}
+        request_id: {type: string, format: uuid}
+        state: {type: string, enum: [reserved, uploading, raw_received]}
+        announcement:
+          $ref: '#/components/schemas/BatchAnnouncement'
+        raw_verified:
+          type: boolean
+          description: Current receipt/binding/size/hash verified. False during uploading is not proof of absence, zero rows or permission to replay.
+        raw_only: {type: boolean, enum: [true]}
+        deletion_authorized: {type: boolean, enum: [false]}
+    DevicePairInput:
+      type: object
+      additionalProperties: false
+      required: [code, public_key, signature]
+      properties:
+        code:
+          type: string
+          writeOnly: true
+          pattern: '^[A-HJ-NP-Z2-9]{8}$'
+        public_key:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+        signature:
+          type: string
+          writeOnly: true
+          pattern: '^[A-Za-z0-9_-]{86}$'
+    PairStateChallengeInput:
+      type: object
+      additionalProperties: false
+      required: [public_key]
+      properties:
+        public_key:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+    PairStateConfirmInput:
+      type: object
+      additionalProperties: false
+      required: [public_key, challenge_id, nonce, signature]
+      properties:
+        public_key:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+        challenge_id: {type: string, format: uuid}
+        nonce:
+          type: string
+          writeOnly: true
+          pattern: '^[A-Za-z0-9_-]{43}$'
+        signature:
+          type: string
+          writeOnly: true
+          pattern: '^[A-Za-z0-9_-]{86}$'
+    DeviceBinding:
+      type: object
+      additionalProperties: false
+      required: [device_id, tenant_id, store_id]
+      properties:
+        device_id: {type: string, format: uuid}
+        tenant_id: {type: string, format: uuid}
+        store_id: {type: string, format: uuid}
+    DeviceChallengeInput:
+      type: object
+      additionalProperties: false
+      required: [device_id]
+      properties:
+        device_id: {type: string, format: uuid}
+    DeviceChallenge:
+      type: object
+      additionalProperties: false
+      required: [challenge_id, nonce, expires_at]
+      properties:
+        challenge_id: {type: string, format: uuid}
+        nonce:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+        expires_at: {type: string, format: date-time}
+    DeviceTokenInput:
+      type: object
+      additionalProperties: false
+      required: [device_id, challenge_id, nonce, signature]
+      properties:
+        device_id: {type: string, format: uuid}
+        challenge_id: {type: string, format: uuid}
+        nonce:
+          type: string
+          writeOnly: true
+          pattern: '^[A-Za-z0-9_-]{43}$'
+        signature:
+          type: string
+          writeOnly: true
+          pattern: '^[A-Za-z0-9_-]{86}$'
+    DeviceAccess:
+      type: object
+      additionalProperties: false
+      required: [access_token, token_type, expires_at]
+      properties:
+        access_token: {type: string}
+        token_type: {type: string, enum: [Bearer]}
+        expires_at: {type: string, format: date-time}
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status]
+      properties:
+        type: {type: string}
+        title: {type: string}
+        status: {type: integer}
+    BatchAnnouncement:
+      type: object
+      additionalProperties: false
+      description: >-
+        Metadata only, at most 4096 JSON bytes. No tenant/store/device/schema/path
+        selectors. Binding and batch ID come from authenticated server state.
+        Both dates are inclusive, 2000–2100, at most 31 days; the server must also
+        enforce live plan, device, store-local closed-window and connector policy.
+        This does not prove received bytes, valid Parquet, coverage or a known zero.
+      required: [schema_version, stream, track, sha256, size_bytes, row_count, window_from, window_to, connector_version]
+      properties:
+        schema_version:
+          type: integer
+          enum: [1]
+        stream:
+          type: string
+          enum: [sales_items]
+        track:
+          type: string
+          enum: [hot, cold]
+        sha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 268435456
+        row_count:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 1000000
+        window_from:
+          type: string
+          format: date
+        window_to:
+          type: string
+          format: date
+        connector_version:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
     Health:
       type: object
       required: [status]

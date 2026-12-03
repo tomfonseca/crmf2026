@@ -1,0 +1,3 @@
+# Manifestos de geração não autorizam substituição de fatos
+
+Os ensaios de mutação demonstraram que EOF e contagem coincidente não provam uma visão coerente. Separamos a inspeção pura de descritores de geração da autorização durável de aplicação: `internal/readgeneration.InspectDescriptors` vincula manifesto/partes/observações, mas não emite capacidade de aplicar, declarar cobertura ou apagar ausentes. Manter o anúncio v1 e os handlers atuais sem extensão evita transformar conservação de bytes em autoridade; coerência da origem, ordem/retomada, política viva e commit analítico continuam exigências de adapters futuros, não propriedades de um digest.

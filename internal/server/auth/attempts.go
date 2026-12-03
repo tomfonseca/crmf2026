@@ -48,10 +48,23 @@ func (e *Engine) reserveAttempt(ctx context.Context, ip netip.Addr) error {
 	return nil
 }
 
-// PruneExpiredState removes stale IP buckets and expired challenges; schedule
+// PruneExpiredState removes stale IP buckets and expired proofs; schedule
 // it before deployment. No bucket in the sliding window can be removed.
 func (e *Engine) PruneExpiredState(ctx context.Context) error {
-	if err := authdb.New(e.sessions.pool).PruneChallenges(ctx, timestamp(e.sessions.now().UTC().Add(-10*time.Minute))); err != nil {
+	invites := authdb.New(e.sessions.pool)
+	if err := invites.ExpireInvitationDeliveries(ctx); err != nil {
+		return storageError(ctx)
+	}
+	if err := invites.PruneInvitationDeliveries(ctx); err != nil {
+		return storageError(ctx)
+	}
+	if err := e.pruneRecoveryQueue(ctx); err != nil {
+		return err
+	}
+	if err := authdb.New(e.sessions.pool).PruneUserTokens(ctx, timestamp(e.sessions.now().UTC().Add(-24*time.Hour))); err != nil {
+		return storageError(ctx)
+	}
+	if err := authdb.New(e.sessions.pool).PrunePasskeyChallenges(ctx, timestamp(e.sessions.now().UTC().Add(-10*time.Minute))); err != nil {
 		return storageError(ctx)
 	}
 	if err := authdb.New(e.sessions.pool).PruneIPAttempts(ctx, timestamp(e.sessions.now().UTC().Add(-10*time.Minute))); err != nil {

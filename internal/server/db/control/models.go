@@ -3,3 +3,35 @@
 //   sqlc v1.31.1
 
 package control
+
+import (
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type CoreNetworkRequest struct {
+	TenantID    pgtype.UUID
+	Generation  int32
+	JobID       int64
+	ActorUserID pgtype.UUID
+	Slug        string
+	LegalName   string
+	Cnpj        pgtype.Text
+	PlanID      pgtype.UUID
+	CreatedAt   pgtype.Timestamptz
+}
+
+type CorePlan struct {
+	ID                  pgtype.UUID
+	Code                string
+	Name                string
+	PriceCents          int32
+	Active              bool
+	SyncIntervalSeconds int32
+	MaxStores           pgtype.Int4
+	MaxUsers            pgtype.Int4
+	HistoryMonths       int32
+	Modules             []string
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	Version             int32
+}

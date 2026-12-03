@@ -1,0 +1,3 @@
+# ADR0023 — Runtime explícito do piloto somente leitura
+
+A Fase 1 publica autenticação e leitura Dash, sem ingestão: o perfil explícito `RUNTIME_PROFILE=pilot-dash` exige ambiente production, chave VPS fixada e projeção de credenciais de runtime, mas não configura nem simula Blob. O perfil foundation preserva sua dependência e probe reais de Blob; configurações misturadas e worker de ingestão no perfil de leitura são recusados. Readiness desse recorte verifica suas dependências aplicáveis, não certifica ingestão futura nem substitui o aceite de cada tenant, backup/restauração e acesso público.

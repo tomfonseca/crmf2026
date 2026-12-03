@@ -13,20 +13,29 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/crmf/crmf/internal/devicesigning"
 	"github.com/crmf/crmf/internal/server/auth"
+	"github.com/crmf/crmf/internal/server/tenancy"
 	"github.com/google/uuid"
 )
 
 var version = "dev"
 
 type cli struct {
-	lookup     func(string) string
-	out        io.Writer
-	readSecret func(context.Context, string) ([]byte, error)
-	create     func(context.Context, string, string, string, string) (uuid.UUID, error)
+	initializeDeviceSigning func(context.Context, string, string, string, string) (devicesigning.Descriptor, error)
+	projectDeviceSigning    func(context.Context, string, string, string) (devicesigning.Descriptor, error)
+	lookup                  func(string) string
+	out                     io.Writer
+	readSecret              func(context.Context, string) ([]byte, error)
+	create                  func(context.Context, string, string, string, string) (uuid.UUID, error)
+	provision               func(context.Context, func(string) string, tenancy.ProvisionInput) (tenancy.ProvisionResult, error)
+	initializeKey           func(context.Context, string, string) (auth.ProductionKeyDescriptor, error)
+	initializeTenants       func(context.Context, string) (uuid.UUID, error)
+	projectKey              func(context.Context, string, string, string) (auth.ProductionKeyDescriptor, error)
+	projectTenants          func(context.Context, func(string) string, []uuid.UUID, string) (tenancy.ProjectionDescriptor, error)
 }
 
-const usage = "usage: crmfctl version | user create-admin --email <email> --name <name>"
+const usage = "usage: crmfctl custody init-device-signing --directory <NEW private directory> --recipient-file <public SSH key> --recipient-fingerprint <public fingerprint> | custody project-device-signing --source <master file> --directory <NEW private directory> | crmfctl postgres prepare --directory <NEW private directory> --recipient-file <public key> --recipient-fingerprint <public fingerprint> | crmfctl custody init-auth|init-tenants --directory <NEW private directory> | custody project-auth --source <master file> --directory <NEW private directory> | custody project-tenants --tenant-id <uuid> [--tenant-id <uuid>] --directory <NEW private directory> | crmfctl version | user create-admin --email <email> --name <name> | tenant provision --slug <slug> --legal-name <name> --cnpj <cnpj> --plan-id <uuid>"
 
 func main() {
 	os.Exit(execute())
@@ -49,6 +58,15 @@ func (c cli) run(ctx context.Context, args []string) error {
 	if len(args) == 1 && (args[0] == "help" || args[0] == "--help") {
 		_, err := fmt.Fprintln(c.out, usage)
 		return err
+	}
+	if len(args) >= 1 && args[0] == "postgres" {
+		return c.preparePostgres(ctx, args[1:])
+	}
+	if len(args) >= 2 && args[0] == "custody" {
+		return c.initializeCustody(ctx, args[1:])
+	}
+	if len(args) >= 2 && args[0] == "tenant" && args[1] == "provision" {
+		return c.provisionTenant(ctx, args[2:])
 	}
 	if len(args) < 2 || args[0] != "user" || args[1] != "create-admin" {
 		return errors.New(usage)

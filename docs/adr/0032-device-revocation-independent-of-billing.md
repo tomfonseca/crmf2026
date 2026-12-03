@@ -1,0 +1,3 @@
+# Revogação de dispositivo independente de disponibilidade comercial
+
+A revogação exige administrador de plataforma com sessão MFA válida, mas não rede/loja ativa, provisionamento pronto ou assinatura disponível: reutilizar a elegibilidade de pareamento impediria uma medida de segurança justamente durante suspensão/inativação. Mantemos a ordem de locks tenant → loja → dispositivo e uma transação para revogação terminal, descarte de desafios/sessões e auditoria, sempre pelo UUID exato confirmado, nunca pelo alias de dispositivo atual. Consulta é permitida ao suporte e retorna apenas metadados de cadastro, sem chaves/segredos ou inferência de coleta; código de pareamento pendente tem ciclo de revogação separado.

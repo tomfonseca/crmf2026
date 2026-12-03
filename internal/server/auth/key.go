@@ -15,8 +15,14 @@ import (
 )
 
 func LoadMFAKey(ctx context.Context, cfg config.Auth) ([]byte, error) {
-	if (cfg.KeyFile == "") == (cfg.KeyVaultSecretURL == "") {
-		return nil, errors.New("exactly one MFA key source required")
+	if !config.ValidAuthKeySource(cfg) {
+		return nil, errors.New("exactly one valid MFA key source required")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if cfg.KeyProjectionFile != "" {
+		return loadProjectedMFAKey(ctx, cfg)
 	}
 	if cfg.KeyFile != "" {
 		if !cfg.Development {

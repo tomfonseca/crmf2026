@@ -1,5 +1,11 @@
 # Local development
 
+> Initial production is now planned for HostGator VPS; see
+> [VPS-first plan](../implementation/vps-first-plan.md). These are development
+> commands only: no Compose/key/ERP copy or public development deployment is
+> authorized. Current production adapters still enforce their existing guards
+> until the VPS replacements are implemented and accepted.
+
 The `crmf-dev` Compose project is isolated from the restored `crmf-local` ERP.
 Keycloak uses host port 18080: port 58080 is reserved by Hyper-V on this Windows
 host and silently failed forwarding despite a healthy container. If another
@@ -13,8 +19,12 @@ The role-bootstrap and two migration containers should exit with status 0. The f
 stays idle after validating dependencies. API readiness requires both databases
 and an authenticated Blob Storage service-properties request.
 
-M0 does not provision tenants. Tenant migration files cannot be applied with
-the global migration CLI; M1 must provision a schema-bound role and connection.
+Tenant migration files cannot be applied with the global migration CLI.
+The M1 [operator provisioner](../implementation/tenant-provisioning.md) now
+creates schema-bound roles/connections and applies those migrations explicitly.
+No default tenants or final users are created. [QG Redes](../implementation/hq-networks.md)
+now dispatches durable jobs to a separate privileged process; API/worker never
+receive provisioner URLs or tenant-secret mounts.
 
 Docker does not rerun initdb scripts on existing volumes. M1 adds a separate,
 idempotent `postgres-bootstrap` service for application roles, ordered before
@@ -26,7 +36,8 @@ script is not an Azure provisioning script.
 
 The API/worker control pool uses `crmf_core`, not the migrator. The analytics
 dependency probe uses `crmf_platform_reader` in the API and
-`crmf_platform_writer` in the worker; tenant pools arrive later in M1.
+`crmf_platform_writer` in the worker. The context-bound tenant pool module is
+available; wiring business routes and device/worker principals remains pending.
 Identity access is reserved for `crmf_auth`. See
 [M1 implementation status](../implementation/m1-control.md).
 
@@ -39,14 +50,29 @@ exposes data without the pending M1 authentication.
 ## Own-auth HTTP API (explicit opt-in)
 
 Run `python scripts/tasks.py auth-dev`. This builds the backend and applies
-`compose.auth.yaml`; the base `make dev` remains auth-disabled. Health probes
+`compose.auth.yaml` and `compose.provision.yaml`; the base `make dev` remains auth-disabled.
+The isolated provisioner and River migration container are opt-in. Preserve the
+private `crmf-dev_tenant-credentials` Docker volume; never reset it to retry a network. Health probes
 continue on port 8080. `GET /v1/me` returns 401 without a valid tenant session
 when auth is enabled, and 404 when disabled. Equivalent QG routes live under
 `/v1/hq`. No final users are automatically provisioned; use the operator-only
-procedure below to create the first administrator. SPA login screens are pending.
+procedure below to create the first administrator. QG login is at
+http://localhost:5173/; customer login is at http://localhost:5174/login.
+The authenticated QG opens the real [plan catalog](../implementation/hq-plans.md)
+and offers [Redes → Nova rede](../implementation/hq-networks.md). Rebuild QG
+with `docker compose up -d --build hq` after changing frontend sources.
+No commercial plans/prices are pre-created. Admins can mutate plans; support
+can only read. Dash business routes now require the real authenticated workspace;
+its read backend needs an explicit read-only credential projection, otherwise it
+returns 503. See [Dash/API](../implementation/dash-web.md). The synthetic preview
+requires `VITE_DASH_DEMO=true` in a separate DEV frontend process and is excluded
+from production builds. Store detail now links
+to [pairing-code issuance](../implementation/store-pairing-codes.md); migrate
+control through 00014 before rebuilding API/HQ. Use no real ERP credentials in
+that screen: consumer/MSI/device registration are still M3, not available yet.
 
 The helper provisions an ignored persistent development key only when no
-encrypted MFA state exists. Back up `.tools/local-secrets/mfa.key` securely;
+encrypted legacy or passkey state exists. Back up `.tools/local-secrets/mfa.key` securely;
 never print, commit or rotate it by deleting it. Startup fails on missing or
 invalid keys. Windows file permissions also depend on the workstation ACLs.
 Production rejects file keys and requires a version-pinned Key Vault reference
@@ -88,9 +114,24 @@ the migration role or point this procedure at the ERP. No default administrator
 or password exists. `/crmfctl version` and `/crmfctl help` do not create users.
 
 Successful bootstrap prints only the new UUID and instructions that MFA is
-mandatory. It does not create a session, enroll TOTP or print recovery codes.
-The first QG login must enroll/confirm MFA through the own-auth API; browser
-login screens are still pending. Customer routes do not accept platform sessions.
+mandatory. It does not create a session, enroll a passkey or print recovery codes.
+Open http://localhost:5173/ for the first QG login, enter your email/password,
+then click **Criar passkey**. Complete the native browser/Windows Hello prompt
+with your device PIN, biometrics or a compatible security key. These proofs
+require user verification; do not share your device PIN or credentials with the
+agent. Save the one-time recovery codes privately, then acknowledge them.
+Later logins use **Usar passkey**, not an authenticator's six-digit code.
+Use the exact `localhost` URL, not `127.0.0.1`: WebAuthn RP IDs cannot be IP
+literals. Production requires DNS-hosted HTTPS frontend origins.
+Customer login uses a separate realm and does not accept platform sessions.
+See [web-auth scope and tests](../implementation/authentication-web.md).
+
+After the passkey upgrade, rebuild the frontend containers too:
+`docker compose up -d --no-deps --build hq dash`. Existing users retain their
+passwords; do not repeat bootstrap. Refresh login to replace an old challenge.
+Migration 00007 rejects installations with legacy enrolled MFA instead of
+silently resetting factors; arrange an authorized migration for those installs.
+The existing `mfa.key` now seals passkey state too: keep it, never regenerate it.
 
 Bootstrap is not an upsert, user-promotion command or password-recovery tool.
 It refuses initialized platforms and existing emails. The durable marker stays
@@ -98,6 +139,19 @@ after the original identity is disabled/deleted; do not delete it or reset
 volumes to regain access. A deliberate administrator-recovery procedure is
 still pending. Integration tests never reset a real marker; their disposable
 synthetic marker cleanup uses the local test migrator only.
+
+## Local auth-email capture (separate opt-in)
+
+Run `python scripts/tasks.py mail-dev` to start only Mailpit at
+http://localhost:18025. It does not change the running API, administrator,
+passkeys, secrets or databases. No external relay is configured; messages live
+in the container's temporary filesystem, capped at 100/1h. Do not publish this
+UI/API, connect production email or enable SMTP forwarding.
+
+See [local email contract and test](../implementation/local-auth-mail.md).
+Templates and delivery are implemented; forgot/reset/invite HTTP/frontend and
+production ACS delivery remain pending. The legacy Keycloak stays unchanged
+until the complete cutover.
 
 All dependencies are locked by go.sum, pnpm-lock.yaml and Terraform lockfiles.
 Generated files are committed; `make gen` must produce no diff in CI.

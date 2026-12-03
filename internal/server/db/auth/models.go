@@ -8,14 +8,36 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type AuthLoginChallenge struct {
-	TokenHash []byte
-	UserID    pgtype.UUID
-	Realm     string
-	Kind      string
-	SecretEnc []byte
-	Attempts  int32
-	CreatedAt pgtype.Timestamptz
-	ExpiresAt pgtype.Timestamptz
-	UsedAt    pgtype.Timestamptz
+type AuthFirstNetworkAdminAdmission struct {
+	TenantID   pgtype.UUID
+	UserID     pgtype.UUID
+	ProofHash  []byte
+	Revision   int32
+	IssuedAt   pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	ConsumedAt pgtype.Timestamptz
+}
+
+type AuthPasskeyChallenge struct {
+	TokenHash  []byte
+	UserID     pgtype.UUID
+	Realm      string
+	Kind       string
+	SessionEnc []byte
+	Attempts   int32
+	CreatedAt  pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	UsedAt     pgtype.Timestamptz
+}
+
+type AuthUserToken struct {
+	TokenHash     []byte
+	UserID        pgtype.UUID
+	Kind          string
+	ExpiresAt     pgtype.Timestamptz
+	UsedAt        pgtype.Timestamptz
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+	Realm         pgtype.Text
+	PasswordEpoch pgtype.Timestamptz
 }
