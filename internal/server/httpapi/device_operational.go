@@ -13,8 +13,9 @@ import (
 )
 
 // NewDeviceOperationalHandler is a separate explicit machine capability, NOT
-// mounted in New/NewDeviceHandler/cmd/server or any published runtime. It exposes
-// observation only; it never enables ERP extraction, connectors or commands.
+// mounted in New/NewDeviceHandler/cmd/server or any published runtime. Legacy
+// requests remain observation-only; delta capture requires negotiated live
+// policy and the operator gate. Connectors and commands remain disabled.
 func NewDeviceOperationalHandler(service *deviceauth.Service, trusted []netip.Prefix) (*DeviceIngress, error) {
 	if service == nil {
 		return nil, ErrDeviceIngress

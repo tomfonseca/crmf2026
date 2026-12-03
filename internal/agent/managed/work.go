@@ -150,6 +150,15 @@ func (s *Store) QueueOnce(ctx context.Context, roots *x509.CertPool) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.lastConfig.CaptureAuthorized {
+		token, identity, e := s.access(ctx, roots)
+		if e != nil {
+			return e
+		}
+		interval := time.Duration(s.config.IntervalSeconds) * time.Second
+		interval = selectQueueInterval(interval, s.lastConfig.HotInterval)
+		return s.continuous(ctx, roots, token, identity, interval)
+	}
 	return s.queueOnce(ctx, roots, func(ctx context.Context) (string, rawprotocol.Identity, error) { return s.access(ctx, roots) })
 }
 
@@ -207,7 +216,7 @@ func (s *Store) queueOnceWithOpener(ctx context.Context, roots *x509.CertPool, a
 	}
 	prepared := false
 	for _, r := range records {
-		prepared = prepared || r.State == "prepared"
+		prepared = prepared || !r.Inline && r.State == "prepared"
 	}
 	if !prepared {
 		return nil
@@ -222,7 +231,7 @@ func (s *Store) queueOnceWithOpener(ctx context.Context, roots *x509.CertPool, a
 	}
 	defer client.Close()
 	for _, lot := range report.Lots {
-		if record, ok := records[lot.ID]; ok && record.State == "prepared" {
+		if record, ok := records[lot.ID]; ok && !record.Inline && record.State == "prepared" {
 			if _, e = transfer.Send(ctx, local, lot.ID, client, token); e != nil {
 				return ErrState
 			}

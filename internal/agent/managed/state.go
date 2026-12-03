@@ -21,6 +21,7 @@ import (
 	"github.com/crmf/crmf/internal/agent/privatefs"
 	"github.com/crmf/crmf/internal/agent/source"
 	"github.com/crmf/crmf/internal/agent/spool"
+	"github.com/crmf/crmf/internal/shared/agentcontrol"
 	"github.com/crmf/crmf/internal/shared/deviceclient"
 	"github.com/crmf/crmf/internal/shared/rawprotocol"
 	"github.com/google/uuid"
@@ -47,8 +48,11 @@ type Status struct {
 	Phase          string               `json:"phase"`
 	Identity       rawprotocol.Identity `json:"identity"`
 	RawOnly        bool                 `json:"raw_only"`
+	SyncBlocked    string               `json:"sync_blocked,omitempty"`
 }
 type Store struct {
+	lastConfig        agentcontrol.Config
+	syncBlocked       string
 	tokenMu           sync.Mutex
 	accessCache       cachedAccess
 	cycleMu           sync.Mutex
@@ -444,7 +448,7 @@ func (s *Store) status(ctx context.Context) (Status, error) {
 	if s.db.QueryRowContext(ctx, "SELECT count(*) FROM installation").Scan(&count) != nil || count != 1 || s.db.QueryRowContext(ctx, "SELECT version,phase,binding FROM installation WHERE singleton=1").Scan(&version, &phase, &binding) != nil || version != 1 {
 		return zero, ErrState
 	}
-	result := Status{InstallationID: s.config.InstallationID, Phase: phase, RawOnly: true}
+	result := Status{InstallationID: s.config.InstallationID, Phase: phase, RawOnly: true, SyncBlocked: s.syncBlocked}
 	switch phase {
 	case "initialized", "pair_attempted":
 		if binding != "" {
@@ -462,7 +466,32 @@ func (s *Store) status(ctx context.Context) (Status, error) {
 func (s *Store) Status(ctx context.Context) (Status, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.status(ctx)
+	result, e := s.status(ctx)
+	if e != nil {
+		return result, e
+	}
+	local, e := spool.Open(ctx, filepath.Join(s.root, "spool"), s.config.Source.SourceStore)
+	if e != nil {
+		result.SyncBlocked = "spool_unavailable_or_limit"
+		return result, nil
+	}
+	records, e := local.InlineTransfers(ctx)
+	if e != nil {
+		result.SyncBlocked = "spool_inspection_required"
+	} else {
+		for _, r := range records {
+			if r.InlineState == "inspection" {
+				result.SyncBlocked = "inline_inspection"
+				break
+			}
+		}
+	}
+	if local.Close() != nil {
+		quarantined.Store(local, true)
+		s.uncertain = true
+		return Status{}, ErrState
+	}
+	return result, nil
 }
 func (s *Store) Config() Config { return s.config }
 func (s *Store) phase(ctx context.Context, from, to string, identity rawprotocol.Identity) error {

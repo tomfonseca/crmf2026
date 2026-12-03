@@ -99,7 +99,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Isolated observation-only v1; NOT mounted in published routers. Live device/session binding, PostgreSQL server clock (not ERP time), plan interval including overrides or null when unavailable. Capture/connector/commands disabled. No cookies, selectors or body. Digest detects change, not signature/admission. */
+        /** @description Isolated negotiated configuration; NOT mounted in published routers. Live device/session binding, PostgreSQL server clock (not ERP time), plan interval including overrides or null when unavailable. Legacy v1 is observation-only; delta-sync-v1 may authorize delta capture under the operator and live eligibility gates. Connectors/commands disabled. No cookies, selectors or body. Digest detects change, not a signature. */
         get: operations["getDeviceOperationalConfig"];
         put?: never;
         post?: never;
@@ -552,8 +552,8 @@ export interface components {
             realtime?: boolean | null;
             /** @enum {integer} */
             heartbeat_interval_seconds: 60;
-            /** @enum {boolean} */
-            capture_authorized: false;
+            /** @description True only for negotiated delta-sync-v1 with the operator gate and live eligibility; requires non-null history_from, realtime and hot_interval_seconds. Legacy and effective-policy-v1-only responses always false. */
+            capture_authorized: boolean;
             /** @enum {boolean} */
             connector_available: false;
             commands: string[];
@@ -702,7 +702,7 @@ export interface components {
         };
     };
     parameters: {
-        /** @description Per-request opt-in to history_from/realtime and their extended digest: exactly one header with value effective-policy-v1. Absent, unknown, combined or repeated declarations receive the original v1 fields/digest. Never persisted; no capture authority. Supported on config GET and heartbeat POST without changing heartbeat schemas. */
+        /** @description Per-request negotiation: one comma-separated list of distinct known tokens effective-policy-v1 and delta-sync-v1 (optional spaces/tabs around tokens). Unknown, empty or duplicate tokens and repeated headers receive legacy v1 fields/digest. Either token opts into history_from/realtime. Only delta-sync-v1 can receive capture_authorized=true, gated by CRMF_DELTA_SYNC_ENABLED=1, live eligible subscription, paired positive source_store and tenant schema >=4. Never persisted; supported on config GET and heartbeat POST without changing heartbeat schemas. */
         ConfigCapabilities: string;
         RawID: string;
     };
@@ -867,7 +867,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Per-request opt-in to history_from/realtime and their extended digest: exactly one header with value effective-policy-v1. Absent, unknown, combined or repeated declarations receive the original v1 fields/digest. Never persisted; no capture authority. Supported on config GET and heartbeat POST without changing heartbeat schemas. */
+                /** @description Per-request negotiation: one comma-separated list of distinct known tokens effective-policy-v1 and delta-sync-v1 (optional spaces/tabs around tokens). Unknown, empty or duplicate tokens and repeated headers receive legacy v1 fields/digest. Either token opts into history_from/realtime. Only delta-sync-v1 can receive capture_authorized=true, gated by CRMF_DELTA_SYNC_ENABLED=1, live eligible subscription, paired positive source_store and tenant schema >=4. Never persisted; supported on config GET and heartbeat POST without changing heartbeat schemas. */
                 "X-CRMF-Config-Capabilities"?: components["parameters"]["ConfigCapabilities"];
             };
             path?: never;
@@ -875,7 +875,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No-store configuration, identity bound to the original device; no capture or deletion authority */
+            /** @description No-store configuration, identity bound to the original device; capture only through negotiated delta policy, never deletion authority */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -891,7 +891,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Per-request opt-in to history_from/realtime and their extended digest: exactly one header with value effective-policy-v1. Absent, unknown, combined or repeated declarations receive the original v1 fields/digest. Never persisted; no capture authority. Supported on config GET and heartbeat POST without changing heartbeat schemas. */
+                /** @description Per-request negotiation: one comma-separated list of distinct known tokens effective-policy-v1 and delta-sync-v1 (optional spaces/tabs around tokens). Unknown, empty or duplicate tokens and repeated headers receive legacy v1 fields/digest. Either token opts into history_from/realtime. Only delta-sync-v1 can receive capture_authorized=true, gated by CRMF_DELTA_SYNC_ENABLED=1, live eligible subscription, paired positive source_store and tenant schema >=4. Never persisted; supported on config GET and heartbeat POST without changing heartbeat schemas. */
                 "X-CRMF-Config-Capabilities"?: components["parameters"]["ConfigCapabilities"];
             };
             path?: never;
@@ -903,7 +903,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Presence committed and current observation-only configuration; no-store, no exact-write receipt */
+            /** @description Presence committed and current negotiated configuration; no-store, no exact-write receipt */
             200: {
                 headers: {
                     [name: string]: unknown;

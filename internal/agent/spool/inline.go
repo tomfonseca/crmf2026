@@ -77,7 +77,7 @@ func (s *Store) InlineTransfers(ctx context.Context) ([]InlineRecord, error) {
 	return s.inlineRecords(ctx)
 }
 func inlineMatches(r InlineRecord, p rawprotocol.Processing) bool {
-	return p.Receipt.Identity == r.Target.Identity && p.Receipt.RequestID == r.RequestID && p.Receipt.Announcement == r.Announcement
+	return p.Processed && p.Receipt.Identity == r.Target.Identity && p.Receipt.RequestID == r.RequestID && p.Receipt.Announcement == r.Announcement
 }
 
 // UpdateInline is compare-and-swap under the exclusive spool lease. Increment

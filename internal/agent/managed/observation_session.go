@@ -46,7 +46,7 @@ func (s *Store) NewObservations(ctx context.Context, roots *x509.CertPool) (*Obs
 			return nil, ErrState
 		}
 	}
-	api, e := deviceclient.NewOperational(s.deviceConfig(pinned), state.Identity)
+	api, e := deviceclient.NewDeltaOperational(s.deviceConfig(pinned), state.Identity)
 	if e != nil {
 		return nil, ErrState
 	}
@@ -106,6 +106,9 @@ func (o *ObservationSession) Observe(ctx context.Context, h agentcontrol.Heartbe
 		return zero, ErrState
 	}
 	o.interval = selectQueueInterval(o.interval, c.HotInterval)
+	o.owner.mu.Lock()
+	o.owner.lastConfig = c
+	o.owner.mu.Unlock()
 	return c, nil
 }
 
@@ -154,6 +157,9 @@ func (o *ObservationSession) configuration(ctx context.Context) (agentcontrol.Co
 		return zero, ErrState
 	}
 	o.interval = selectQueueInterval(o.interval, c.HotInterval)
+	o.owner.mu.Lock()
+	o.owner.lastConfig = c
+	o.owner.mu.Unlock()
 	return c, nil
 }
 
@@ -183,6 +189,9 @@ func (o *ObservationSession) QueueOnce(ctx context.Context) error {
 	}
 	o.owner.mu.Lock()
 	defer o.owner.mu.Unlock()
+	if o.owner.lastConfig.CaptureAuthorized {
+		return o.owner.continuous(ctx, o.roots, o.token, o.identity, o.interval)
+	}
 	return o.owner.queueOnce(ctx, o.roots, func(context.Context) (string, rawprotocol.Identity, error) { return o.token, o.identity, nil })
 }
 

@@ -214,12 +214,23 @@ func open(ctx context.Context, root string, store int32, create, readOnly bool) 
 	if db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&journal) != nil || journal != "delete" {
 		return nil, ErrState
 	}
-	if db.QueryRowContext(ctx, "SELECT version,source_store,format FROM identity").Scan(&version, &gotStore, &format) != nil || (version != 1 && version != 2 && version != 3 && version != 4) || int32(gotStore) != store || format != Format {
+	if db.QueryRowContext(ctx, "SELECT version,source_store,format FROM identity").Scan(&version, &gotStore, &format) != nil || (version != 1 && version != 2 && version != 3 && version != 4 && version != 5) || int32(gotStore) != store || format != Format {
 		return nil, ErrState
 	}
 	s.schema = version
-	if db.QueryRowContext(ctx, "PRAGMA quick_check").Scan(&integrity) != nil || integrity != "ok" || s.budget(ctx) != nil {
+	if db.QueryRowContext(ctx, "PRAGMA quick_check").Scan(&integrity) != nil || integrity != "ok" {
 		return nil, ErrState
+	}
+	if !readOnly && s.recoverSyncGC(ctx) != nil {
+		return nil, ErrState
+	}
+	if s.budget(ctx) != nil {
+		return nil, ErrState
+	}
+	if s.schema >= 5 {
+		if _, e = s.syncState(ctx); e != nil {
+			return nil, ErrState
+		}
 	}
 	if _, e = s.transferRecords(ctx); e != nil {
 		return nil, ErrState
