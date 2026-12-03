@@ -8,6 +8,9 @@ COPY --from=installed / /
 ENV XDG_CONFIG_HOME=/config XDG_DATA_HOME=/data
 WORKDIR /srv
 USER 0:0
+# The installed edge was built from a base that lags behind Alpine fixes; upgrade it
+# here so the release scan (HIGH/CRITICAL, fixed only) does not inherit old busybox/openssl.
+RUN apk upgrade --no-cache
 RUN rm -rf /srv/qg /srv/dash && mkdir -p /srv/qg /srv/dash
 COPY qg/ /srv/qg/
 COPY dash/ /srv/dash/
