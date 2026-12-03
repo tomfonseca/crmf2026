@@ -5,6 +5,8 @@ package main
 import (
 	"context"
 	"crypto/x509"
+	"errors"
+	"fmt"
 	"path/filepath"
 	"runtime"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
+	"golang.org/x/sys/windows/svc/eventlog"
 )
 
 // Presence plus explicitly prepared queue only. Automatic ERP scheduling still
@@ -48,22 +51,28 @@ func (h *queueService) Execute(_ []string, requests <-chan svc.ChangeRequest, st
 	store, e := managed.Open(startup, h.root)
 	stopStartup()
 	if e != nil {
-		return true, 1
+		return true, serviceStartFailure(10, "abrir_configuracao", e)
 	}
 	current, e := store.Status(ctx)
-	if e != nil || current.Phase != "paired" {
-		_ = store.Close()
-		return true, 1
+	if e == nil && current.Phase != "paired" {
+		e = errors.New("fase " + current.Phase)
 	}
-	logs, e := runlog.Open(runlog.Sidecar(h.root), runlog.Agent)
 	if e != nil {
 		_ = store.Close()
-		return true, 1
+		return true, serviceStartFailure(11, "estado_nao_pareado", e)
 	}
+	// Local JSONL logs are best effort: a failure there must not take the
+	// agent down. It is reported once in the Windows event log.
+	opened, le := runlog.Open(runlog.Sidecar(h.root), runlog.Agent)
+	if le != nil {
+		serviceWarning("registros locais indisponíveis: " + le.Error())
+		opened = nil
+	}
+	logs := &bestEffortLog{l: opened}
 	if logs.Write(runlog.Starting) != nil {
 		_ = logs.Close()
 		_ = store.Close()
-		return true, 1
+		return true, serviceStartFailure(13, "gravar_log", e)
 	}
 	if h.trial != uuid.Nil {
 		probe, cancelProbe := context.WithTimeout(ctx, 25*time.Second)
@@ -73,7 +82,7 @@ func (h *queueService) Execute(_ []string, requests <-chan svc.ChangeRequest, st
 			_ = logs.Write(runlog.StartupFailed)
 			_ = logs.Close()
 			_ = store.Close()
-			return true, 1
+			return true, serviceStartFailure(14, "teste_de_atualizacao", e)
 		}
 	}
 	ops, e := store.NewObservations(ctx, h.roots)
@@ -81,7 +90,7 @@ func (h *queueService) Execute(_ []string, requests <-chan svc.ChangeRequest, st
 		_ = logs.Write(runlog.StartupFailed)
 		_ = logs.Close()
 		_ = store.Close()
-		return true, 1
+		return true, serviceStartFailure(15, "canal_com_central", e)
 	}
 	heartbeat := store.HeartbeatMessage(version, runtime.GOARCH)
 	confirmed, e := presenceCycleResult(ctx, ops, heartbeat, logs)
@@ -95,13 +104,13 @@ func (h *queueService) Execute(_ []string, requests <-chan svc.ChangeRequest, st
 		_ = logs.Write(runlog.StartupFailed)
 		_ = logs.Close()
 		_ = store.Close()
-		return true, 1
+		return true, serviceStartFailure(16, "primeiro_heartbeat", e)
 	}
 	if logs.Write(runlog.Ready) != nil {
 		ops.Close()
 		_ = logs.Close()
 		_ = store.Close()
-		return true, 1
+		return true, serviceStartFailure(17, "log_pronto", e)
 	}
 	done := make(chan error, 1)
 	go func() {
@@ -156,5 +165,54 @@ func (h *queueService) Execute(_ []string, requests <-chan svc.ChangeRequest, st
 				}
 			}
 		}
+	}
+}
+
+// serviceStartFailure records WHERE startup stopped, as a distinct service exit
+// code (sc.exe query) and in the Windows Application event log. Errors are
+// fixed sentinels from managed/runlog/deviceclient and carry no secrets.
+func serviceStartFailure(code uint32, step string, cause error) uint32 {
+	msg := fmt.Sprintf("Agente CRMF não iniciou (código %d): etapa %s", code, step)
+	if cause != nil {
+		msg += ": " + cause.Error()
+		if detail := managed.SetupFailureStep(cause); detail != "" {
+			msg += " [" + detail + "]"
+		}
+	}
+	if l, e := eventlog.Open("CRMFAgent"); e == nil {
+		_ = l.Error(code, msg)
+		_ = l.Close()
+	}
+	return code
+}
+
+// bestEffortLog never fails the service; the first write error is reported once.
+type bestEffortLog struct {
+	l      *runlog.Log
+	warned bool
+}
+
+func (b *bestEffortLog) Write(event runlog.Event) error {
+	if b.l == nil {
+		return nil
+	}
+	if e := b.l.Write(event); e != nil && !b.warned {
+		b.warned = true
+		serviceWarning("falha ao gravar registros locais: " + e.Error())
+	}
+	return nil
+}
+
+func (b *bestEffortLog) Close() error {
+	if b.l != nil {
+		_ = b.l.Close()
+	}
+	return nil
+}
+
+func serviceWarning(msg string) {
+	if l, e := eventlog.Open("CRMFAgent"); e == nil {
+		_ = l.Warning(1, "Agente CRMF: "+msg)
+		_ = l.Close()
 	}
 }

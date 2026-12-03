@@ -4,14 +4,12 @@ on:
   pull_request:
     paths:
       - cmd/agent/**
-      - cmd/updater/**
       - internal/shared/**
       - internal/agent/**
       - internal/linxbig/**
       - internal/storetime/**
       - internal/salesbatch/**
       - connectors/linxbig/**
-      - internal/updater/**
       - installer/**
       - scripts/tasks.py
       - go.mod
@@ -35,6 +33,4 @@ jobs:
       - shell: pwsh
         run: |
           ./bin/windows-amd64/agent.exe version
-          ./bin/windows-amd64/updater.exe version
           ./bin/windows-386/agent.exe version
-          ./bin/windows-386/updater.exe version

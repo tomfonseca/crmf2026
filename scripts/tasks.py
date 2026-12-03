@@ -163,9 +163,8 @@ def integration():
 def agent():
     for arch in ("amd64", "386"):
         env = dict(ENV, GOOS="windows", GOARCH=arch, CGO_ENABLED="0")
-        for name in ("agent", "updater"):
-            run("go", "build", "-trimpath", "-ldflags=-s -w -X main.version=dev",
-                "-o", f"bin/windows-{arch}/{name}.exe", f"./cmd/{name}", env=env)
+        run("go", "build", "-trimpath", "-ldflags=-s -w -X main.version=dev",
+            "-o", f"bin/windows-{arch}/agent.exe", "./cmd/agent", env=env)
 
 
 def build():

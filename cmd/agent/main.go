@@ -36,7 +36,8 @@ func main() {
 	}
 }
 func help(w io.Writer) {
-	fmt.Fprintln(w, "Uso: agent version | agent diagnose --config <arquivo.json>")
+	fmt.Fprintln(w, "Uso: agent setup --state <pasta> [--code <código>] [--port 3306] [--user crmf_leitura]   (configura, pareia e inicia o serviço)")
+	fmt.Fprintln(w, "     agent version | agent diagnose --config <arquivo.json>")
 	fmt.Fprintln(w, "     agent capture-local --config <arquivo.json> --day AAAA-MM-DD --spool-new <pasta-nova-privada>")
 	fmt.Fprintln(w, "     agent capture-local --config <arquivo.json> --day AAAA-MM-DD --spool-existing <pasta-verificada>")
 	fmt.Fprintln(w, "     agent spool-inspect --spool <pasta> --source-store <numero>")
@@ -60,6 +61,12 @@ func run(ctx context.Context, args []string, out, errOut io.Writer, deps depende
 	if len(args) == 1 && (args[0] == "help" || args[0] == "--help") {
 		help(out)
 		return 0
+	}
+	if len(args) > 0 && args[0] == "setup" {
+		return runSetup(ctx, args[1:], out, errOut, os.Stdin, deps)
+	}
+	if len(args) > 0 && args[0] == "setup-result" {
+		return runSetupResult(args[1:], errOut)
 	}
 	if len(args) > 0 && isManaged(args[0]) {
 		return runManaged(ctx, args, out, errOut, deps)

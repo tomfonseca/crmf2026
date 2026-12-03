@@ -223,7 +223,7 @@ make test         # Go, Python e Vitest
 make integration  # bancos locais, migrações idempotentes e leitor ERP sem escrita
 make lint         # Go, ESLint, Prettier, TypeScript, privacidade e Terraform fmt
 make build        # binários Go e SPAs
-make agent        # agent/updater Windows amd64 e 386 (ainda shells)
+make agent        # agent Windows amd64 e 386 (instalador: scripts/build_simple_installer.py)
 make security     # govulncheck e pnpm audit
 make stop         # para apenas o projeto crmf-dev, sem apagar volumes
 ```

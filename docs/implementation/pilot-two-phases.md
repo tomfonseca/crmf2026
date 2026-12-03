@@ -1,5 +1,7 @@
 # Plano ativo — Protótipo funcional ponta a ponta
 
+> **02/12/2026 — instalador simplificado:** o instalador/updater antigos foram removidos do `main` (preservados na branch `archive/installer-v1`). O agente agora é instalado por um MSI padrão com `agent setup`: [simple-installer.md](simple-installer.md), [ADR0044](../adr/0044-simple-msi-installer.md). Links antigos para documentos do instalador removidos ficam sem destino.
+
 ## Direção vigente — quatro tarefas, sem frentes adicionais
 
 Por solicitação expressa do usuário, o objetivo imediato é demonstrar somente:

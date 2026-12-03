@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Instalador simplificado do Agente CRMF (piloto).
+
+  Fluxo: Boas-vindas -> Conectar à loja (código + senha do ERP) -> Instalando -> Concluído.
+  O MSI copia agent.exe, registra o serviço CRMFAgent e, ao final, roda
+  "agent.exe setup" como SYSTEM: valida o código na central, testa o ERP,
+  grava a configuração protegida, pareia e inicia o serviço. O resultado é
+  mostrado numa mensagem e fica um atalho "Configurar CRMF" para tentar de novo.
+
+  Build: python scripts/build_simple_installer.py (veja docs/implementation/simple-installer.md)
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Agente CRMF" Manufacturer="CRMF" Version="$(var.Version)"
+           UpgradeCode="5B0E6F3A-7C41-4D2B-9A6E-2F8C1D4E7B90"
+           Scope="perMachine" Language="1046" Codepage="1252" InstallerVersion="500">
+
+    <MajorUpgrade DowngradeErrorMessage="Uma versão mais nova do Agente CRMF já está instalada." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+
+    <!-- Digitados na tela "Conectar à loja". Hidden: não vão para logs do Windows Installer. -->
+    <Property Id="CRMF_CODE" Hidden="yes" Secure="yes" />
+    <Property Id="CRMF_PASSWORD" Hidden="yes" Secure="yes" />
+    <Property Id="CRMF_PORT" Value="3306" Secure="yes" />
+    <Property Id="CRMF_USER" Value="crmf_leitura" Secure="yes" />
+    <Property Id="CRMF_ORIGIN" Value="$(var.Origin)" Secure="yes" />
+
+    <!-- Marcador gravado pelo agent setup após sucesso: em atualizações a tela de conexão é pulada. -->
+    <Property Id="CRMF_CONFIGURED" Secure="yes">
+      <RegistrySearch Id="CrmfConfiguredSearch" Root="HKLM" Key="SOFTWARE\CRMF\Agente" Name="Configured" Type="raw" />
+    </Property>
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="CRMF Agente">
+        <Component Id="AgentComponent">
+          <File Id="AgentExe" Source="$(var.AgentExe)" Name="agent.exe" KeyPath="yes" />
+          <ServiceInstall Id="AgentService" Name="CRMFAgent" DisplayName="Agente CRMF"
+                          Description="Envia as vendas desta loja para o CRMF."
+                          Type="ownProcess" Start="auto" ErrorControl="normal" Vital="yes"
+                          Account="NT SERVICE\CRMFAgent"
+                          Arguments="service --state &quot;[CommonAppDataFolder]CRMF&quot;" />
+          <!-- Sem Start: quem inicia o serviço é o agent setup, depois de parear. -->
+          <ServiceControl Id="AgentServiceControl" Name="CRMFAgent" Stop="both" Remove="uninstall" Wait="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="CrmfMenuFolder" Name="CRMF">
+        <Component Id="ConfigureShortcutComponent">
+          <Shortcut Id="ConfigureShortcut" Name="Configurar CRMF" Description="Conecta esta loja ao CRMF"
+                    Target="[#AgentExe]" Arguments="setup --state &quot;[CommonAppDataFolder]CRMF&quot;"
+                    WorkingDirectory="INSTALLFOLDER" />
+          <RemoveFolder Id="RemoveCrmfMenuFolder" On="uninstall" />
+          <RegistryValue Root="HKCU" Key="Software\CRMF\Agente" Name="atalho" Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Agente CRMF" Level="1">
+      <ComponentRef Id="AgentComponent" />
+      <ComponentRef Id="ConfigureShortcutComponent" />
+    </Feature>
+
+    <!-- Configuração da loja: roda como SYSTEM depois de instalar o serviço.
+         Return=ignore: se falhar, os arquivos ficam instalados e o resultado explica o que fazer.
+         A senha vai por último, lida literalmente pelo agente (aceita aspas e espaços). -->
+    <CustomAction Id="CrmfSetup" FileRef="AgentExe" Execute="deferred" Impersonate="no" Return="ignore"
+                  ExeCommand="setup --state &quot;[CommonAppDataFolder]CRMF&quot; --result &quot;[CommonAppDataFolder]CRMF-Setup\resultado.json&quot; --origin &quot;[CRMF_ORIGIN]&quot; --code &quot;[CRMF_CODE]&quot; --port &quot;[CRMF_PORT]&quot; --user &quot;[CRMF_USER]&quot; --password-raw=[CRMF_PASSWORD]" />
+
+    <!-- Mostra o resultado (loja conectada ou o que deu errado) para quem está instalando. -->
+    <CustomAction Id="CrmfShowResult" FileRef="AgentExe" Execute="immediate" Return="ignore"
+                  ExeCommand="setup-result --result &quot;[CommonAppDataFolder]CRMF-Setup\resultado.json&quot;" />
+
+    <InstallExecuteSequence>
+      <Custom Action="CrmfSetup" After="StartServices" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+    </InstallExecuteSequence>
+
+    <UI Id="CrmfUI">
+      <TextStyle Id="CrmfNormal" FaceName="Segoe UI" Size="9" />
+      <TextStyle Id="CrmfTitle" FaceName="Segoe UI" Size="12" Bold="yes" />
+      <TextStyle Id="CrmfSmall" FaceName="Segoe UI" Size="8" />
+      <Property Id="DefaultUIFont" Value="CrmfNormal" />
+      <Property Id="ErrorDialog" Value="CrmfErrorDlg" />
+
+      <ProgressText Action="CrmfSetup" Message="Testando o ERP, pareando com a central e iniciando o serviço" />
+
+      <!-- 1. Boas-vindas -->
+      <Dialog Id="CrmfWelcomeDlg" Width="370" Height="270" Title="Instalação do [ProductName]">
+        <Control Id="Title" Type="Text" X="20" Y="20" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\CrmfTitle}Bem-vindo ao Agente CRMF" />
+        <Control Id="Body" Type="Text" X="20" Y="55" Width="330" Height="60" NoPrefix="yes"
+                 Text="Este assistente instala o agente que envia as vendas desta loja para o CRMF." />
+        <Control Id="Hint" Type="Text" X="20" Y="120" Width="330" Height="60" NoPrefix="yes"
+                 Text="{\CrmfSmall}Tenha em mãos o código de pareamento gerado no QG para esta loja e a senha do usuário de leitura do ERP. Se esta loja já estiver conectada, o instalador apenas atualiza o agente." />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Disabled="yes" Text="Voltar" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="Avançar">
+          <Publish Event="NewDialog" Value="CrmfConnectDlg" Condition="NOT CRMF_CONFIGURED" />
+          <Publish Event="EndDialog" Value="Return" Condition="CRMF_CONFIGURED" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="Cancelar">
+          <Publish Event="SpawnDialog" Value="CrmfCancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- 2. Conectar à loja -->
+      <Dialog Id="CrmfConnectDlg" Width="370" Height="270" Title="Instalação do [ProductName]">
+        <Control Id="Title" Type="Text" X="20" Y="15" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\CrmfTitle}Conectar à loja" />
+        <Control Id="CodeLabel" Type="Text" X="20" Y="48" Width="330" Height="12" NoPrefix="yes" Text="Código de pareamento (gerado no QG)" />
+        <Control Id="Code" Type="Edit" X="20" Y="62" Width="140" Height="18" Property="CRMF_CODE" Text="{9}" />
+        <Control Id="PasswordLabel" Type="Text" X="20" Y="88" Width="330" Height="12" NoPrefix="yes" Text="Senha do usuário do ERP" />
+        <Control Id="Password" Type="Edit" X="20" Y="102" Width="200" Height="18" Property="CRMF_PASSWORD" Password="yes" Text="{128}" />
+        <Control Id="AdvancedLabel" Type="Text" X="20" Y="136" Width="330" Height="12" NoPrefix="yes" Text="{\CrmfSmall}Avançado (normalmente não precisa mudar)" />
+        <Control Id="PortLabel" Type="Text" X="20" Y="152" Width="60" Height="12" NoPrefix="yes" Text="{\CrmfSmall}Porta" />
+        <Control Id="Port" Type="Edit" X="20" Y="165" Width="60" Height="18" Property="CRMF_PORT" Text="{5}" />
+        <Control Id="UserLabel" Type="Text" X="95" Y="152" Width="150" Height="12" NoPrefix="yes" Text="{\CrmfSmall}Usuário do ERP" />
+        <Control Id="User" Type="Edit" X="95" Y="165" Width="125" Height="18" Property="CRMF_USER" Text="{32}" />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="Voltar">
+          <Publish Event="NewDialog" Value="CrmfWelcomeDlg" />
+        </Control>
+        <Control Id="Install" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="Instalar">
+          <Publish Event="SpawnDialog" Value="CrmfMissingDlg" Condition="NOT CRMF_CODE OR NOT CRMF_PASSWORD" />
+          <Publish Event="EndDialog" Value="Return" Condition="CRMF_CODE AND CRMF_PASSWORD" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="Cancelar">
+          <Publish Event="SpawnDialog" Value="CrmfCancelDlg" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="CrmfMissingDlg" Width="260" Height="85" Title="[ProductName]">
+        <Control Id="Text" Type="Text" X="15" Y="15" Width="230" Height="30" NoPrefix="yes" Text="Preencha o código de pareamento e a senha do ERP." />
+        <Control Id="OK" Type="PushButton" X="102" Y="57" Width="56" Height="17" Default="yes" Cancel="yes" Text="OK">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+      </Dialog>
+
+      <!-- 3. Instalando -->
+      <Dialog Id="CrmfProgressDlg" Width="370" Height="270" Title="Instalação do [ProductName]" Modeless="yes">
+        <Control Id="Title" Type="Text" X="20" Y="15" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\CrmfTitle}Instalando" />
+        <Control Id="Body" Type="Text" X="20" Y="50" Width="330" Height="40" NoPrefix="yes"
+                 Text="Copiando arquivos, testando o ERP, pareando com a central e iniciando o serviço. Pode levar alguns minutos." />
+        <Control Id="ActionText" Type="Text" X="20" Y="105" Width="330" Height="12" NoPrefix="yes">
+          <Subscribe Event="ActionText" Attribute="Text" />
+        </Control>
+        <Control Id="ProgressBar" Type="ProgressBar" X="20" Y="122" Width="330" Height="10" ProgressBlocks="yes" Text="Progresso">
+          <Subscribe Event="SetProgress" Attribute="Progress" />
+        </Control>
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Disabled="yes" Text="Voltar" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Disabled="yes" Text="Avançar" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Default="yes" Cancel="yes" Text="Cancelar">
+          <Publish Event="SpawnDialog" Value="CrmfCancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- 4. Concluído (o resultado da conexão é mostrado antes, numa mensagem) -->
+      <Dialog Id="CrmfExitDlg" Width="370" Height="270" Title="Instalação do [ProductName]">
+        <Control Id="Title" Type="Text" X="20" Y="20" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\CrmfTitle}Instalação concluída" />
+        <Control Id="Body" Type="Text" X="20" Y="55" Width="330" Height="80" NoPrefix="yes"
+                 Text="O Agente CRMF foi instalado. Se a mensagem anterior indicou algum problema na conexão da loja, abra Configurar CRMF no menu Iniciar para tentar de novo." />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Finish" Type="PushButton" X="304" Y="243" Width="56" Height="17" Default="yes" Cancel="yes" Text="Concluir">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="CrmfFatalErrorDlg" Width="370" Height="270" Title="Instalação do [ProductName]">
+        <Control Id="Title" Type="Text" X="20" Y="20" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\CrmfTitle}A instalação não foi concluída" />
+        <Control Id="Body" Type="Text" X="20" Y="55" Width="330" Height="80" NoPrefix="yes"
+                 Text="O Windows desfez as alterações. Execute o instalador de novo; se o problema continuar, fale com o suporte CRMF." />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Finish" Type="PushButton" X="304" Y="243" Width="56" Height="17" Default="yes" Cancel="yes" Text="Concluir">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="CrmfUserExitDlg" Width="370" Height="270" Title="Instalação do [ProductName]">
+        <Control Id="Title" Type="Text" X="20" Y="20" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\CrmfTitle}Instalação cancelada" />
+        <Control Id="Body" Type="Text" X="20" Y="55" Width="330" Height="60" NoPrefix="yes" Text="Nada foi alterado neste computador." />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Finish" Type="PushButton" X="304" Y="243" Width="56" Height="17" Default="yes" Cancel="yes" Text="Concluir">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="CrmfCancelDlg" Width="260" Height="85" Title="[ProductName]" NoMinimize="yes">
+        <Control Id="Text" Type="Text" X="15" Y="15" Width="230" Height="30" NoPrefix="yes" Text="Deseja cancelar a instalação do Agente CRMF?" />
+        <Control Id="Yes" Type="PushButton" X="72" Y="57" Width="56" Height="17" Text="Sim">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+        <Control Id="No" Type="PushButton" X="132" Y="57" Width="56" Height="17" Default="yes" Cancel="yes" Text="Não">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="CrmfErrorDlg" Width="270" Height="105" Title="[ProductName]" ErrorDialog="yes">
+        <Control Id="ErrorText" Type="Text" X="15" Y="15" Width="240" Height="60" NoPrefix="yes" TabSkip="no" Text="Erro" />
+        <Control Id="A" Type="PushButton" X="100" Y="80" Width="56" Height="17" TabSkip="yes" Text="Anular">
+          <Publish Event="EndDialog" Value="ErrorAbort" />
+        </Control>
+        <Control Id="C" Type="PushButton" X="100" Y="80" Width="56" Height="17" TabSkip="yes" Cancel="yes" Text="Cancelar">
+          <Publish Event="EndDialog" Value="ErrorCancel" />
+        </Control>
+        <Control Id="I" Type="PushButton" X="100" Y="80" Width="56" Height="17" TabSkip="yes" Text="Ignorar">
+          <Publish Event="EndDialog" Value="ErrorIgnore" />
+        </Control>
+        <Control Id="N" Type="PushButton" X="100" Y="80" Width="56" Height="17" TabSkip="yes" Text="Não">
+          <Publish Event="EndDialog" Value="ErrorNo" />
+        </Control>
+        <Control Id="O" Type="PushButton" X="100" Y="80" Width="56" Height="17" TabSkip="yes" Text="OK">
+          <Publish Event="EndDialog" Value="ErrorOk" />
+        </Control>
+        <Control Id="R" Type="PushButton" X="100" Y="80" Width="56" Height="17" TabSkip="yes" Text="Repetir">
+          <Publish Event="EndDialog" Value="ErrorRetry" />
+        </Control>
+        <Control Id="Y" Type="PushButton" X="100" Y="80" Width="56" Height="17" TabSkip="yes" Text="Sim">
+          <Publish Event="EndDialog" Value="ErrorYes" />
+        </Control>
+      </Dialog>
+
+      <InstallUISequence>
+        <Show Dialog="CrmfWelcomeDlg" Before="CrmfProgressDlg" Condition="NOT Installed" />
+        <Show Dialog="CrmfProgressDlg" Before="ExecuteAction" />
+        <Custom Action="CrmfShowResult" After="ExecuteAction" Condition="NOT Installed AND NOT REMOVE~=&quot;ALL&quot;" />
+        <Show Dialog="CrmfExitDlg" OnExit="success" />
+        <Show Dialog="CrmfFatalErrorDlg" OnExit="error" />
+        <Show Dialog="CrmfUserExitDlg" OnExit="cancel" />
+      </InstallUISequence>
+    </UI>
+  </Package>
+</Wix>
