@@ -218,8 +218,19 @@ func open(ctx context.Context, root string, store int32, create, readOnly bool) 
 		return nil, ErrState
 	}
 	s.schema = version
-	if db.QueryRowContext(ctx, "PRAGMA quick_check").Scan(&integrity) != nil || integrity != "ok" || s.budget(ctx) != nil {
+	if db.QueryRowContext(ctx, "PRAGMA quick_check").Scan(&integrity) != nil || integrity != "ok" {
 		return nil, ErrState
+	}
+	if !readOnly && s.recoverSyncGC(ctx) != nil {
+		return nil, ErrState
+	}
+	if s.budget(ctx) != nil {
+		return nil, ErrState
+	}
+	if s.schema >= 5 {
+		if _, e = s.syncState(ctx); e != nil {
+			return nil, ErrState
+		}
 	}
 	if _, e = s.transferRecords(ctx); e != nil {
 		return nil, ErrState

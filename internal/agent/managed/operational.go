@@ -29,7 +29,7 @@ func (s *Store) observation(ctx context.Context, roots *x509.CertPool, h *agentc
 	if e != nil {
 		return agentcontrol.Config{}, ErrState
 	}
-	api, e := deviceclient.NewOperational(s.deviceConfig(roots), identity)
+	api, e := deviceclient.NewDeltaOperational(s.deviceConfig(roots), identity)
 	if e != nil {
 		return agentcontrol.Config{}, ErrState
 	}
@@ -49,5 +49,6 @@ func (s *Store) observation(ctx context.Context, roots *x509.CertPool, h *agentc
 	if e != nil {
 		return agentcontrol.Config{}, ErrState
 	}
+	s.lastConfig = result
 	return result, nil
 }

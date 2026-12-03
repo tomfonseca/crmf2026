@@ -22,6 +22,7 @@ var (
 type OperationalClient struct {
 	wire     *wire
 	identity rawprotocol.Identity
+	delta    bool
 }
 
 func NewOperational(config Config, identity rawprotocol.Identity) (*OperationalClient, error) {
@@ -32,7 +33,16 @@ func NewOperational(config Config, identity rawprotocol.Identity) (*OperationalC
 	if e != nil {
 		return nil, e
 	}
-	return &OperationalClient{base.wire, identity}, nil
+	return &OperationalClient{wire: base.wire, identity: identity}, nil
+}
+
+// NewDeltaOperational explicitly opts this capable agent into delta capture policy.
+func NewDeltaOperational(config Config, identity rawprotocol.Identity) (*OperationalClient, error) {
+	c, e := NewOperational(config, identity)
+	if e == nil {
+		c.delta = true
+	}
+	return c, e
 }
 func (c *OperationalClient) Close() {
 	if c != nil && c.wire != nil {
@@ -86,7 +96,11 @@ func (c *OperationalClient) request(ctx context.Context, token string, body []by
 	outgoing.Header.Set("User-Agent", "CRMF-Device/1")
 	// Per-request opt-in works before the first heartbeat and survives neither
 	// client downgrade nor another process reusing the same device identity.
-	outgoing.Header.Set(agentcontrol.ConfigCapabilitiesHeader, agentcontrol.EffectivePolicyCapability)
+	capabilities := agentcontrol.EffectivePolicyCapability
+	if c.delta {
+		capabilities += "," + agentcontrol.DeltaSyncCapability
+	}
+	outgoing.Header.Set(agentcontrol.ConfigCapabilitiesHeader, capabilities)
 	if body != nil {
 		outgoing.Header.Set("Content-Type", "application/json")
 	}

@@ -83,6 +83,7 @@ func migrateSync(ctx context.Context, tx *sql.Tx) error {
 		`INSERT INTO sync_state VALUES(1,'{"Watermark":0,"Day":"","StartDay":"","Hours":{}}')`,
 		"CREATE TABLE sync_intents(local_id TEXT PRIMARY KEY REFERENCES inline_transfers(local_id),patch TEXT NOT NULL DEFAULT '{}',applied INTEGER NOT NULL DEFAULT 0,processed_at INTEGER)",
 		"INSERT INTO sync_intents(local_id) SELECT local_id FROM inline_transfers",
+		"CREATE TABLE sync_gc(local_id TEXT PRIMARY KEY)",
 		"UPDATE identity SET version=5",
 	} {
 		if _, e := tx.ExecContext(ctx, q); e != nil {
@@ -166,8 +167,15 @@ func (s *Store) StageSync(ctx context.Context, id string, patch SyncPatch) error
 	if e != nil {
 		return ErrState
 	}
-	_, e = s.db.ExecContext(ctx, "UPDATE sync_intents SET patch=? WHERE local_id=? AND applied=0 AND EXISTS(SELECT 1 FROM inline_transfers WHERE local_id=? AND state='pending' AND attempts=0)", string(b), id, id)
-	return e
+	result, e := s.db.ExecContext(ctx, "UPDATE sync_intents SET patch=? WHERE local_id=? AND applied=0 AND EXISTS(SELECT 1 FROM inline_transfers WHERE local_id=? AND state='pending' AND attempts=0)", string(b), id, id)
+	if e != nil {
+		return ErrState
+	}
+	n, e := result.RowsAffected()
+	if e != nil || n != 1 {
+		return ErrState
+	}
+	return nil
 }
 
 // ConfirmSync atomically merges the receipt watermark and optional final-hour
@@ -227,7 +235,7 @@ func (s *Store) ConfirmSync(ctx context.Context, id string) error {
 	if _, e = tx.ExecContext(ctx, "UPDATE sync_state SET state=? WHERE singleton=1", string(b)); e != nil {
 		return ErrState
 	}
-	if _, e = tx.ExecContext(ctx, "UPDATE sync_intents SET applied=1 WHERE local_id=?", id); e != nil {
+	if _, e = tx.ExecContext(ctx, "UPDATE sync_intents SET applied=1,processed_at=COALESCE(processed_at,unixepoch()) WHERE local_id=?", id); e != nil {
 		return ErrState
 	}
 	if tx.Commit() != nil {
