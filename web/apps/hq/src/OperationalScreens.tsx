@@ -284,7 +284,9 @@ export function OperationalScreen({
       "Rede de exemplo",
       "Cidade · UF",
       "Linx Big",
-      <Pill tone="ok">Saudável</Pill>,
+      <Pill key="health" tone="ok">
+        Saudável
+      </Pill>,
       "Aguardando pareamento",
       "25/11 · 12:41",
     ],
