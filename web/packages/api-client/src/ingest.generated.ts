@@ -612,7 +612,7 @@ export interface components {
         /** @description Metadata only, at most 4096 JSON bytes. No tenant/store/device/schema/path selectors. Binding and batch ID come from authenticated server state. Both dates are inclusive, 2000–2100, at most 31 days; the server must also enforce live plan, device, store-local closed-window and connector policy. This does not prove received bytes, valid Parquet, coverage or a known zero. */
         BatchAnnouncement: {
             /** @enum {integer} */
-            schema_version: 1;
+            schema_version: 1 | 2;
             /** @enum {string} */
             stream: "sales_items";
             /** @enum {string} */
@@ -627,6 +627,21 @@ export interface components {
             /** Format: date */
             window_to: string;
             connector_version: string;
+            /**
+             * @description Required only in v2; forbidden in v1. Snapshot requires both watermarks to be zero. Delta requires watermark_to > watermark_from, or equality only when row_count is zero. Decode is authoritative; the receiver currently accepts only v1.
+             * @enum {string}
+             */
+            mode?: "snapshot" | "delta";
+            /**
+             * Format: int64
+             * @description Required only in v2; forbidden in v1. Exclusive last confirmed movment_id. Must be zero in snapshot mode. Decode is authoritative.
+             */
+            watermark_from?: number;
+            /**
+             * Format: int64
+             * @description Required only in v2; forbidden in v1. Inclusive largest included movment_id, at least watermark_from. Must be zero in snapshot mode; equality in delta is allowed only when row_count is zero. Decode is authoritative.
+             */
+            watermark_to?: number;
         };
         Health: {
             /** @enum {string} */

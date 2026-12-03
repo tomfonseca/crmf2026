@@ -10,6 +10,43 @@ import (
 	"github.com/crmf/crmf/internal/shared/apiclient/ingestcontract"
 )
 
+func TestEmbeddedOpenAPIMatchesV2Announcement(t *testing.T) {
+	doc, err := ingestcontract.GetSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := doc.Components.Schemas["BatchAnnouncement"].Value
+	required := []string{"schema_version", "stream", "track", "sha256", "size_bytes", "row_count", "window_from", "window_to", "connector_version"}
+	if len(schema.Required) != len(required) {
+		t.Fatal("v1 required fields changed")
+	}
+	for i, name := range required {
+		if schema.Required[i] != name {
+			t.Fatal("v1 required fields changed")
+		}
+	}
+	if len(schema.Properties) != 12 {
+		t.Fatal("announcement must expose exactly the 12 versioned fields")
+	}
+	for _, body := range []string{valid, announcementV2(snapshotFields), announcementV2(deltaFields)} {
+		a, err := batchmeta.Decode(strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var value any
+		if err = json.Unmarshal(raw, &value); err != nil {
+			t.Fatal(err)
+		}
+		if err = schema.VisitJSON(value); err != nil {
+			t.Fatal("versioned encoder disagrees with OpenAPI", err)
+		}
+	}
+}
+
 func TestEmbeddedOpenAPIMatchesAnnouncement(t *testing.T) {
 	doc, err := ingestcontract.GetSpec()
 	if err != nil {

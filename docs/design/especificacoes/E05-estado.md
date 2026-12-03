@@ -1,27 +1,45 @@
-# E05 — Estado: interrompida antes da implementação
+# E05 — Implementada; ressalvas na validação Windows
 
 ## Feito
 
-- Criado o worktree `D:\Dev\casa\crmf-e05`, ramo `sync/e05-anuncio-v2`, a partir de `cee1340a7a4e1b7fdc25884199ed7db45437de2c`.
-- Lidos `announcement.go`, `announcement_test.go`, `contract_test.go` (118 linhas), as faixas autorizadas do OpenAPI e somente a função `policy` do receptor.
-- A busca autorizada por `canonical`/`Marshal` em `internal/agent/spool/transfer.go` não encontrou correspondências nessa base; o restante do agente não foi lido.
-- Confirmada a disponibilidade de Go (com o PATH indicado), pnpm, Python e Docker; o daemon Docker respondeu a `docker version`.
-- Nenhuma implementação, contrato, gerado ou teste alterado. Nenhum acesso ao ERP, migração, deploy ou push.
+- Worktree `D:\Dev\casa\crmf-e05`, ramo `sync/e05-anuncio-v2`, base `cee1340a7a4e1b7fdc25884199ed7db45437de2c`.
+- `Announcement` ganhou campos de valor, preservando comparabilidade com `==`; `MarshalJSON` mantém os nove campos v1 na ordem original e emite os doze campos v2, inclusive zeros.
+- `Decode` exige os campos exatos de cada versão e valida snapshot/delta, marcas int64 e todas as restrições anteriores; limites v1 não mudaram.
+- Apenas `policy` foi alterada no receptor: versões diferentes de 1 retornam `rawreceive.ErrInvalid`, antes do acesso ao banco, com o comentário solicitado.
+- Acrescentados testes de JSON canônico, igualdade por valor, campos obrigatórios/nulos/duplicados, limites, versões, marcas, contrato embarcado e rejeição de v2 pelo receptor. O fuzz existente só ganhou seeds; sua comparação não mudou.
+- OpenAPI atualizado; somente os gerados de ingestão Go e TypeScript foram alterados.
+- Sem alteração do agente, SQL, migração, ERP, deploy ou push.
 
-## Falta
+## Validação
 
-- Implementar o despacho e a validação v1/v2, preservando o JSON canônico v1.
-- Restringir `policy` a v1 usando o erro existente e adicionar teste de rejeição de v2 no receptor.
-- Acrescentar os casos da tabela, a cobertura de contrato v2 e preservar o teste de round-trip.
-- Atualizar o OpenAPI e regenerar somente os artefatos do contrato de ingestão.
-- Executar `make lint-backend test-backend`, a geração e a verificação de estabilidade dos gerados.
+Comandos executados no worktree, com o Go indicado no PATH:
 
-## Bloqueios / autorização necessária
+- `pnpm --dir web install --frozen-lockfile`: passou, sem alteração do lockfile.
+- `python scripts/tasks.py gen`: passou após instalar as dependências web; a primeira tentativa aguardou compilação das ferramentas e a seguinte encontrou `node_modules` ausente.
+- `go test ./internal/batchmeta ./internal/server/rawreceive`: passou.
+- `go test ./internal/batchmeta -run '^$' -fuzz '^FuzzAnnouncementRoundTrip$' -fuzztime=15s -parallel=2`: passou.
+- `python scripts/tasks.py test-backend`: passou na repetição isolada; inclui todos os pacotes Go e 72 testes Python, com 23 skips previstos. A execução inicial concorrente falhou; não houve correção de código entre as execuções.
+- `python scripts/tasks.py lint-backend` nativo: falha em `QF1001` de `internal/agent/privatefs/parent_lease_windows.go:115`, arquivo não alterado nesta etapa.
+- `.tools/bin/golangci-lint-v2.15.0.exe run --timeout 5m --new-from-rev=cee1340`: zero ocorrências novas no Windows.
+- `GOOS=linux python scripts/tasks.py lint-backend`: passou, incluindo privacidade e formatação Terraform. Foi necessário instalar o binário nativo do linter no cache `.tools/bin` do próprio worktree; `GOOS=linux` com `go run` tenta executar um binário Linux no Windows.
+- `python scripts/tasks.py lint-web`: passou, incluindo typecheck.
+- `python scripts/tasks.py test-web`: falhou por timeouts/interações assíncronas em execuções paralelas. `pnpm --dir web test --maxWorkers=1`: 35 arquivos e 192 testes passaram.
+- `git diff --check`: passou. Estabilidade dos gerados verificada por nova geração e comparação com o conteúdo commitado.
 
-A execução foi interrompida conforme a regra comum 1: antes de ler arquivos ou faixas fora da lista obrigatória, parar e registrar o motivo.
+## Leituras extras autorizadas
 
-1. Autorizar a leitura das declarações de erros/imports do receptor (faixa anterior a `policy` em `internal/server/rawreceive/service.go`) e dos testes pertinentes em `internal/server/rawreceive/*_test.go`. A faixa autorizada não contém a declaração do erro de anúncio inválido nem exemplos de teste. Isso é necessário para reutilizar o erro correto e testar o comportamento exigido sem inspecionar o restante do receptor.
-2. Autorizar a leitura do `Makefile`, dos trechos relevantes de `scripts/tasks.py` e das configurações de geração do contrato de ingestão. `make` não foi encontrado no PATH nem por `where.exe`; é necessário identificar o caminho suportado para executar os comandos obrigatórios e regenerar os artefatos corretos. Nenhum teste ou gerador foi executado.
-3. Resolver a incompatibilidade entre acrescentar ponteiros ao contrato e a regra de não alterar testes existentes: `FuzzAnnouncementRoundTrip` compara `a != b`. Para um v2 aceito, duas decodificações alocam ponteiros distintos e essa comparação falha mesmo com valores iguais. É necessária autorização para substituir apenas essa comparação por igualdade de conteúdo, além de acrescentar seeds/casos v2.
+- `internal/server/rawreceive/service.go:1–85`: imports, declaração de `ErrInvalid` e contexto anterior a `policy`; busca de referências a `policy`/`ErrInvalid` no pacote, sem leitura integral do restante do receptor.
+- Listagem de `internal/server/rawreceive`: não havia testes no pacote; criado `service_test.go`, sem necessidade de ler testes existentes.
+- `scripts/tasks.py:1–155`: execução e geração dos alvos, incluindo as dependências de ferramentas. Nenhum alvo de ambiente/deploy foi invocado.
+- `api/ingest.codegen.yaml`: identificação do gerado Go de ingestão.
+- `api/ingest.openapi.yaml:701–717`: final de `BatchAnnouncement` e ponto de inserção das propriedades.
+- `web/package.json:1–100` (arquivo completo, menor que a faixa): confirmar que `test` executa `vitest run` antes da repetição com um worker.
+- Diff dos arquivos alterados e saídas locais de testes para conferência; nenhuma evidência real de ERP lida.
+- O prompt atualizado foi relido na pasta original, sem modificar aquela árvore.
 
-Não houve leitura adicional de código fora da lista. Não há entrega funcional nem aceite de testes nesta interrupção.
+## Falta / decisões do líder
+
+- Nenhuma implementação funcional pendente em E05.
+- O aceite de lint nativo Windows continua dependente do tratamento separado do `QF1001` preexistente; não foi feita alteração fora de escopo no agente.
+- Avaliar separadamente a instabilidade temporal da suíte web paralela neste ambiente. Nenhuma configuração ou teste web foi modificado para contornar falhas.
+- Persistência e recepção de v2 continuam fora desta etapa; o receptor permanece restrito a v1.
