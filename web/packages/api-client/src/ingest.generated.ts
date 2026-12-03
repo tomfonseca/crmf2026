@@ -236,8 +236,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Isolated raw-conservation profile, NOT analytical admission. Persist the request UUID before POST. Duplicate requests return 409; resolve a lost response with by-request, never automatic POST replay. One operator-selected connector label, active/trialing ready tenant/core module and active SP store; hot=today or cold=yesterday, single day, 4 MiB maximum. No historical lookback. No cookies, Origin, Referer, query selectors or content encoding. */
+        /** @description Isolated raw-conservation profile, NOT analytical admission. Persist the request UUID before POST. Duplicate requests return 409; resolve a lost response with by-request, never automatic POST replay. One operator-selected connector label, active/trialing ready tenant/core module and active SP store; v1 hot=today or cold=yesterday, single day; v2 delta accepts a window within effective plan history_from through today (Sao Paulo database clock). Snapshot is refused. 4 MiB maximum. No cookies, Origin, Referer, query selectors or content encoding. */
         post: operations["reserveRawBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/batches/inline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Reserve, conserve raw Parquet, apply delta once and return the processing receipt. Schema v2 mode=delta only; snapshot is refused. Window must be within effective plan history_from and today (America/Sao_Paulo, database clock). Body is 1..262144 bytes with announced size, SHA-256 and row count. X-CRMF-Announcement is unpadded base64url of canonical announcement JSON, decoded size at most 4096 bytes, validated by batchmeta.Decode. Same Idempotency-Key and announcement returns the original receipt without reapplying; different announcement returns 409. Counts as ONE of 120 operations/minute/device, including replay. No browser credentials, selectors or content encoding. Missing tenant 00004 returns 503 with type tenant_upgrade_required. No financial/coverage/deletion authority. */
+        post: operations["inlineSalesBatch"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1059,6 +1076,34 @@ export interface operations {
         };
         responses: {
             201: components["responses"]["RawStatus"];
+            default: components["responses"]["RawProblem"];
+        };
+    };
+    inlineSalesBatch: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "X-CRMF-Announcement": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Original verified receipt and processed=true */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesProcessingReceipt"];
+                };
+            };
             default: components["responses"]["RawProblem"];
         };
     };

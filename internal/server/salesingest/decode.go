@@ -59,7 +59,7 @@ func Decode(ctx context.Context, filial int32, a batchmeta.Announcement, data []
 	if e != nil {
 		return out, ErrBatch
 	}
-	if _, e = batchmeta.Decode(bytes.NewReader(encoded)); e != nil || a.WindowFrom != a.WindowTo {
+	if _, e = batchmeta.Decode(bytes.NewReader(encoded)); e != nil || (a.Version == 1 && a.WindowFrom != a.WindowTo) || (a.Version == 2 && a.Mode != "delta") {
 		return out, ErrBatch
 	}
 	r := bytes.NewReader(data)
@@ -103,7 +103,7 @@ func Decode(ctx context.Context, filial int32, a batchmeta.Announcement, data []
 		}
 		row := one[0]
 		mapped, e := mapper.mapRow(row)
-		if e != nil || mapped.day < a.WindowFrom || mapped.day > a.WindowTo {
+		if e != nil || mapped.day < a.WindowFrom || mapped.day > a.WindowTo || (a.Version == 2 && mapped.movement > a.WatermarkTo) {
 			return Decoded{}, ErrBatch
 		}
 		if seen[mapped.key] {

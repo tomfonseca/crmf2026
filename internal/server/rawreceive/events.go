@@ -71,6 +71,10 @@ func (s *Service) record(ctx context.Context, token, step string, started time.T
 // Classify a denied window without changing or duplicating policy admission.
 // All other policy refusals remain policy_denied. Never changes the returned error.
 func (s *Service) policyEventCode(ctx context.Context, tx pgx.Tx, a batchmeta.Announcement) string {
+	if a.Version == 2 {
+		// The v1 day classifier cannot classify a plan-history delta window.
+		return "policy_denied"
+	}
 	var day string
 	if s.window != nil {
 		day = s.window.Day

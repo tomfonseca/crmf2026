@@ -92,13 +92,5 @@ func (r *Receiver) Process(ctx context.Context, token string, batch uuid.UUID) (
 	if e != nil {
 		return Report{}, e
 	}
-	pool, filial, e := r.resolve(ctx, ref)
-	if e != nil {
-		return Report{}, e
-	}
-	d, e := Decode(ctx, filial, announcement, data)
-	if e != nil {
-		return Report{}, e
-	}
-	return Import(ctx, pool, ref.StoreID, ref.BatchID, d)
+	return r.processReceived(ctx, ref, announcement, data)
 }
