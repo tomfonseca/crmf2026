@@ -66,7 +66,7 @@ func (s *Store) captureAuthorized(ctx context.Context, day, track, connector str
 	if e != nil {
 		return zero, ErrState
 	}
-	api, e := deviceclient.NewRaw(deviceclient.Config{Origin: s.config.Origin, RootCAs: roots}, identity)
+	api, e := deviceclient.NewRaw(s.deviceConfig(roots), identity)
 	if e != nil {
 		return zero, ErrState
 	}
@@ -97,7 +97,7 @@ func (s *Store) Transfer(ctx context.Context, id, action, track, connector strin
 			return zero, ErrState
 		}
 	}
-	client, e := deviceclient.NewRaw(deviceclient.Config{Origin: s.config.Origin, RootCAs: roots}, identity)
+	client, e := deviceclient.NewRaw(s.deviceConfig(roots), identity)
 	if e != nil {
 		return zero, ErrState
 	}
@@ -216,7 +216,7 @@ func (s *Store) queueOnceWithOpener(ctx context.Context, roots *x509.CertPool, a
 	if e != nil || identity != state.Identity {
 		return ErrState
 	}
-	client, e := deviceclient.NewRaw(deviceclient.Config{Origin: s.config.Origin, RootCAs: roots}, identity)
+	client, e := deviceclient.NewRaw(s.deviceConfig(roots), identity)
 	if e != nil {
 		return ErrState
 	}

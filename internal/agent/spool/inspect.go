@@ -35,6 +35,7 @@ type Inspection struct {
 	SourceStore int32            `json:"source_store"`
 	Lots        []LotInspection  `json:"lots"`
 	Transfers   []TransferRecord `json:"transfers,omitempty"`
+	Inline      []InlineRecord   `json:"inline,omitempty"`
 }
 type Abandonment struct {
 	ID                  string `json:"local_id"`
@@ -172,6 +173,10 @@ func (s *Store) inspect(ctx context.Context) (Inspection, error) {
 	}
 	report.Transfers, e = s.transferRecords(ctx)
 	if e != nil || ctx.Err() != nil {
+		return zero, ErrState
+	}
+	report.Inline, e = s.inlineRecords(ctx)
+	if e != nil {
 		return zero, ErrState
 	}
 	return report, nil

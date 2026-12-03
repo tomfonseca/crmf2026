@@ -25,6 +25,7 @@ func (t TransferTarget) valid() bool {
 }
 
 type TransferRecord struct {
+	Inline       bool                   `json:"inline,omitempty"`
 	LocalID      string                 `json:"local_id"`
 	RequestID    uuid.UUID              `json:"request_id"`
 	BatchID      uuid.UUID              `json:"batch_id"`
@@ -115,6 +116,15 @@ func (s *Store) transferRecords(ctx context.Context) ([]TransferRecord, error) {
 			return nil, ErrState
 		}
 	}
+	if s.schema >= 4 {
+		for i := range records {
+			var n int
+			if s.db.QueryRowContext(ctx, "SELECT count(*) FROM inline_transfers WHERE local_id=?", records[i].LocalID).Scan(&n) != nil {
+				return nil, ErrState
+			}
+			records[i].Inline = n == 1
+		}
+	}
 	return records, nil
 }
 func (s *Store) Transfers(ctx context.Context) ([]TransferRecord, error) {
@@ -129,6 +139,9 @@ func (s *Store) Transfers(ctx context.Context) ([]TransferRecord, error) {
 // PrepareTransfer is an explicit additive v1/v2 -> v3 mutation. A durable UUID
 // is committed BEFORE any network call. Existing preparation is NOT replaced.
 func (s *Store) PrepareTransfer(ctx context.Context, id string, target TransferTarget, track, connector string) (TransferRecord, error) {
+	return s.prepareTransfer(ctx, id, target, track, connector, nil, 0)
+}
+func (s *Store) prepareTransfer(ctx context.Context, id string, target TransferTarget, track, connector string, inline *batchmeta.Announcement, maxAttempts int) (TransferRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var zero TransferRecord
@@ -144,7 +157,7 @@ func (s *Store) PrepareTransfer(ctx context.Context, id string, target TransferT
 			return zero, ErrState
 		}
 	}
-	if s.schema == 3 {
+	if s.schema >= 3 {
 		var pinned string
 		b, _ := json.Marshal(target)
 		if s.db.QueryRowContext(ctx, "SELECT target FROM transfer_identity WHERE singleton=1").Scan(&pinned) != nil || pinned != string(b) {
@@ -160,6 +173,12 @@ func (s *Store) PrepareTransfer(ctx context.Context, id string, target TransferT
 		return zero, ErrState
 	}
 	a := batchmeta.Announcement{Version: 1, Stream: "sales_items", Track: track, SHA256: receipt.SHA256, Size: receipt.Bytes, RowCount: receipt.Rows, WindowFrom: day, WindowTo: day, ConnectorVersion: connector}
+	if inline != nil {
+		a = *inline
+		if a.Version != 2 || a.SHA256 != receipt.SHA256 || a.Size != receipt.Bytes || a.RowCount != receipt.Rows || a.WindowFrom != day || a.WindowTo != day || a.Size > 256<<10 || maxAttempts < 1 || maxAttempts > 20 {
+			return zero, ErrState
+		}
+	}
 	encoded, _ := json.Marshal(a)
 	if _, e = batchmeta.Decode(bytes.NewReader(encoded)); e != nil {
 		return zero, ErrState
@@ -197,15 +216,30 @@ func (s *Store) PrepareTransfer(ctx context.Context, id string, target TransferT
 	if _, e = tx.ExecContext(ctx, "INSERT INTO transfers(local_id,request_id,state,announcement)VALUES(?,?,'prepared',?)", id, key.String(), string(encoded)); e != nil {
 		return zero, ErrState
 	}
+	if inline != nil {
+		if s.schema < 4 {
+			if _, e = tx.ExecContext(ctx, "CREATE TABLE inline_transfers(local_id TEXT PRIMARY KEY REFERENCES transfers(local_id),attempts INTEGER NOT NULL DEFAULT 0,max_attempts INTEGER NOT NULL,state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','inspection','processed')),receipt TEXT NOT NULL DEFAULT ''); UPDATE identity SET version=4 WHERE version=3;"); e != nil {
+				return zero, ErrState
+			}
+		}
+		if _, e = tx.ExecContext(ctx, "INSERT INTO inline_transfers(local_id,max_attempts) VALUES(?,?)", id, maxAttempts); e != nil {
+			return zero, ErrState
+		}
+	}
 	if tx.Commit() != nil {
 		return zero, ErrState
 	}
-	s.schema = 3
+	if s.schema < 3 {
+		s.schema = 3
+	}
+	if inline != nil {
+		s.schema = 4
+	}
 	if ctx.Err() != nil {
 		return zero, ErrState
 	}
 	s.uncertain = false
-	return TransferRecord{LocalID: id, RequestID: key, State: "prepared", Target: target, Announcement: a}, nil
+	return TransferRecord{Inline: inline != nil, LocalID: id, RequestID: key, State: "prepared", Target: target, Announcement: a}, nil
 }
 
 // AdvanceTransfer records intent BEFORE POST/PUT. Only a checked positive remote
@@ -216,7 +250,7 @@ func (s *Store) AdvanceTransfer(ctx context.Context, expected TransferRecord, ne
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var zero TransferRecord
-	if s.closed || s.uncertain || s.active != nil || s.schema != 3 || s.budget(ctx) != nil {
+	if s.closed || s.uncertain || s.active != nil || s.schema < 3 || expected.Inline || s.budget(ctx) != nil {
 		return zero, ErrState
 	}
 	records, e := s.transferRecords(ctx)

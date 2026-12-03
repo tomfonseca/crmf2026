@@ -49,6 +49,8 @@ type Status struct {
 	RawOnly        bool                 `json:"raw_only"`
 }
 type Store struct {
+	tokenMu           sync.Mutex
+	accessCache       cachedAccess
 	cycleMu           sync.Mutex
 	mu                sync.Mutex
 	root              string
@@ -464,6 +466,7 @@ func (s *Store) Status(ctx context.Context) (Status, error) {
 }
 func (s *Store) Config() Config { return s.config }
 func (s *Store) phase(ctx context.Context, from, to string, identity rawprotocol.Identity) error {
+	s.invalidateAccess()
 	binding := ""
 	if to == "paired" {
 		if !s.matchesIdentity(identity) {
@@ -487,6 +490,7 @@ func (s *Store) phase(ctx context.Context, from, to string, identity rawprotocol
 func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.invalidateAccess()
 	if s.closed {
 		return s.closeErr
 	}

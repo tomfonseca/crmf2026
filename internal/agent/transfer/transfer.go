@@ -1,5 +1,6 @@
-// Package transfer coordinates durable, single-attempt raw conservation. It
-// never extracts, deletes, re-pairs or trusts a negative lookup as retry authority.
+// Package transfer coordinates durable raw conservation. Legacy writes remain
+// single-attempt; only E08 inline idempotency permits bounded identical replay.
+// It never extracts, deletes, re-pairs or trusts negative lookups as retry authority.
 package transfer
 
 import (
@@ -27,7 +28,7 @@ func record(ctx context.Context, s *spool.Store, id string, c *deviceclient.RawC
 		return zero, ErrUnconfirmed
 	}
 	for _, r := range records {
-		if r.LocalID == id && r.Target == target(c) {
+		if r.LocalID == id && !r.Inline && r.Target == target(c) {
 			return r, nil
 		}
 	}
