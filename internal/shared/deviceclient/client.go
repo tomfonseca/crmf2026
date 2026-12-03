@@ -32,6 +32,8 @@ type Config struct {
 	Origin  string
 	RootCAs *x509.CertPool
 	Limits  Limits
+	// OnUnauthorized invalidates caller-owned memory credentials; it must not reenter this client.
+	OnUnauthorized func()
 }
 type Client struct {
 	api  *ingestcontract.ClientWithResponses
@@ -65,6 +67,7 @@ func New(c Config) (*Client, error) {
 		}
 	}
 	w := newWire(origin.Host, roots, limits)
+	w.onUnauthorized = c.OnUnauthorized
 	api, e := ingestcontract.NewClientWithResponses(c.Origin, ingestcontract.WithHTTPClient(w))
 	if e != nil {
 		w.close()

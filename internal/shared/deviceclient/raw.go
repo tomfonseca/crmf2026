@@ -15,6 +15,7 @@ import (
 )
 
 const MaxRawBytes = 4 << 20
+const MaxInlineBytes = 256 << 10
 
 var (
 	ErrRawMissing  = errors.New("raw reservation not confirmed for original device")
@@ -67,7 +68,7 @@ func rawRoute(method, path string) bool {
 	if path == "/v1/devices/capture-authorization" {
 		return method == "GET"
 	}
-	if path == "/v1/batches" {
+	if path == "/v1/batches" || path == "/v1/batches/inline" {
 		return method == "POST"
 	}
 	prefix := "/v1/batches/"
@@ -187,7 +188,8 @@ func (w *wire) doRaw(req *http.Request) (*http.Response, error) {
 		return nil, ErrUnavailable
 	}
 	reserve := u.Path == "/v1/batches"
-	upload := req.Method == "PUT"
+	inline := u.Path == "/v1/batches/inline"
+	upload := req.Method == "PUT" || inline
 	for name, values := range req.Header {
 		if len(values) != 1 {
 			return nil, ErrUnavailable
@@ -202,12 +204,19 @@ func (w *wire) doRaw(req *http.Request) (*http.Response, error) {
 				return nil, ErrUnavailable
 			}
 		case "Idempotency-Key":
-			if !reserve || !canonicalUUID(values[0]) {
+			if !reserve && !inline || !canonicalUUID(values[0]) {
+				return nil, ErrUnavailable
+			}
+		case "X-Crmf-Announcement":
+			if !inline || !validInlineHeader(values[0]) {
 				return nil, ErrUnavailable
 			}
 		default:
 			return nil, ErrUnavailable
 		}
+	}
+	if inline && (req.Header.Get("Idempotency-Key") == "" || req.Header.Get("X-CRMF-Announcement") == "") {
+		return nil, ErrUnavailable
 	}
 	if len(req.Header.Values("Authorization")) != 1 || reserve && (req.Header.Get("Idempotency-Key") == "" || req.Header.Get("Content-Type") == "") || upload && req.Header.Get("Content-Type") == "" {
 		return nil, ErrUnavailable
@@ -219,7 +228,10 @@ func (w *wire) doRaw(req *http.Request) (*http.Response, error) {
 	if upload {
 		limit = MaxRawBytes
 	}
-	if req.ContentLength < 0 || req.ContentLength > limit {
+	if inline {
+		limit = MaxInlineBytes
+	}
+	if inline && req.ContentLength < 1 || req.ContentLength < 0 || req.ContentLength > limit {
 		return nil, ErrUnavailable
 	}
 	var body []byte
@@ -251,7 +263,7 @@ func (w *wire) doRaw(req *http.Request) (*http.Response, error) {
 			_, e := rawprotocol.DecodeCapture(data)
 			return e == nil
 		}
-		if strings.HasSuffix(u.Path, "/processing") {
+		if inline || strings.HasSuffix(u.Path, "/processing") {
 			_, e := rawprotocol.DecodeProcessing(data)
 			return e == nil
 		}

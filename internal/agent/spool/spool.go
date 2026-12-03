@@ -214,7 +214,7 @@ func open(ctx context.Context, root string, store int32, create, readOnly bool) 
 	if db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&journal) != nil || journal != "delete" {
 		return nil, ErrState
 	}
-	if db.QueryRowContext(ctx, "SELECT version,source_store,format FROM identity").Scan(&version, &gotStore, &format) != nil || (version != 1 && version != 2 && version != 3) || int32(gotStore) != store || format != Format {
+	if db.QueryRowContext(ctx, "SELECT version,source_store,format FROM identity").Scan(&version, &gotStore, &format) != nil || (version != 1 && version != 2 && version != 3 && version != 4) || int32(gotStore) != store || format != Format {
 		return nil, ErrState
 	}
 	s.schema = version
@@ -222,6 +222,9 @@ func open(ctx context.Context, root string, store int32, create, readOnly bool) 
 		return nil, ErrState
 	}
 	if _, e = s.transferRecords(ctx); e != nil {
+		return nil, ErrState
+	}
+	if _, e = s.inlineRecords(ctx); e != nil {
 		return nil, ErrState
 	}
 	ok = true

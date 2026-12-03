@@ -151,7 +151,7 @@ func (s *Store) cycleProcessing(ctx context.Context, record spool.TransferRecord
 	if e != nil || record.State != "raw_received" || record.Target.Identity != identity || record.Target.Origin != s.config.Origin {
 		return zero, ErrState
 	}
-	api, e := deviceclient.NewRaw(deviceclient.Config{Origin: s.config.Origin, RootCAs: roots}, identity)
+	api, e := deviceclient.NewRaw(s.deviceConfig(roots), identity)
 	if e != nil {
 		return zero, ErrState
 	}

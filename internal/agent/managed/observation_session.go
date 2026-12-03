@@ -45,7 +45,7 @@ func (s *Store) NewObservations(ctx context.Context, roots *x509.CertPool) (*Obs
 			return nil, ErrState
 		}
 	}
-	api, e := deviceclient.NewOperational(deviceclient.Config{Origin: s.config.Origin, RootCAs: pinned}, state.Identity)
+	api, e := deviceclient.NewOperational(s.deviceConfig(pinned), state.Identity)
 	if e != nil {
 		return nil, ErrState
 	}
@@ -130,6 +130,8 @@ func (o *ObservationSession) configuration(ctx context.Context) (agentcontrol.Co
 	} else {
 		c, e = o.api.Configuration(ctx, o.token)
 		if errors.Is(e, deviceclient.ErrOperationalDenied) || e == nil && c.SessionExpires.Sub(c.ServerTime) <= 2*time.Minute {
+			// Force a new proof for denial or server-reported imminent expiry.
+			o.owner.invalidateAccess()
 			c, e = o.fresh(ctx)
 		}
 	}

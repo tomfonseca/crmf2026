@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"io"
 	"mime"
 	"net"
@@ -13,14 +14,15 @@ import (
 )
 
 type wire struct {
-	host      string
-	raw       bool
-	limits    Limits
-	http      *http.Client
-	transport *http.Transport
-	life      context.Context
-	cancel    context.CancelFunc
-	slots     chan struct{}
+	onUnauthorized func()
+	host           string
+	raw            bool
+	limits         Limits
+	http           *http.Client
+	transport      *http.Transport
+	life           context.Context
+	cancel         context.CancelFunc
+	slots          chan struct{}
 }
 
 func newWire(host string, roots *x509.CertPool, l Limits) *wire {
@@ -87,9 +89,15 @@ func (w *wire) Do(req *http.Request) (*http.Response, error) {
 func (w *wire) finish(ctx context.Context, outgoing *http.Request, check func(int, []byte) bool) (*http.Response, error) {
 	raw, e := w.http.Do(outgoing)
 	if e != nil {
+		if outgoing.URL.Path == "/v1/batches/inline" && w.life.Err() == nil {
+			return nil, errors.Join(ErrUnavailable, ErrInlineRetryable)
+		}
 		return nil, ErrUnavailable
 	}
 	defer func() { _ = raw.Body.Close() }()
+	if raw.StatusCode == 401 && w.onUnauthorized != nil {
+		w.onUnauthorized()
+	}
 	if outgoing.URL.Path == "/v1/devices/install/prevalidate" && raw.StatusCode == 200 && (len(raw.Header.Values("X-CRMF-Installer-Protocol")) != 1 || raw.Header.Get("X-CRMF-Installer-Protocol") != "1") {
 		return nil, ErrUnavailable
 	}
@@ -113,6 +121,9 @@ func (w *wire) finish(ctx context.Context, outgoing *http.Request, check func(in
 		return nil, ErrUnavailable
 	}
 	data, e := io.ReadAll(io.LimitReader(raw.Body, w.limits.MaxResponseBytes+1))
+	if e != nil && outgoing.URL.Path == "/v1/batches/inline" && w.life.Err() == nil {
+		return nil, errors.Join(ErrUnavailable, ErrInlineRetryable)
+	}
 	if e != nil || len(raw.Trailer) != 0 || int64(len(data)) > w.limits.MaxResponseBytes || ctx.Err() != nil || !check(raw.StatusCode, data) {
 		return nil, ErrUnavailable
 	}
