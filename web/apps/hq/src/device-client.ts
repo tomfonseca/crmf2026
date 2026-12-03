@@ -68,7 +68,8 @@ function checked(
 export function createDeviceClient(
   base: string,
   development = false,
-  setupEnabled = import.meta.env.VITE_DEVICE_SETUP_ENABLED === "1",
+  // The only pairing flow: on unless a build explicitly turns it off.
+  setupEnabled = import.meta.env.VITE_DEVICE_SETUP_ENABLED !== "0",
 ): DeviceClient {
   createAuthClient(base, "platform", development);
   const api = createAppClient(new URL(base).origin);

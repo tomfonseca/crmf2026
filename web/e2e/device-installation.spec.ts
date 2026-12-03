@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-const origin = "http://localhost:5187";
+const origin = "http://localhost:5177";
 const storeId = "00000000-0000-7000-8000-000000000001";
 const deviceId = "00000000-0000-7000-8000-000000000002";
 const store = {
@@ -18,7 +18,7 @@ const store = {
   version: 1,
 };
 for (const width of [1440, 360])
-  test(`device enrollment and inventory at ${width}px use synthetic contracts only`, async ({
+  test(`store device screen creates, shows the code and opens the device at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 1000 });
@@ -30,17 +30,18 @@ for (const width of [1440, 360])
     const pending = {
       id: deviceId,
       store_id: storeId,
-      name: "Servidor principal sintético",
+      name: "Servidor da loja",
+      source_store: 12,
       status: "pending",
       created_at: "2026-11-29T12:00:00Z",
-      pairing_expires_at: "2026-11-29T12:15:00Z",
+      pairing_expires_at: "2026-12-02T12:00:00Z",
     };
     const active = {
       ...pending,
       status: "active",
       paired_at: "2026-11-29T12:01:00Z",
-      agent_version: "0.1.0",
-      last_contact_at: "2026-11-29T12:02:00Z",
+      agent_version: "0.2.1",
+      last_contact_at: new Date(Date.now() - 60_000).toISOString(),
       inventory: {
         schema_version: 1,
         os: {
@@ -53,13 +54,13 @@ for (const width of [1440, 360])
           physical_cores: 4,
           logical_processors: 8,
         },
-        memory_bytes: 8 * 1024 ** 3,
+        memory_bytes: 8_000_000_000,
         volumes: [
           {
             unit: "C:",
-            total_bytes: 100 * 1024 ** 3,
-            used_bytes: 40 * 1024 ** 3,
-            free_bytes: 60 * 1024 ** 3,
+            total_bytes: 100_000_000_000,
+            used_bytes: 40_000_000_000,
+            free_bytes: 60_000_000_000,
           },
         ],
       },
@@ -86,8 +87,8 @@ for (const width of [1440, 360])
             grants: [{ role: "platform_admin" }],
           },
         });
-      if (path === "/v1/hq/stores")
-        return route.fulfill({ headers, json: { items: [store] } });
+      if (path === `/v1/hq/stores/${storeId}`)
+        return route.fulfill({ headers, json: store });
       if (path === `/v1/hq/stores/${storeId}/enrollments`) {
         if (request.method() === "POST") {
           writes++;
@@ -96,8 +97,9 @@ for (const width of [1440, 360])
           expect(request.postDataJSON()).toEqual({
             name: pending.name,
             store_version: 1,
-            send_email: true,
-            copy_network: true,
+            send_email: false,
+            copy_network: false,
+            source_store: 12,
           });
           created = true;
           return route.fulfill({
@@ -106,7 +108,7 @@ for (const width of [1440, 360])
             json: {
               device: pending,
               code: "ABCDEFGH",
-              delivery_status: "accepted",
+              delivery_status: "not_requested",
             },
           });
         }
@@ -114,81 +116,61 @@ for (const width of [1440, 360])
           headers,
           json: {
             items: created ? [paired ? active : pending] : [],
-            email_available: true,
+            email_available: false,
           },
         });
       }
-      if (path === `/v1/hq/stores/${storeId}/enrollments/${deviceId}/profile`)
-        return route.fulfill({
-          headers,
-          json: {
-            schema_version: 1,
-            expected_device_id: deviceId,
-            expected_tenant_id: storeId,
-            expected_store_id: storeId,
-            device_name: pending.name,
-            store_name: store.name,
-            network_name: store.network_name,
-            origin: "https://ingest.synthetic.invalid",
-            download_url: "https://qg.synthetic.invalid/setup.exe",
-            timezone: store.timezone,
-            erp: "linx_big",
-            interval_seconds: 5400,
-          },
-        });
       throw new Error(
         "Unexpected synthetic request: " + request.method() + " " + path,
       );
     });
-    await page.goto(origin + "/devices");
-    await page.getByLabel("Loja dos dispositivos").selectOption(storeId);
+    await page.goto(origin + `/stores/${storeId}/devices`);
     await expect(
-      page.getByText("Nenhum dispositivo cadastrado nesta loja."),
+      page.getByRole("heading", { name: "Dispositivo da loja", exact: true }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Novo dispositivo" }).click();
+    await expect(page.getByText("Nenhum dispositivo nesta loja")).toBeVisible();
     await page.getByLabel("Nome do dispositivo").fill(pending.name);
-    await page.getByLabel("Enviar instruções ao administrador da loja").check();
-    await page.getByLabel("Enviar cópia ao administrador da rede").check();
-    await page
-      .getByRole("button", { name: "Criar dispositivo", exact: true })
-      .click();
-    await expect(page.getByText("ABCDEFGH", { exact: true })).toBeVisible();
-    await expect(page.getByText(/não confirma entrega na caixa/)).toBeVisible();
-    const download = page.waitForEvent("download");
-    await page
-      .getByRole("button", { name: "Baixar perfil de instalação", exact: true })
-      .click();
-    expect((await download).suggestedFilename()).toBe(
-      `CRMF-dispositivo-${deviceId}.json`,
-    );
-    await expect(
-      page.getByRole("link", { name: "Baixar instalador .exe" }),
-    ).toHaveAttribute("href", "https://qg.synthetic.invalid/setup.exe");
-    paired = true;
-    await page
-      .getByRole("button", { name: "Concluir e ocultar código" })
-      .click();
-    await expect(page.getByText("ABCDEFGH", { exact: true })).toHaveCount(0);
-    await page.getByText("Inventário do servidor", { exact: true }).click();
-    await expect(
-      page.getByText("CPU sintética", { exact: true }),
-    ).toBeVisible();
-    await expect(page.getByText("8 GiB", { exact: true })).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Novo dispositivo" }),
-    ).toBeDisabled();
+    const create = page.getByRole("button", {
+      name: "Criar dispositivo",
+      exact: true,
+    });
+    await expect(create).toBeDisabled();
+    await page.getByLabel("Filial no ERP").fill("12");
+    await create.click();
+    await expect(page.getByText("ABCD-EFGH", { exact: true })).toBeVisible();
+    await expect(page.getByText("CRMF-Agente-x64.msi")).toBeVisible();
+    await expect(page.getByText("Aguardando instalação")).toBeVisible();
     await expect
       .poll(() =>
-        page
-          .locator("html")
-          .evaluate((element) => element.scrollWidth <= innerWidth),
+        page.locator("html").evaluate((e) => e.scrollWidth <= innerWidth),
       )
       .toBe(true);
-    expect(writes).toBe(1);
-    expect(errors).toEqual([]);
-    expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
     await page.screenshot({
-      path: `test-results/device-installation-${width}.png`,
+      path: `test-results/store-device-code-${width}.png`,
       fullPage: true,
     });
+    await page.getByRole("button", { name: "Concluir", exact: true }).click();
+    await expect(page.getByText("ABCD-EFGH", { exact: true })).toHaveCount(0);
+    paired = true;
+    await page
+      .getByRole("button", { name: "Atualizar lista", exact: true })
+      .click();
+    await page.getByRole("link", { name: pending.name, exact: true }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: pending.name }),
+    ).toBeVisible();
+    await expect(page.getByText(/^Saudável\./)).toBeVisible();
+    await expect(page.getByText("agente 0.2.1", { exact: true })).toBeVisible();
+    await expect(page.getByText(/C: 60 GB livres de 100 GB/)).toBeVisible();
+    await expect
+      .poll(() =>
+        page.locator("html").evaluate((e) => e.scrollWidth <= innerWidth),
+      )
+      .toBe(true);
+    await page.screenshot({
+      path: `test-results/device-detail-${width}.png`,
+      fullPage: true,
+    });
+    expect(writes).toBe(1);
+    expect(errors).toEqual([]);
   });

@@ -15,12 +15,7 @@ const groups = [
     ["Dispositivos", "/devices", "devices"],
     ["Monitor de envios", "/batches", "batches"],
   ],
-  [
-    "Catálogo",
-    ["Planos", "/plans", "plans"],
-    ["Releases", "/releases", "releases"],
-    ["Conectores", "/connectors", "connectors"],
-  ],
+  ["Catálogo", ["Planos", "/plans", "plans"]],
   [
     "Administração",
     ["Usuários internos", "/users", "users"],

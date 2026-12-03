@@ -177,7 +177,6 @@ export function DeviceDetail({
         title={device.name}
         trail="CLIENTES › DISPOSITIVOS"
         subtitle={`${store.name} · ${store.network_name}`}
-        badge={<code className="devices-id">{device.id}</code>}
         action={
           revocable ? (
             <button

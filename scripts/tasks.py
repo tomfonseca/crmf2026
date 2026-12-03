@@ -44,6 +44,14 @@ def gen():
     tool("sqlc", "generate")
     for contract in ("app", "ingest"):
         tool("oapi-codegen", "-config", f"api/{contract}.codegen.yaml", f"api/{contract}.openapi.yaml")
+    # A locally built oapi-codegen reports "(devel)"; CI's `go run` reports the
+    # pinned version. Normalize so both produce identical generated files.
+    version = TOOLS["oapi-codegen"].rsplit("@", 1)[1]
+    for generated in ("internal/server/httpapi/appcontract/generated.go",
+                      "internal/shared/apiclient/ingestcontract/generated.go"):
+        path = ROOT / generated
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace("version (devel) DO NOT EDIT", f"version {version} DO NOT EDIT"), encoding="utf-8", newline="")
     run("pnpm", "--dir", "web", "gen")
     gofmt()
 

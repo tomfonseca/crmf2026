@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-const origin = "http://localhost:5188";
+const origin = "http://localhost:5178";
 for (const width of [1440, 390]) {
   test(`Dash login cover at ${width}px preserves form and responsive layout`, async ({
     page,

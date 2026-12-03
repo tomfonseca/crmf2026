@@ -138,6 +138,7 @@ export function DeviceSetupPanel({
         setCopied(false);
         setName("");
         setSourceStore("");
+        void query.refetch();
       },
       (e) => {
         if (e instanceof StoreFailure && e.status === 409) {
@@ -184,6 +185,7 @@ export function DeviceSetupPanel({
         setRenewed(true);
         setCopied(false);
         setRenewal(undefined);
+        void query.refetch();
       },
       () => {
         setUncertain(true);

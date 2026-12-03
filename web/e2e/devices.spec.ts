@@ -19,7 +19,7 @@ const store = {
   version: 1,
 };
 for (const width of [1440, 360])
-  test(`read-only devices at ${width}px use synthetic HTTP contracts`, async ({
+  test(`devices page lists the selected store's devices at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 1000 });
@@ -44,10 +44,10 @@ for (const width of [1440, 360])
             user_id: id,
             realm: "platform",
             store_ids: [],
-            grants: [{ role: "platform_admin" }],
+            grants: [{ role: "platform_support" }],
           },
         });
-      if (path === `/v1/hq/stores/${id}/devices`)
+      if (path === `/v1/hq/stores/${id}/enrollments`)
         return route.fulfill({
           headers,
           status: fail ? 503 : 200,
@@ -58,14 +58,21 @@ for (const width of [1440, 360])
                   {
                     id: device,
                     store_id: id,
+                    name: "Servidor da loja",
+                    source_store: 12,
                     status: "active",
+                    created_at: "2026-11-27T11:00:00Z",
                     paired_at: "2026-11-27T12:00:00Z",
                   },
                 ],
+                email_available: false,
               },
         });
-      if (path === `/v1/hq/stores/${other}/devices`)
-        return route.fulfill({ headers, json: { items: [] } });
+      if (path === `/v1/hq/stores/${other}/enrollments`)
+        return route.fulfill({
+          headers,
+          json: { items: [], email_available: false },
+        });
       if (path === "/v1/hq/stores")
         return route.fulfill({
           headers,
@@ -85,15 +92,12 @@ for (const width of [1440, 360])
       page.getByRole("heading", { name: "Dispositivos", exact: true }),
     ).toBeVisible();
     await page.getByLabel("Loja dos dispositivos").selectOption(id);
-    await expect(page.getByText(device, { exact: true })).toBeVisible();
     await expect(
-      page.getByText("Ativo no cadastro", { exact: true }),
+      page.getByRole("link", { name: "Servidor da loja", exact: true }),
     ).toBeVisible();
-    await expect(page.getByText("Não informado", { exact: true })).toHaveCount(
-      2,
-    );
+    await expect(page.getByText("Pareado", { exact: true })).toBeVisible();
     await expect(
-      page.getByRole("button", { name: /Revogar|Instalar|Parear/ }),
+      page.getByRole("button", { name: /Criar|Revogar|Gerar/ }),
     ).toHaveCount(0);
     await expect
       .poll(() =>
@@ -106,25 +110,14 @@ for (const width of [1440, 360])
     });
     fail = true;
     await page
-      .getByRole("button", { name: "Atualizar dispositivos", exact: true })
+      .getByRole("button", { name: "Atualizar lista", exact: true })
       .click();
-    await expect(page.getByRole("alert")).toContainText(
-      "Não foi possível confirmar",
-    );
-    await expect(page.getByText(device, { exact: true })).toHaveCount(0);
-    await page.getByLabel("Loja dos dispositivos").selectOption(other);
     await expect(
-      page.getByText("Nenhum dispositivo cadastrado nesta loja.", {
-        exact: true,
-      }),
+      page.getByText("Não foi possível carregar os dispositivos."),
     ).toBeVisible();
     fail = false;
-    await page.goto(origin + `/stores/${id}/devices`);
-    await expect(page.getByText(device, { exact: true })).toBeVisible();
-    await expect(page.getByLabel("Loja dos dispositivos")).toBeDisabled();
-    await expect(
-      page.getByRole("button", { name: "Voltar à loja", exact: true }),
-    ).toBeVisible();
+    await page.getByLabel("Loja dos dispositivos").selectOption(other);
+    await expect(page.getByText("Nenhum dispositivo nesta loja")).toBeVisible();
     expect(writes).toBe(0);
     expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
     expect(errors).toEqual([]);
