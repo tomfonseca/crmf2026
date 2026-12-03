@@ -36,7 +36,7 @@ func (s *Service) CaptureAuthorization(ctx context.Context, token string) (a raw
 	defer func() { s.record(ctx, token, "capture_authorization", started, resultErr, "", uuid.Nil, uuid.Nil) }()
 	_, e := s.auth.WithSession(ctx, token, func(tx pgx.Tx, p deviceauth.Principal) error {
 		w := s.window
-		announcement := batchmeta.Announcement{Track: w.Track, WindowFrom: w.Day, WindowTo: w.Day, ConnectorVersion: s.connector, Size: 1}
+		announcement := batchmeta.Announcement{Version: 1, Track: w.Track, WindowFrom: w.Day, WindowTo: w.Day, ConnectorVersion: s.connector, Size: 1}
 		if e := s.policy(ctx, tx, p, announcement); e != nil {
 			return e
 		}
