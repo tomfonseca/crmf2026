@@ -37,7 +37,7 @@ function setup(items: DeviceRegistration[] = [], writable = true) {
     create: vi.fn<DeviceSetupClient["create"]>(async () => ({
       device,
       code: "ABCDEFGH",
-      delivery_status: "accepted",
+      delivery_status: "not_requested",
     })),
     profile: vi.fn(),
     pairing: vi.fn(async () => ({
@@ -66,114 +66,23 @@ function setup(items: DeviceRegistration[] = [], writable = true) {
   );
   return client;
 }
-test("creates one named device with optional server-resolved mail copy and hides the code after acknowledgement", async () => {
-  const client = setup();
+async function openForm() {
   await screen.findByText("Nenhum dispositivo cadastrado nesta loja.");
   fireEvent.click(screen.getByRole("button", { name: "Novo dispositivo" }));
   fireEvent.change(
     screen.getByRole("textbox", { name: "Nome do dispositivo" }),
     { target: { value: device.name } },
   );
-  expect(screen.getByRole("checkbox", { name: /Enviar cópia/ })).toBeDisabled();
-  fireEvent.click(screen.getByRole("checkbox", { name: /Enviar instruções/ }));
-  fireEvent.click(screen.getByRole("checkbox", { name: /Enviar cópia/ }));
+}
+test("creates a device with the ERP store and shows the code with MSI instructions", async () => {
+  const client = setup();
+  await openForm();
+  fireEvent.change(screen.getByRole("textbox", { name: "Filial no ERP" }), {
+    target: { value: "17" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Criar dispositivo" }));
   await screen.findByText("ABCDEFGH");
-  expect(client.create).toHaveBeenCalledWith(
-    store.id,
-    {
-      name: device.name,
-      store_version: 1,
-      send_email: true,
-      copy_network: true,
-    },
-    expect.any(AbortSignal),
-  );
   expect(client.create).toHaveBeenCalledTimes(1);
-  expect(screen.getByText(/não confirma entrega na caixa/)).toBeVisible();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Concluir e ocultar código" }),
-  );
-  await waitFor(() => expect(screen.queryByText("ABCDEFGH")).toBeNull());
-});
-test.each([undefined, "https://setup.synthetic.invalid/setup.exe"])(
-  "manual setup does not invent a distribution link: %s",
-  async (download_url) => {
-    const client = setup();
-    vi.mocked(client.profile).mockResolvedValue({
-      schema_version: 2,
-      source_store: 17,
-      expected_device_id: device.id,
-      expected_tenant_id: store.tenant_id,
-      expected_store_id: store.id,
-      device_name: device.name,
-      store_name: store.name,
-      network_name: store.network_name,
-      origin: "https://api.synthetic.invalid",
-      timezone: "America/Sao_Paulo",
-      erp: "linx_big",
-      interval_seconds: 5400,
-      ...(download_url ? { download_url } : {}),
-    });
-    const create = URL.createObjectURL,
-      revoke = URL.revokeObjectURL;
-    URL.createObjectURL = vi.fn(() => "blob:synthetic");
-    URL.revokeObjectURL = vi.fn();
-    const click = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(() => {});
-    try {
-      await screen.findByText("Nenhum dispositivo cadastrado nesta loja.");
-      fireEvent.click(screen.getByRole("button", { name: "Novo dispositivo" }));
-      fireEvent.change(
-        screen.getByRole("textbox", { name: "Nome do dispositivo" }),
-        { target: { value: device.name } },
-      );
-      fireEvent.click(
-        screen.getByRole("button", { name: "Criar dispositivo" }),
-      );
-      await screen.findByText("ABCDEFGH");
-      fireEvent.click(
-        screen.getByRole("button", { name: "Baixar perfil de instalação" }),
-      );
-      if (download_url)
-        expect(
-          await screen.findByRole("link", { name: "Baixar instalador .exe" }),
-        ).toHaveAttribute("href", download_url);
-      else {
-        await screen.findByText(/não há instalador disponível para download/);
-        expect(
-          screen.queryByRole("link", { name: "Baixar instalador .exe" }),
-        ).toBeNull();
-      }
-      await new Promise((resolve) => setTimeout(resolve, 1100));
-    } finally {
-      URL.createObjectURL = create;
-      URL.revokeObjectURL = revoke;
-      click.mockRestore();
-    }
-  },
-);
-test("ERP binding is explicit, bounded and not inferred from the store code", async () => {
-  const client = setup();
-  await screen.findByText("Nenhum dispositivo cadastrado nesta loja.");
-  fireEvent.click(screen.getByRole("button", { name: "Novo dispositivo" }));
-  fireEvent.change(
-    screen.getByRole("textbox", { name: "Nome do dispositivo" }),
-    { target: { value: device.name } },
-  );
-  const filial = screen.getByRole("textbox", { name: /Filial no ERP/ });
-  expect(filial).toHaveValue("");
-  for (const value of ["0", "-1", "01", "1.5", "2147483648"]) {
-    fireEvent.change(filial, { target: { value } });
-    expect(
-      screen.getByRole("button", { name: "Criar dispositivo" }),
-    ).toBeDisabled();
-  }
-  expect(client.create).not.toHaveBeenCalled();
-  fireEvent.change(filial, { target: { value: "17" } });
-  fireEvent.click(screen.getByRole("button", { name: "Criar dispositivo" }));
-  await screen.findByText("ABCDEFGH");
   expect(client.create).toHaveBeenCalledWith(
     store.id,
     {
@@ -185,29 +94,44 @@ test("ERP binding is explicit, bounded and not inferred from the store code", as
     },
     expect.any(AbortSignal),
   );
+  expect(screen.getByText(/CRMF-Agente.msi/)).toBeVisible();
+  expect(screen.queryByText(/perfil/i)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Concluir" }));
+  await waitFor(() => expect(screen.queryByText("ABCDEFGH")).toBeNull());
 });
-test("an uncertain registration cannot be blindly resubmitted", async () => {
+test("the ERP store is required and must be a positive 32-bit number", async () => {
+  const client = setup();
+  await openForm();
+  const submit = screen.getByRole("button", { name: "Criar dispositivo" });
+  expect(submit).toBeDisabled();
+  const filial = screen.getByRole("textbox", { name: "Filial no ERP" });
+  for (const value of ["0", "-1", "01", "1.5", "2147483648"]) {
+    fireEvent.change(filial, { target: { value } });
+    expect(submit).toBeDisabled();
+  }
+  fireEvent.change(filial, { target: { value: "4" } });
+  expect(submit).toBeEnabled();
+  expect(client.create).not.toHaveBeenCalled();
+});
+test("an unconfirmed creation asks for a refresh instead of a blind retry", async () => {
   const client = setup();
   vi.mocked(client.create).mockRejectedValue(new StoreFailure(0));
-  await screen.findByText("Nenhum dispositivo cadastrado nesta loja.");
-  fireEvent.click(screen.getByRole("button", { name: "Novo dispositivo" }));
-  fireEvent.change(
-    screen.getByRole("textbox", { name: "Nome do dispositivo" }),
-    { target: { value: device.name } },
-  );
+  await openForm();
+  fireEvent.change(screen.getByRole("textbox", { name: "Filial no ERP" }), {
+    target: { value: "4" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Criar dispositivo" }));
-  await screen.findByText(/não repita a criação/);
+  await screen.findByText(/Atualizar lista antes de tentar de novo/);
   expect(
     screen.getByRole("button", { name: "Criar dispositivo" }),
   ).toBeDisabled();
   expect(client.create).toHaveBeenCalledTimes(1);
 });
-test("pending device prevents a second extractor; support cannot write and unknown is not zero", async () => {
+test("a pending device blocks a second one; support cannot create", async () => {
   const client = setup([device], false);
   await screen.findByText(device.name);
-  expect(screen.getByText("Aguardando pareamento")).toBeVisible();
+  expect(screen.getByText("Aguardando instalação")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Novo dispositivo" })).toBeNull();
-  expect(screen.getAllByText("Não informado")).toHaveLength(2);
   expect(
     screen.getByText("Inventário do servidor ainda não informado."),
   ).toBeVisible();

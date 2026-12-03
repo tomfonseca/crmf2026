@@ -25,7 +25,6 @@ import {
 import { Networks } from "./Networks";
 import { Stores } from "./Stores";
 import { Devices } from "./Devices";
-import type { PairingClient } from "./pairing-client";
 import type { DeviceClient } from "./device-client";
 import { type StoreClient } from "./stores-client";
 import type { NetworkClient } from "./networks-client";
@@ -63,7 +62,6 @@ export function parsePrice(value: string): number {
 export function CatalogHost(props: {
   networks?: NetworkClient;
   stores?: StoreClient;
-  pairing?: PairingClient;
   devices?: DeviceClient;
   client: PlanClient;
   onExpired: () => void;
@@ -129,7 +127,6 @@ export function CatalogHost(props: {
           ) ? (
           <Stores
             client={props.stores}
-            pairing={props.pairing}
             devices={props.devices}
             route={path}
             navigate={navigate}

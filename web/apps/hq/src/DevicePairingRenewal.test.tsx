@@ -66,27 +66,15 @@ function setup(writable = true) {
   );
   return client;
 }
-async function confirmRenewal() {
+async function openRenewal() {
   fireEvent.click(
     await screen.findByRole("button", { name: "Gerar novo código" }),
   );
-  const checkbox = await screen.findByRole("checkbox", {
-    name: /Conferi que o agente/,
-  });
-  const submit = screen.getByRole("button", {
-    name: "Invalidar anterior e emitir novo código",
-  });
-  expect(submit).toBeDisabled();
-  fireEvent.click(checkbox);
-  fireEvent.change(
-    screen.getByRole("textbox", { name: /Para confirmar a invalidação/ }),
-    { target: { value: device.name } },
-  );
-  return submit;
+  return screen.findByRole("button", { name: "Confirmar novo código" });
 }
-test("renews exactly the observed invitation without creating a device, accepts canonical L and hides receipt on pagehide", async () => {
+test("renews the observed invitation once without creating a device", async () => {
   const client = setup();
-  const submit = await confirmRenewal();
+  const submit = await openRenewal();
   fireEvent.click(submit);
   fireEvent.click(submit);
   await screen.findByText("LLLLLLLL");
@@ -98,19 +86,15 @@ test("renews exactly the observed invitation without creating a device, accepts 
     expect.any(AbortSignal),
   );
   expect(client.create).not.toHaveBeenCalled();
-  fireEvent(window, new Event("pagehide"));
-  expect(screen.queryByText("LLLLLLLL")).toBeNull();
 });
-test("uncertain renewal cannot be resubmitted using the same observation", async () => {
+test("an unconfirmed renewal cannot be resubmitted", async () => {
   const client = setup();
   vi.mocked(client.renewPairing).mockRejectedValue(new StoreFailure(0));
-  fireEvent.click(await confirmRenewal());
-  await screen.findByText(/Renovação não confirmada/);
-  fireEvent.click(
-    screen.getByRole("button", {
-      name: "Invalidar anterior e emitir novo código",
-    }),
-  );
+  fireEvent.click(await openRenewal());
+  await screen.findByText(/Não deu para confirmar o novo código/);
+  expect(
+    screen.getByRole("button", { name: "Confirmar novo código" }),
+  ).toBeDisabled();
   expect(client.renewPairing).toHaveBeenCalledTimes(1);
   expect(client.create).not.toHaveBeenCalled();
 });

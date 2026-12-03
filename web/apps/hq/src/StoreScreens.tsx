@@ -295,9 +295,9 @@ export function StoreScreens(props: StoreScreenProps) {
             action={
               connected && record ? (
                 <button
-                  onClick={() => navigate("/stores/" + record.id + "/pairing")}
+                  onClick={() => navigate("/stores/" + record.id + "/devices")}
                 >
-                  Códigos de pareamento
+                  Dispositivo
                 </button>
               ) : (
                 canWrite && (
