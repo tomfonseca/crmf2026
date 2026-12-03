@@ -1,11 +1,15 @@
 package httpapi
 
 import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/netip"
 	"strings"
 
+	"github.com/crmf/crmf/internal/batchmeta"
 	"github.com/crmf/crmf/internal/server/deviceauth"
 	"github.com/crmf/crmf/internal/server/rawreceive"
 	"github.com/crmf/crmf/internal/server/salesingest"
@@ -37,6 +41,8 @@ func newSalesReceiverHandler(service *rawreceive.Service, processor *salesingest
 			problem(w, 401, "device_proof_invalid", "Credencial de dispositivo inválida")
 		case errors.Is(e, rawreceive.ErrInvalid), errors.Is(e, salesingest.ErrBatch):
 			problem(w, 400, "invalid_raw_request", "Revise a solicitação de recepção")
+		case errors.Is(e, salesingest.ErrTenantUpgrade):
+			problem(w, 503, "tenant_upgrade_required", "Delta requer atualização da rede para tenant 00004 pelo provisionamento autorizado")
 		case errors.Is(e, rawreceive.ErrDenied):
 			problem(w, 403, "raw_policy_denied", "Recepção fora do perfil habilitado; preserve o lote local")
 		case errors.Is(e, rawreceive.ErrNotFound):
@@ -86,6 +92,34 @@ func newSalesReceiverHandler(service *rawreceive.Service, processor *salesingest
 			return
 		}
 		result, e := processor.CaptureAuthorization(r.Context(), token(r))
+		if e != nil {
+			fail(w, e)
+			return
+		}
+		writeJSON(w, 200, result)
+	})
+	router.Post("/v1/batches/inline", func(w http.ResponseWriter, r *http.Request) {
+		header := r.Header.Get("X-CRMF-Announcement")
+		if len(r.Header.Values("X-CRMF-Announcement")) != 1 || len(header) > base64.RawURLEncoding.EncodedLen(batchmeta.MaxMetadataBytes) || len(r.Header.Values("Idempotency-Key")) != 1 || deviceID(r.Header.Get("Idempotency-Key")).String() != r.Header.Get("Idempotency-Key") || len(r.Header.Values("Content-Type")) != 1 || r.Header.Get("Content-Type") != "application/octet-stream" || r.ContentLength == 0 || r.ContentLength > rawreceive.MaxInlineBytes {
+			fail(w, rawreceive.ErrInvalid)
+			return
+		}
+		metadata, e := base64.RawURLEncoding.Strict().DecodeString(header)
+		if e != nil || base64.RawURLEncoding.EncodeToString(metadata) != header {
+			fail(w, rawreceive.ErrInvalid)
+			return
+		}
+		a, e := batchmeta.Decode(bytes.NewReader(metadata))
+		canonical, _ := json.Marshal(a)
+		if e != nil || !bytes.Equal(metadata, canonical) {
+			fail(w, rawreceive.ErrInvalid)
+			return
+		}
+		if processor == nil {
+			fail(w, rawreceive.ErrDenied)
+			return
+		}
+		result, e := processor.Inline(r.Context(), token(r), deviceID(r.Header.Get("Idempotency-Key")), bytes.NewReader(metadata), http.MaxBytesReader(w, r.Body, rawreceive.MaxInlineBytes))
 		if e != nil {
 			fail(w, e)
 			return

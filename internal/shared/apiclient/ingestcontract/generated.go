@@ -981,6 +981,12 @@ type ReserveRawBatchParams struct {
 	IdempotencyKey openapi_types.UUID `json:"Idempotency-Key"`
 }
 
+// InlineSalesBatchParams defines parameters for InlineSalesBatch.
+type InlineSalesBatchParams struct {
+	IdempotencyKey    openapi_types.UUID `json:"Idempotency-Key"`
+	XCRMFAnnouncement string             `json:"X-CRMF-Announcement"`
+}
+
 // GetDeviceOperationalConfigParams defines parameters for GetDeviceOperationalConfig.
 type GetDeviceOperationalConfigParams struct {
 	// XCRMFConfigCapabilities Per-request opt-in to history_from/realtime and their extended digest: exactly one header with value effective-policy-v1. Absent, unknown, combined or repeated declarations receive the original v1 fields/digest. Never persisted; no capture authority. Supported on config GET and heartbeat POST without changing heartbeat schemas.
@@ -1167,19 +1173,25 @@ type ClientInterface interface {
 	// ReserveRawBatchWithBody performs a POST /v1/batches (the `ReserveRawBatch` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Isolated raw-conservation profile, NOT analytical admission. Persist the request UUID before POST. Duplicate requests return 409; resolve a lost response with by-request, never automatic POST replay. One operator-selected connector label, active/trialing ready tenant/core module and active SP store; hot=today or cold=yesterday, single day, 4 MiB maximum. No historical lookback. No cookies, Origin, Referer, query selectors or content encoding.
+	// Isolated raw-conservation profile, NOT analytical admission. Persist the request UUID before POST. Duplicate requests return 409; resolve a lost response with by-request, never automatic POST replay. One operator-selected connector label, active/trialing ready tenant/core module and active SP store; v1 hot=today or cold=yesterday, single day; v2 delta accepts a window within effective plan history_from through today (Sao Paulo database clock). Snapshot is refused. 4 MiB maximum. No cookies, Origin, Referer, query selectors or content encoding.
 	ReserveRawBatchWithBody(ctx context.Context, params *ReserveRawBatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ReserveRawBatch performs a POST /v1/batches (the `ReserveRawBatch` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
-	// Isolated raw-conservation profile, NOT analytical admission. Persist the request UUID before POST. Duplicate requests return 409; resolve a lost response with by-request, never automatic POST replay. One operator-selected connector label, active/trialing ready tenant/core module and active SP store; hot=today or cold=yesterday, single day, 4 MiB maximum. No historical lookback. No cookies, Origin, Referer, query selectors or content encoding.
+	// Isolated raw-conservation profile, NOT analytical admission. Persist the request UUID before POST. Duplicate requests return 409; resolve a lost response with by-request, never automatic POST replay. One operator-selected connector label, active/trialing ready tenant/core module and active SP store; v1 hot=today or cold=yesterday, single day; v2 delta accepts a window within effective plan history_from through today (Sao Paulo database clock). Snapshot is refused. 4 MiB maximum. No cookies, Origin, Referer, query selectors or content encoding.
 	ReserveRawBatch(ctx context.Context, params *ReserveRawBatchParams, body ReserveRawBatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// InspectRawBatchByRequest performs a GET /v1/batches/by-request/{id} (the `InspectRawBatchByRequest` operationId) request.
 	//
 	// Resolve an uncertain reservation using the ORIGINAL persisted request UUID. Live device binding only; no caller-selected tenant/store. No request body/query.
 	InspectRawBatchByRequest(ctx context.Context, id RawID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// InlineSalesBatchWithBody performs a POST /v1/batches/inline (the `InlineSalesBatch` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Reserve, conserve raw Parquet, apply delta once and return the processing receipt. Schema v2 mode=delta only; snapshot is refused. Window must be within effective plan history_from and today (America/Sao_Paulo, database clock). Body is 1..262144 bytes with announced size, SHA-256 and row count. X-CRMF-Announcement is unpadded base64url of canonical announcement JSON, decoded size at most 4096 bytes, validated by batchmeta.Decode. Same Idempotency-Key and announcement returns the original receipt without reapplying; different announcement returns 409. Counts as ONE of 120 operations/minute/device, including replay. No browser credentials, selectors or content encoding. Missing tenant 00004 returns 503 with type tenant_upgrade_required. No financial/coverage/deletion authority.
+	InlineSalesBatchWithBody(ctx context.Context, params *InlineSalesBatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// InspectRawBatch performs a GET /v1/batches/{id} (the `InspectRawBatch` operationId) request.
 	//
@@ -1335,7 +1347,7 @@ func (c *Client) Healthz(ctx context.Context, reqEditors ...RequestEditorFn) (*h
 // ReserveRawBatchWithBody performs a POST /v1/batches (the `ReserveRawBatch` operationId) request,
 // with any type of body and a specified content type.
 //
-// Isolated raw-conservation profile, NOT analytical admission. Persist the request UUID before POST. Duplicate requests return 409; resolve a lost response with by-request, never automatic POST replay. One operator-selected connector label, active/trialing ready tenant/core module and active SP store; hot=today or cold=yesterday, single day, 4 MiB maximum. No historical lookback. No cookies, Origin, Referer, query selectors or content encoding.
+// Isolated raw-conservation profile, NOT analytical admission. Persist the request UUID before POST. Duplicate requests return 409; resolve a lost response with by-request, never automatic POST replay. One operator-selected connector label, active/trialing ready tenant/core module and active SP store; v1 hot=today or cold=yesterday, single day; v2 delta accepts a window within effective plan history_from through today (Sao Paulo database clock). Snapshot is refused. 4 MiB maximum. No cookies, Origin, Referer, query selectors or content encoding.
 func (c *Client) ReserveRawBatchWithBody(ctx context.Context, params *ReserveRawBatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReserveRawBatchRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
@@ -1351,7 +1363,7 @@ func (c *Client) ReserveRawBatchWithBody(ctx context.Context, params *ReserveRaw
 // ReserveRawBatch performs a POST /v1/batches (the `ReserveRawBatch` operationId) request.
 // Takes a body of the `application/json` content type.
 //
-// Isolated raw-conservation profile, NOT analytical admission. Persist the request UUID before POST. Duplicate requests return 409; resolve a lost response with by-request, never automatic POST replay. One operator-selected connector label, active/trialing ready tenant/core module and active SP store; hot=today or cold=yesterday, single day, 4 MiB maximum. No historical lookback. No cookies, Origin, Referer, query selectors or content encoding.
+// Isolated raw-conservation profile, NOT analytical admission. Persist the request UUID before POST. Duplicate requests return 409; resolve a lost response with by-request, never automatic POST replay. One operator-selected connector label, active/trialing ready tenant/core module and active SP store; v1 hot=today or cold=yesterday, single day; v2 delta accepts a window within effective plan history_from through today (Sao Paulo database clock). Snapshot is refused. 4 MiB maximum. No cookies, Origin, Referer, query selectors or content encoding.
 func (c *Client) ReserveRawBatch(ctx context.Context, params *ReserveRawBatchParams, body ReserveRawBatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReserveRawBatchRequest(c.Server, params, body)
 	if err != nil {
@@ -1369,6 +1381,22 @@ func (c *Client) ReserveRawBatch(ctx context.Context, params *ReserveRawBatchPar
 // Resolve an uncertain reservation using the ORIGINAL persisted request UUID. Live device binding only; no caller-selected tenant/store. No request body/query.
 func (c *Client) InspectRawBatchByRequest(ctx context.Context, id RawID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewInspectRawBatchByRequestRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// InlineSalesBatchWithBody performs a POST /v1/batches/inline (the `InlineSalesBatch` operationId) request,
+// with any type of body and a specified content type.
+//
+// Reserve, conserve raw Parquet, apply delta once and return the processing receipt. Schema v2 mode=delta only; snapshot is refused. Window must be within effective plan history_from and today (America/Sao_Paulo, database clock). Body is 1..262144 bytes with announced size, SHA-256 and row count. X-CRMF-Announcement is unpadded base64url of canonical announcement JSON, decoded size at most 4096 bytes, validated by batchmeta.Decode. Same Idempotency-Key and announcement returns the original receipt without reapplying; different announcement returns 409. Counts as ONE of 120 operations/minute/device, including replay. No browser credentials, selectors or content encoding. Missing tenant 00004 returns 503 with type tenant_upgrade_required. No financial/coverage/deletion authority.
+func (c *Client) InlineSalesBatchWithBody(ctx context.Context, params *InlineSalesBatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewInlineSalesBatchRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1865,6 +1893,57 @@ func NewInspectRawBatchByRequestRequest(server string, id RawID) (*http.Request,
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewInlineSalesBatchRequestWithBody constructs an http.Request for the InlineSalesBatch method, with any body, and a specified content type
+func NewInlineSalesBatchRequestWithBody(server string, params *InlineSalesBatchParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/batches/inline"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		var headerParam1 string
+
+		headerParam1, err = runtime.StyleParamWithOptions("simple", false, "X-CRMF-Announcement", params.XCRMFAnnouncement, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-CRMF-Announcement", headerParam1)
+
 	}
 
 	return req, nil
@@ -2532,7 +2611,7 @@ type ClientWithResponsesInterface interface {
 	// ReserveRawBatchWithBodyWithResponse performs a POST /v1/batches (the `ReserveRawBatch` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Isolated raw-conservation profile, NOT analytical admission. Persist the request UUID before POST. Duplicate requests return 409; resolve a lost response with by-request, never automatic POST replay. One operator-selected connector label, active/trialing ready tenant/core module and active SP store; hot=today or cold=yesterday, single day, 4 MiB maximum. No historical lookback. No cookies, Origin, Referer, query selectors or content encoding.
+	// Isolated raw-conservation profile, NOT analytical admission. Persist the request UUID before POST. Duplicate requests return 409; resolve a lost response with by-request, never automatic POST replay. One operator-selected connector label, active/trialing ready tenant/core module and active SP store; v1 hot=today or cold=yesterday, single day; v2 delta accepts a window within effective plan history_from through today (Sao Paulo database clock). Snapshot is refused. 4 MiB maximum. No cookies, Origin, Referer, query selectors or content encoding.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	ReserveRawBatchWithBodyWithResponse(ctx context.Context, params *ReserveRawBatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReserveRawBatchResponse, error)
@@ -2540,7 +2619,7 @@ type ClientWithResponsesInterface interface {
 	// ReserveRawBatchWithResponse performs a POST /v1/batches (the `ReserveRawBatch` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Isolated raw-conservation profile, NOT analytical admission. Persist the request UUID before POST. Duplicate requests return 409; resolve a lost response with by-request, never automatic POST replay. One operator-selected connector label, active/trialing ready tenant/core module and active SP store; hot=today or cold=yesterday, single day, 4 MiB maximum. No historical lookback. No cookies, Origin, Referer, query selectors or content encoding.
+	// Isolated raw-conservation profile, NOT analytical admission. Persist the request UUID before POST. Duplicate requests return 409; resolve a lost response with by-request, never automatic POST replay. One operator-selected connector label, active/trialing ready tenant/core module and active SP store; v1 hot=today or cold=yesterday, single day; v2 delta accepts a window within effective plan history_from through today (Sao Paulo database clock). Snapshot is refused. 4 MiB maximum. No cookies, Origin, Referer, query selectors or content encoding.
 	ReserveRawBatchWithResponse(ctx context.Context, params *ReserveRawBatchParams, body ReserveRawBatchJSONRequestBody, reqEditors ...RequestEditorFn) (*ReserveRawBatchResponse, error)
 
 	// InspectRawBatchByRequestWithResponse performs a GET /v1/batches/by-request/{id} (the `InspectRawBatchByRequest` operationId) request.
@@ -2549,6 +2628,14 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	InspectRawBatchByRequestWithResponse(ctx context.Context, id RawID, reqEditors ...RequestEditorFn) (*InspectRawBatchByRequestResponse, error)
+
+	// InlineSalesBatchWithBodyWithResponse performs a POST /v1/batches/inline (the `InlineSalesBatch` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Reserve, conserve raw Parquet, apply delta once and return the processing receipt. Schema v2 mode=delta only; snapshot is refused. Window must be within effective plan history_from and today (America/Sao_Paulo, database clock). Body is 1..262144 bytes with announced size, SHA-256 and row count. X-CRMF-Announcement is unpadded base64url of canonical announcement JSON, decoded size at most 4096 bytes, validated by batchmeta.Decode. Same Idempotency-Key and announcement returns the original receipt without reapplying; different announcement returns 409. Counts as ONE of 120 operations/minute/device, including replay. No browser credentials, selectors or content encoding. Missing tenant 00004 returns 503 with type tenant_upgrade_required. No financial/coverage/deletion authority.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	InlineSalesBatchWithBodyWithResponse(ctx context.Context, params *InlineSalesBatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InlineSalesBatchResponse, error)
 
 	// InspectRawBatchWithResponse performs a GET /v1/batches/{id} (the `InspectRawBatch` operationId) request.
 	//
@@ -2851,6 +2938,54 @@ func (r InspectRawBatchByRequestResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r InspectRawBatchByRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type InlineSalesBatchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SalesProcessingReceipt
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *RawProblem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r InlineSalesBatchResponse) GetJSON200() *SalesProcessingReceipt {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r InlineSalesBatchResponse) GetApplicationproblemJSONDefault() *RawProblem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r InlineSalesBatchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r InlineSalesBatchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r InlineSalesBatchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r InlineSalesBatchResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -3646,7 +3781,7 @@ func (c *ClientWithResponses) HealthzWithResponse(ctx context.Context, reqEditor
 // ReserveRawBatchWithBodyWithResponse performs a POST /v1/batches (the `ReserveRawBatch` operationId) request,
 // with any type of body and a specified content type.
 //
-// Isolated raw-conservation profile, NOT analytical admission. Persist the request UUID before POST. Duplicate requests return 409; resolve a lost response with by-request, never automatic POST replay. One operator-selected connector label, active/trialing ready tenant/core module and active SP store; hot=today or cold=yesterday, single day, 4 MiB maximum. No historical lookback. No cookies, Origin, Referer, query selectors or content encoding.
+// Isolated raw-conservation profile, NOT analytical admission. Persist the request UUID before POST. Duplicate requests return 409; resolve a lost response with by-request, never automatic POST replay. One operator-selected connector label, active/trialing ready tenant/core module and active SP store; v1 hot=today or cold=yesterday, single day; v2 delta accepts a window within effective plan history_from through today (Sao Paulo database clock). Snapshot is refused. 4 MiB maximum. No cookies, Origin, Referer, query selectors or content encoding.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) ReserveRawBatchWithBodyWithResponse(ctx context.Context, params *ReserveRawBatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReserveRawBatchResponse, error) {
@@ -3660,7 +3795,7 @@ func (c *ClientWithResponses) ReserveRawBatchWithBodyWithResponse(ctx context.Co
 // ReserveRawBatchWithResponse performs a POST /v1/batches (the `ReserveRawBatch` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Isolated raw-conservation profile, NOT analytical admission. Persist the request UUID before POST. Duplicate requests return 409; resolve a lost response with by-request, never automatic POST replay. One operator-selected connector label, active/trialing ready tenant/core module and active SP store; hot=today or cold=yesterday, single day, 4 MiB maximum. No historical lookback. No cookies, Origin, Referer, query selectors or content encoding.
+// Isolated raw-conservation profile, NOT analytical admission. Persist the request UUID before POST. Duplicate requests return 409; resolve a lost response with by-request, never automatic POST replay. One operator-selected connector label, active/trialing ready tenant/core module and active SP store; v1 hot=today or cold=yesterday, single day; v2 delta accepts a window within effective plan history_from through today (Sao Paulo database clock). Snapshot is refused. 4 MiB maximum. No cookies, Origin, Referer, query selectors or content encoding.
 func (c *ClientWithResponses) ReserveRawBatchWithResponse(ctx context.Context, params *ReserveRawBatchParams, body ReserveRawBatchJSONRequestBody, reqEditors ...RequestEditorFn) (*ReserveRawBatchResponse, error) {
 	rsp, err := c.ReserveRawBatch(ctx, params, body, reqEditors...)
 	if err != nil {
@@ -3680,6 +3815,20 @@ func (c *ClientWithResponses) InspectRawBatchByRequestWithResponse(ctx context.C
 		return nil, err
 	}
 	return ParseInspectRawBatchByRequestResponse(rsp)
+}
+
+// InlineSalesBatchWithBodyWithResponse performs a POST /v1/batches/inline (the `InlineSalesBatch` operationId) request,
+// with any type of body and a specified content type.
+//
+// Reserve, conserve raw Parquet, apply delta once and return the processing receipt. Schema v2 mode=delta only; snapshot is refused. Window must be within effective plan history_from and today (America/Sao_Paulo, database clock). Body is 1..262144 bytes with announced size, SHA-256 and row count. X-CRMF-Announcement is unpadded base64url of canonical announcement JSON, decoded size at most 4096 bytes, validated by batchmeta.Decode. Same Idempotency-Key and announcement returns the original receipt without reapplying; different announcement returns 409. Counts as ONE of 120 operations/minute/device, including replay. No browser credentials, selectors or content encoding. Missing tenant 00004 returns 503 with type tenant_upgrade_required. No financial/coverage/deletion authority.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) InlineSalesBatchWithBodyWithResponse(ctx context.Context, params *InlineSalesBatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InlineSalesBatchResponse, error) {
+	rsp, err := c.InlineSalesBatchWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseInlineSalesBatchResponse(rsp)
 }
 
 // InspectRawBatchWithResponse performs a GET /v1/batches/{id} (the `InspectRawBatch` operationId) request.
@@ -4070,6 +4219,39 @@ func ParseInspectRawBatchByRequestResponse(rsp *http.Response) (*InspectRawBatch
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest RawStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest RawProblem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseInlineSalesBatchResponse parses an HTTP response from a InlineSalesBatchWithResponse call
+func ParseInlineSalesBatchResponse(rsp *http.Response) (*InlineSalesBatchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &InlineSalesBatchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SalesProcessingReceipt
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -4627,116 +4809,122 @@ func ParseInspectUpdaterInstallationReceiptResponse(rsp *http.Response) (*Inspec
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"mWshOurZ1pOZUProRf9FH9+U8P8DAA==",
+	"5D3rUtvImq/SpT0/JrXyDQwJUPODBGaG2UxgIJmzdWazrrb02e6D1K3pbpk4Kar2HfYN90m2vr5ILVsG",
+	"mwBJ7c6PqQC6fP3d7/oSJSIvBAeuVXT4JSqopDlokOanN4JP2PQNLeiYZUwzML9NQSWSFZoJHh1GFyA7",
+	"Ev4qQWkiCt1hnGhBZkxpIRejiRR5TwLNNMuBUJ4SPQMmCXzSwFNIScqmoPQhgU800dmCCA5kBjQFSW6Y",
+	"npE5zUogMJlAotkcOoXIWLLozAddcjxWwHVMSn7NxQ2PSSLyMeOQEiGJhAKoxhdAklFJEVpFJCTA5oBA",
+	"ECHZlHGakfmATBhkqepZYLrkHcxBkgKkYkpDekS4IAktdCmB0FLPhGR60SVXZVEIiS8RnCQGV+Tn0/fm",
+	"mDOgUo+BanJxfvXenEWUmiQzyqeMT4O/q2QGOVXdKI4YItSePoojTnOIDqN/77y5/O2njqVFp0GMOLI3",
+	"I1X0osCrlZaMT6Pb2zi6pDdnJ/gn89iC6ln9UJZGcYRkYxLS6FDLEsKHTYTMqY4Oo7I0Vy4//BZvVoXg",
+	"yrLECcxZAhdSjDPI8ReJ4Bq4xn/SoshYYgjQK+wV//pPhbzzJXjj3yRMosPoX3o1P/YcZnr+uea9Te47",
+	"43OasZQ4DsQXiElMJkKOWZoCJ2MpbhRIoiXlCqkVE0k1kIzlTCOjlJzOKcvoOAOiNNXQJe8EUZBI0Aop",
+	"30FOhiMy3DkgjCdZmYIil6DlonM80SC7kcX1tz89+WHY77+ICUuBa6YX+PPgRUxomjOlmOD4i90XcePM",
+	"Y8ZTZMgfhv3hi5gUkhnpUSDnFmqqNeSFefjBi5iMy3QK+NMO/mQQaFhf5pBaBJIf9vq7L7rkwj4FiAKa",
+	"QUoykdCMpFRTI1C01CKnmiXkRjINRIKWDBSi36Oce0L0QEohSQqasswj/EpTXao78L0dni/pzSUkYHDr",
+	"Ht2C8kt60xE8WxAJU6a0XBhpT0opgaP+moNkEwYpGS/MmRJghTYnKaRIQCnGpzGZME55wlD5IAGZXqD2",
+	"moOkU1RMJIUM8IWhtvFoiY02EuIakWUE3Z0AD/ia6mR2zLkoeQK5x0maMnwazS6kKEBaRT6hmYLl4/0G",
+	"miKFCJ4xJlSTXChNhv2DffLr1fk7cyxDI6KBU657BqZeahSAw2UPdQ1RkEGihVRd8trxGKJqjBCSsxPU",
+	"1kDQPphDIscmRmEbnpFeFl8LPUOeAUWoBCuAis0hJjv9fv9//uu/dwb9fg3o7oCkdKGOjIZ3T8pLpQnN",
+	"lCDAJ0ImKPxzIEVGeUws4DExx+hYFk0yoSDt3DCeihtLX8G5OQyx9qdL3s+YIqkARbjQSNs5eOtiaa9i",
+	"S1tyQeVfJegmgSkxNot8BilQ8xcBYb5E1etGc7RBlosLFESJRPrPP487/6Cdz/3Owcf6n91R5+OXfry/",
+	"e/u3VY0dR7lIYdV6XzoTYOhNGCfznaNAe+IvBl1yxWmhZkITZzEUGSNZbqgGmVN5rdDkj8GehpxApml9",
+	"aXXVSAvyH2W/vwvB75ABjBqBv0qaodIykNzMgBMpbkaJKLkmTFXPTkQK+LOXDIpugaW3w78MxJEmKNHK",
+	"PnQ+QFQDL/Po8M9IuUNFKAOZptHHFqxVIDSsIuN6fxjFUU4/sRyfNuib/+IoZ9z+pl89jHENU5BRJagh",
+	"UR0wg3jnY+sNM7qzt79M/X7ngHYmH7/sD9tJrdhnGBkevBvqnf1Xw9294d5+APegFQwtgeYBvJGiGagR",
+	"05CrVrxpSZPr8AaL6ERkaev1TYZ4KJ+efnLagWRUaVLbpVzMURmOWNolv6E6cMyKN3o+ICghazkMOWc9",
+	"Jg92dnZ3X+70d/df7Q1fvtzfgBdCsXjoec94fV6Jrqt3UMITG+WYASKkieV7UHFUiyTjxIiIwUqWiRtI",
+	"HySmj49Eo6IrnqmejQajTTLc9VpscPVt6CD/uSy7lVB4Xq+EtSF/oQZpghsCE7do/FpKxPifkGgE/42N",
+	"QY4tTj9T7bTInQZ+jWkJhTNj/NOYTTtKZGknp0VnPmiV0pQuNkKzNaojlm4QS8SREqVMYGQs8LLC2t2J",
+	"7ldOQm78Luu0bHz1VlpsiWFqJISvDeBdOrlFb81ONaXaWMFGXMcJupRbsgA1N420uAbeEjnGEXwq0HKP",
+	"qF6hdkezvJXk5mkj++saX6+BSpD346oBUuNhDWjWI8J5mFtiYks+fSpG25Zx1qPhzYxmGfApbKsV/H2b",
+	"Hu8hLMIFT2CtJ4ve67DVd11CTwNW/9QN2aTCzxkvSv2E3LKWpOthO2Hq+oOiG9COl5mJ3X3eZkm8fWi/",
+	"iQt40O+/HBwc7OwNXw77BweD+wzuRMKTPFcLTbPHf/ASGcK3NM4Sr2BtPZ1+8Zk7BFRwOJ9Eh3/enVpY",
+	"uvGPQXQbb3fHTnT7cRWCPwbbqv4p+oRB/NH0OlOYYyjGyxwkS0hO/ylkN2dcyG5hwnaTkgWazEgFsw+9",
+	"9/f2dveOiBhXmSOaGSfRUu8t8KmeRYf7Q0Mx/+OgRU9QmcxCI0Lz1PDA7qv9Vq9kfVT18V6OWPHqmhhy",
+	"wGzADH/sfC0pvhGS2gNPDRnkoOXivqyZRcP76vKHITh84XpknxcgHWfZbPi2Vs66zyMXk3yGNMCDuaN+",
+	"91iIDCjHlycizylPzSNsxNvmNOX005n9Y62HqJR0YR+B4K7L5tDOBFM5a+P5OjiotNRGgG/n3lQViRHy",
+	"gZzTbKQgEe7g7mX7/VZ2Ccs9q2rl1FdvfFkIk3tSY1h5bDQN7V1RMbqgZSZsRvBCKD2VcPX7W0zGJdcN",
+	"veK1ynIYsmwWV08o2s/WhNayVonBN6YIe5i1kwyjWXerVZFZdkS4qRNVlSGfZm/kWAbDl8NXu/vDl804",
+	"Zg2wAU591ewufPprMGAvMyAm75+ZxO9d0K15ecA6W+nUOLKZ1lE7uCExBddSZB1ELFjSxiShXHCGidcP",
+	"79/EDuzTywsyLhXjoBRxBN7MzVRgjjlquqhLNLYJwroG6G4i5qbFkUnq/t3E56pjwKwz8ZsD8kzxwoqK",
+	"3SDyXFJITQq24nCN+NypN+I2lduuzwI1u94AXFAmH+K5Jy733Qw8fvm18+6i848dVL2vWjRvHJnC1Dlq",
+	"GyMot3FUlOOMJaNrWDwgkIkjxaacIkLuvPvV/kbQLMdFeMgGhOH71iP1qhAie5TAY0x5Kri1qnVqfOfV",
+	"fc4/lZpNaKI38f/3Xw76r145B+mOZ2bCNjRsA0choaBye/glvRn52s/W9wL1iYttb1tse9PGQdamSMYi",
+	"o9SU8e0guTMqW2IGR8kaUf7sccBvAelCoJYos14E3ofe7kOSqS2GEmXl47LIoFM2HkmMoJa8uLWXM3W9",
+	"mQ9e5w9u4whksQVMClXAZm8JtEVVGFIbvKIs0FbKOwKee903my9Xax6xc/8jlvhu+XmrQLbl5Zu4XaJn",
+	"jRFHOY/bO3gPc50PMmrb5uy2CwcemK1rM5pPafVCX2dNZvBuI/gLutAmlG6iV1XdJT7EFtf3J7LdXW0v",
+	"OuNK0ywzIcwJKM34Q+o32xHRXW2bvhriMnDFtbtyDCCL5SrRaMymrfmFhySE18VjqwUgb1pe7Q8bRcFB",
+	"q1nioG+EvG479nCDYxdSaJGILDw7s8QD2SkkTDI2nenemiLZUiy0YazwjDUwe/EDkbNlAY3l8FnwRk1o",
+	"JeS/X6oqimwU2zTI3zhuUyAsgwdArhTk1kQ8zVjpnsJDKPZnfA5ci639jBxyzK58XXp8o6SDUF8bBMhk",
+	"xjQkXt1vmp98oIp6YP50ib8cOzSTktUp2qjqmvmE/Ep0ZWKKmY9R9bxm0IJ9d/fJfi5SyO5H3b3uVTFb",
+	"KANLIiTcB8Z9nLSEYAvjyjvitvO3oXvLdNRcZGUOzYTtFuL2PRe5Bu1xGNMtvtXHw9YkRKkgffJSmwEp",
+	"Xortgjc3ym9tJK/z6Tv7a/nNJdjvS4gJFYUiGzcVas0vbXD8xkzP7gcbGpzXaeht6z1mWiFgXTzIunqD",
+	"jb2Ci31o0t6Ws5VPGGTSN72lzSNyAHWq9N9af+iZ0qCBk1BjcOW4G3kQjlZt7IApSOwO/7pWgq9KIy6f",
+	"u37W3QDbbshnCTUfMXj8jjOujVTrg4LPYGZkC3LUoWmLjWE6g+BPgWgtirY/LJ3J/NU/Jr4rnm2Zl9hS",
+	"Iy6NKdyVfFqda7iNIzNKsHkobEcqtq3+bqdcMeFoypMb6Hm81o+LrC9RuRGSnpvT6WFzaW9G1awaNemS",
+	"nxB6kpYIBSmLTJhUKWHVcIKYEDEhRq0lENt+XxyMIsKMufnxIC2IhCKji27UCrAdM9o8zqS6EQO4eaDU",
+	"ZNockOuTtN9h413Acg1s+LPGTZ5eInHAHe3s2CZlV9hof1GNDl1abtg6afQw3ncuk726jR8qYLYerGpi",
+	"3j8pfOXmOHK+WRhpN5q0tsroP6nvxQIQN78nSBrchef2TMM38PgkzJmP0x4velIob86teLzQSWlX+PSn",
+	"pDeUacano5RqOqbKNmbbf4aybPuY7BQgSFfXzosMNKxRYkva0PGC1YEIkZRloTd50JP1u99dpBm83C6r",
+	"sqlDviwUG7noFTcE7NZWwLH0rRV0LU0bapKHadwn1iN1z0X7hNh9HWUP0UPPHjc+jbw/KDv/nYWwXysx",
+	"K+zTxMuqZBjEJaVkenGF1iasRbkZj8Mv0dj86yd/5F///t5vKDCOg72uevZM68JOWDM+aRmBO59MMsaB",
+	"MI6TbUxwnNWFTBQ5cN0lKxEB7nFgiuThBDNOoiGM4YgxPmlGFaGcMCUyM3PsFlfMKE8zkGbkN+ha06Bw",
+	"FUB4g6Q39bgpTVMVjszHBF21DDp+dN4Whf0ENHzCEXVWzSeae7rkOISnpridNk9cU6L5VS9YHlHKCU3s",
+	"pB1OONdz/YwTW83AZjZurgCOf0nxT4UUaZkYXBRSTFiGQ92X/lCFViQVJnighZ1txvnaGybt8LJ3x4KZ",
+	"9p6b7ncuW7eKIQ8jXF9BzioqHl+cBbn2w6jf7Xf7RsEUwGnBosNotzvo9qPY7KwwnIYnzvTsM/57Crbz",
+	"3jcDn6XRoavifo6W9lLs9PuPth/AvqJtJ4Bzzy0R2Bzwmts46s0HPRMvWFgKoVo6Ec8Cjuokgld093SJ",
+	"ybtzXClCs4U2TZJVI2eXXNgNJW742e6A+PDh7ISMYSIkmNUjXXJS2iNX1yCz6lJyHOs/QsYV2RwIJZlQ",
+	"mnj82V7/8cIvd/GNmfXaBny6jxfJOQdiSSJkx47+Qzg3n9ExZDGhpm+1pyWj6PkQ08vjVwkkQladrCgo",
+	"9mJydUHcPoj5gMyE/lGLlC6QEXEQ78cFKA0ypQsvdrgB4IjMd9zMqh8Bp8QN9OPBGK93ypg238bGGqJn",
+	"UpTTGbFv+uGKCmK7k70naHtXXwSj8QyxOsEMd5cMyW/sNXE2yixLcPsaYnJuOk5jcgkTkCBj8lcJ2BDt",
+	"lyXYYxl2JcATgTEyClOT3S9tJH1Jb4wajOLG4p4/v7RvkjlLIS+EBp4sOv9mklYP3wDzsQqAXwvbifYo",
+	"QtaS57m9XYbzdkXKB+ueW13XqxeGGPmd0DLTG91V71+pjaDBcdP8/fnx9uOS1Pdq6el9YeltoL2Wp72d",
+	"CHJSda+FBoWUyNlGzM8vz34+e3f8tt5O1JD8LnmLHG1Bq3a7oAlxS4xMD0Mln+EOD8On/lljkS56hjVX",
+	"me+MqwIS7Znv9eLS3rTKhW24rS/p2QVFlpVWlfb3R07G0SFZr8udVMbE6XEwbkK1/wOlYuGUkuCJ1XFO",
+	"E+tZaEy9Fe4S421RVGa5SOFHfzOSU7VpHtuzbleejGETVYdAODW30pkRr+o7lHZ846Db3dnfGQyHdtmJ",
+	"tRY++5USzFLG5OqX487O3r49qLghZg6+S9xGq4bzxhQpeUHTFNenUAX7w1JmmLSspwPC3JpZRhOT1OwZ",
+	"sK9rLqsJV7AY+zpe2NUz6B927X6CLrmiOZAltWhNT/guSyPV3BrmSFRt9pJg6Mv49IikbILanev25wz7",
+	"B13yBnGhCFXk/N0pHnSw0yeVoKleznip/WKd2C12sLxhLe47US23SiSYlU80U/E9poS4eqYTfYJrS4YV",
+	"ZHv9XUtJVPfuklFZTCVNYeSVsHl1tcGo59fa9FqWFrXoDhQhk9T8VpYr/nLnnrXjpQzu2vcEmZG94f7O",
+	"V5hIkWjQnXrJSstZxoxTuTRKaeXvvpzMBtbz8XzkNdnqFp/5vNq+5xdmeYFC8auywD8ixM+o4u8x08kM",
+	"kutq9VfcgHlSZhlBjx2jyxkuvTLJPaJKVQA39ZVqX9SMpUDgE1PaXGFXXXnJtAp1pZqTChsJVMFXoAge",
+	"YLb/z1trJGWvyqSuNdqnLho3K90SwROkIPU76yoCTzTIpn928hqVIENSO8ZQdrFYFaDFhOV5qcM1e7Ez",
+	"VbghkqqZccoCornNkwYQpWWZmLiloBJ1u+MFU7OTIhfIJZQTIYsZ5av0fuOO/v+N4JUaK8oWcqOxDdIx",
+	"NkFzRN7Y2zpWkfrlZWmMfs5wcDDc7Q/96rtT3FS65OoYgnpvp75ZFPSvEpxA23yUD9lruXaxuptvMU4G",
+	"csQRmVCWlRJc3C1BgfZpJjTC50vBQpkZDwN/ssvvgqWLBkUGSNxP6tdcuudquSAXH97XkT3NMqtWPFZO",
+	"nfcQk0vKp4AUK3OI2/wP5M6lkHaVNT+Ywz8KYz62fX2o+fxOxaGOKdZatTeCG96pPVt641jWxAbWT6wf",
+	"RDJIpyArx5flhZDGjl39/rYbmO6J7UrwNq9huIBqmw4NeNhkq9aaLdcgsORhRN+FM3MFyJ3aSnrowOAZ",
+	"Yc5Sk3d/QtI/XILajeKVTaRVmergOD6nLXjNMc0Fns01mGgdUZqCfAMphMgMmmr7OGEZmjhnJm10g3ax",
+	"1iKV6mQ2pAlynEc1F/kFkqarRSuj7xLL4S43v5zGxAx/3fXSZD5H/QbzRd+X/+xQ6oTSlRRUQLGj5W2z",
+	"Dg/VOlIkRBW7SchRFkvuEv/pM2gs+xfVc8PiHbq8324Kdzhubs1rp2CcQ0omTCrdSRaJTQTHrgriGQwP",
+	"W/FtM02GnOp2ljb9OJcRICUXSVIWDNIlrKfODbevcgsDGDc5gMTmgzTjpSiV2fadliYwWLPn164198lq",
+	"pkgKHLu8VpjzZ9CtCwGfkD9b39fCnW+qpI3fn92gS+KXmC+ObKoqN/5JIYW2eUm3hzcselnKuQqDw85z",
+	"8ma4WW1NKYenUABPkXro3NvKnWkEjcl+n7gBonpZ8cRs7sT/VU9XXfIbTWaMg727Wlve4t/7e2yJM3qa",
+	"hHzr3rRnzioswdDKcP6PdrW4WSdIzBpBFDO/3cNWYbbimuZm+9vbFb6oFhFN4a7y3kpFdz44MvF8Lkqu",
+	"XVEW+4nVDE2oKNFON7L5PX+KKpQMStRu1bXVPD9woc0CFc1yeBHbpG+1vabOJPrNNspvtLH7XIPt8F3i",
+	"JL5XVfJ6fk8HSZnCa9JmgauRfkQT3iUn5rMKJAWUbmW/gWDWmGtStUf36rJmm6JbtwBqW8en5YsWtx+f",
+	"nHVX4W5hYb/fvan2gm3+Y1GaXH0zD22Zo/GJilbD8lVcv7W6nIX9l+3q8jfGWU4zUkgwbcm9ccmytIej",
+	"d6G0WD4xybVqRxie0E/kpsR2FBHbItAlJ1XJghq/u1p/XKvgo6BPwuXZxi5bV9DS176NZvbY7xLnE3O4",
+	"CcE7WqqaV96ljXVUWCVHsIFLkWW2hcWIjRMmu9F5hfXtvBEsbx58NLZ/KoNRg/pNbMVGAnfhGM8QgWlU",
+	"wsG3HO7pwam/DIIMaj9f0/EfsnBe+3MKnBOHXiHB17zWi947wU2vSWmSYI3VahN0dF3jxe8/N4rQRiiq",
+	"kNAs6PKO89WMmn1pUohJ7+yiN83EmGbBl1aUTzfZ12JugSQiRd9Ygv26Q/UpBvttIEXMYLUDS1YBnbpm",
+	"RYFg42ATqU5r+mGqkODk9I+zN6ejs3dX74/fvj29HP0xCJxOm4prCfYq1IUNoF/hWH2DFVVtS6Fa+vme",
+	"VSbXbb5ok0mwHQtpfVkoaa5Gd1ZtY7hwHZM/DsLP9hCbETWn6T6qu1dQJtfL1e8/d5hSpdmODx00JIh/",
+	"UmSlIqfpzt7e4KCeximEch5d0+cPv+/Ss2F+rxFw+VrBL65b0dSRFBmXOmzru2HSjgtNOSI0KZXG0j2V",
+	"YAyq6wVskQLK5DNEFPUqt80bfB7x9X5feAsLnrikgPG2qBa5TYjbnYCUzMqc8iqiELIRbDw6r3VMrn6T",
+	"6LPSfVUqrFP7GsQWLm1pv9FFZEYYyTUsKiVevct96knFZCJBzch+v2P9JxvT2hwdc/LKlP1qDpkBthL9",
+	"5GoXbgTN50CJnlFtNXfKUvMna3yPyLvTP04vmzUIX5vAy4UkU+BgLArlQs9AGqjXh8XV4OsT8fG6SeDv",
+	"Lzi+KGUhFHQsS9f09doG2drVtCtz6xj8yRja5inXs/NPhuW8GvXRTucaFk6DVplO45vRxjd/jPdScpqP",
+	"2dRk3cK0MkJhNKJxPzD/7D2fWl5i8uvf39f1rUDaXSWt7sF923D/vZfiWbRyl8yxa9z7NPQ4Y6YJrOOg",
+	"aivjmnM+HzeHY+LfhJfv0M3uT8GXfai2OTJqrZ5mucssCD4V9tIsA/tHIR8pHF5m7OpTGu28fO64OBU5",
+	"qmUrhg1/oIv8Vkf6Tmsu8dqRjUjtB9fMauKppAlY3W4/j6ZcIWqVjU4/2bRLsHTuSe17sNbumzCR+zLK",
+	"Wvvu0qsIZZ2QHewR23anYpPBJfV4H7qUbnsxOXn9qNzjJqLqnMkd4wJuQK1KmrhiI5uzDKYGSucZE6oU",
+	"SPvV00DPT01y2mRKUBwwiLMNWImfQrGoeDU42Km7imwdz9ffqtRTGDi6apzgviIXNNOERV5RavPhv/EC",
+	"S3OVGlxUH4G0PU2XfgzFugf+8TTBz+Zh1cVmUN7fQDZfyckoVMOOkuafFtObx4fuk39I7N3hmmjRZWZa",
+	"JgafSK7unHJ+Zhm7Y06y7TOlVZXXpEkafBN8IXMpyHPvCEO8502prMpl70tzFG99q+BxoyJeuS9LJzcC",
+	"wuyPJU9BGufcJ6Cy1U7+1Wa/oD5+bD1klgz7Q29C3MoHa2WOiJu6gpRwmJpPslm7UUWt2cK3uhFVGhU6",
+	"KTOiElFAWjeDBxa3EtVqt3+1daLkkK7t57iDg9pbgpvfL14ZifzKSZbvQk6qmn7dFrG1eAz7w0eDfv3q",
+	"q7YgQyhm/O5mM4hnQD+C8u2FvBoCtsxVyswNox727BDjTCh9+Kr/qo/f3PnfAQA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

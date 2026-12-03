@@ -253,7 +253,9 @@ paths:
         request UUID before POST. Duplicate requests return 409; resolve a lost
         response with by-request, never automatic POST replay. One operator-selected
         connector label, active/trialing ready tenant/core module and active SP store;
-        hot=today or cold=yesterday, single day, 4 MiB maximum. No historical lookback.
+        v1 hot=today or cold=yesterday, single day; v2 delta accepts a window within
+        effective plan history_from through today (Sao Paulo database clock).
+        Snapshot is refused. 4 MiB maximum.
         No cookies, Origin, Referer, query selectors or content encoding.
       parameters:
         - in: header
@@ -268,6 +270,44 @@ paths:
       responses:
         '201':
           $ref: '#/components/responses/RawStatus'
+        default:
+          $ref: '#/components/responses/RawProblem'
+  /v1/batches/inline:
+    post:
+      operationId: inlineSalesBatch
+      security: [{deviceBearer: []}]
+      description: >-
+        Reserve, conserve raw Parquet, apply delta once and return the processing
+        receipt. Schema v2 mode=delta only; snapshot is refused. Window must be
+        within effective plan history_from and today (America/Sao_Paulo, database
+        clock). Body is 1..262144 bytes with announced size, SHA-256 and row count.
+        X-CRMF-Announcement is unpadded base64url of canonical announcement JSON,
+        decoded size at most 4096 bytes, validated by batchmeta.Decode.
+        Same Idempotency-Key and announcement returns the original receipt without
+        reapplying; different announcement returns 409. Counts as ONE of 120
+        operations/minute/device, including replay. No browser credentials,
+        selectors or content encoding. Missing tenant 00004 returns 503 with
+        type tenant_upgrade_required. No financial/coverage/deletion authority.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: {type: string, format: uuid}
+        - in: header
+          name: X-CRMF-Announcement
+          required: true
+          schema: {type: string, maxLength: 5462}
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary, minLength: 1, maxLength: 262144}
+      responses:
+        '200':
+          description: Original verified receipt and processed=true
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SalesProcessingReceipt'}
         default:
           $ref: '#/components/responses/RawProblem'
   /v1/batches/by-request/{id}:

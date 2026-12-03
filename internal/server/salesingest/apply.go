@@ -2,8 +2,8 @@ package salesingest
 
 // ApplyRows and Import use the same source row/sale/product keys. A day first
 // loaded by Import can later be corrected by ApplyRows, without duplicating
-// facts. Import remains a first-capture admission path; this library is not
-// wired to the receiver and establishes no coverage or deletion authority.
+// facts. Import remains the v1 first-capture path; v2 uses the transactional
+// delta ledger. Neither path establishes coverage or deletion authority.
 
 import (
 	"context"
@@ -36,6 +36,25 @@ func ApplyRows(ctx context.Context, pool *pgxpool.Pool, store, batch uuid.UUID, 
 	if pool == nil || store == uuid.Nil || batch == uuid.Nil || len(rows) > rawsales.MaxRows {
 		return ApplyReport{}, ErrBatch
 	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return ApplyReport{}, err
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	report, err := applyRowsTx(ctx, tx, store, batch, filial, rows)
+	if err != nil {
+		return ApplyReport{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return ApplyReport{}, err
+	}
+	return report, nil
+}
+
+// applyRowsTx is also used by delta ingestion so its ledger and all row changes
+// commit together. No-regression requires once-per-batch application here AND
+// one in-flight batch per store in the agent (E12); hashes are not a sequence.
+func applyRowsTx(ctx context.Context, tx pgx.Tx, store, batch uuid.UUID, filial int32, rows []rawsales.Row) (ApplyReport, error) {
 	mapper, err := newRowMapper(filial)
 	if err != nil {
 		return ApplyReport{}, err
@@ -58,11 +77,6 @@ func ApplyRows(ctx context.Context, pool *pgxpool.Pool, store, batch uuid.UUID, 
 		}
 		prepared = append(prepared, preparedRow{mapped, cells, rawsales.VersionHash(row)})
 	}
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		return ApplyReport{}, err
-	}
-	defer func() { _ = tx.Rollback(context.Background()) }()
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, store.String()); err != nil {
 		return ApplyReport{}, err
 	}
@@ -134,9 +148,6 @@ func ApplyRows(ctx context.Context, pool *pgxpool.Pool, store, batch uuid.UUID, 
 		if err != nil {
 			return ApplyReport{}, err
 		}
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return ApplyReport{}, err
 	}
 	return report, nil
 }
