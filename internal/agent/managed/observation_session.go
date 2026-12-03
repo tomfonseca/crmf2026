@@ -23,6 +23,7 @@ type ObservationSession struct {
 	identity rawprotocol.Identity
 	roots    *x509.CertPool
 	token    string
+	interval time.Duration
 	life     context.Context
 	cancel   context.CancelFunc
 	closed   bool
@@ -50,7 +51,7 @@ func (s *Store) NewObservations(ctx context.Context, roots *x509.CertPool) (*Obs
 		return nil, ErrState
 	}
 	life, cancel := context.WithCancel(context.Background())
-	return &ObservationSession{owner: s, api: api, identity: state.Identity, roots: pinned, life: life, cancel: cancel}, nil
+	return &ObservationSession{owner: s, api: api, identity: state.Identity, roots: pinned, interval: time.Duration(s.config.IntervalSeconds) * time.Second, life: life, cancel: cancel}, nil
 }
 func (o *ObservationSession) fresh(ctx context.Context) (agentcontrol.Config, error) {
 	o.owner.mu.Lock()
@@ -104,7 +105,16 @@ func (o *ObservationSession) Observe(ctx context.Context, h agentcontrol.Heartbe
 	if e != nil {
 		return zero, ErrState
 	}
+	o.interval = selectQueueInterval(o.interval, c.HotInterval)
 	return c, nil
+}
+
+// QueueInterval is the last valid effective policy seen in a config or heartbeat.
+// It is memory-only: restart falls back to the unchanged installation profile.
+func (o *ObservationSession) QueueInterval() time.Duration {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.interval
 }
 
 // Caller holds o.mu; all reads are safe explicit inspections, not POST retries.
@@ -129,6 +139,11 @@ func (o *ObservationSession) configuration(ctx context.Context) (agentcontrol.Co
 		c, e = o.fresh(ctx)
 	} else {
 		c, e = o.api.Configuration(ctx, o.token)
+		if e == nil {
+			// A near-expiry sample is still confirmed policy. A subsequent
+			// refresh with null policy must not erase this valid interval.
+			o.interval = selectQueueInterval(o.interval, c.HotInterval)
+		}
 		if errors.Is(e, deviceclient.ErrOperationalDenied) || e == nil && c.SessionExpires.Sub(c.ServerTime) <= 2*time.Minute {
 			c, e = o.fresh(ctx)
 		}
@@ -136,6 +151,7 @@ func (o *ObservationSession) configuration(ctx context.Context) (agentcontrol.Co
 	if e != nil {
 		return zero, ErrState
 	}
+	o.interval = selectQueueInterval(o.interval, c.HotInterval)
 	return c, nil
 }
 

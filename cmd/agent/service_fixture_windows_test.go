@@ -32,6 +32,8 @@ type scmPeer struct {
 	blocked     chan struct{}
 	public      ed25519.PublicKey
 	identity    rawprotocol.Identity
+	queueReads  chan time.Time
+	configReads int
 }
 
 func serviceFixture(t *testing.T, paired bool) (string, *x509.CertPool, *scmPeer) {
@@ -107,6 +109,19 @@ func serviceFixture(t *testing.T, paired bool) (string, *x509.CertPool, *scmPeer
 			}
 			now := time.Now().UTC()
 			c := agentcontrol.Config{Schema: 1, Identity: peer.identity, ServerTime: now, SessionExpires: now.Add(14 * time.Minute), HeartbeatInterval: 60, Commands: []string{}}
+			if peer.mode == "interval" && r.URL.Path == "/v1/devices/config" {
+				peer.configReads++
+				// Initial presence config keeps the installed 60s. The immediate
+				// queue sees 10s, then the next queue sees a change to 11s.
+				if peer.configReads >= 2 {
+					seconds := 10
+					if peer.configReads >= 3 {
+						seconds = 11
+					}
+					c.HotInterval = &seconds
+					peer.queueReads <- time.Now()
+				}
+			}
 			if peer.mode == "foreign" {
 				c.StoreID = uuid.New()
 			}

@@ -114,11 +114,7 @@ func (h *queueService) Execute(_ []string, requests <-chan svc.ChangeRequest, st
 	}
 	done := make(chan error, 1)
 	go func() {
-		beats := time.NewTimer(60 * time.Second)
-		defer beats.Stop()
-		queues := time.NewTicker(time.Duration(store.Config().IntervalSeconds) * time.Second)
-		defer queues.Stop()
-		done <- agentCycles(ctx, ops, heartbeat, logs, beats.C, queues.C, func() { beats.Reset(60 * time.Second) })
+		done <- scheduledAgentCycles(ctx, ops, heartbeat, logs, confirmed)
 	}()
 	running := svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 	status <- running
