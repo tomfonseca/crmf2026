@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import re
 from pathlib import Path
 import tarfile
 import tempfile
@@ -179,9 +180,15 @@ class VPSTests(unittest.TestCase):
         self.assertEqual(args[args.index("--pull") + 1], "never")
         self.assertEqual(args[-1], "api")
 
-    def test_ci_calls_deploy_only_after_both_gates(self):
+    def test_ci_calls_deploy_only_after_all_gates(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text()
-        self.assertIn("needs: [dashboard-demo, foundation]", ci)
+        # Every other CI job is a gate: a job added later but missing from
+        # `needs` would let a deploy start without it.
+        jobs = re.findall(r"^  ([a-z][a-z0-9-]*):\n", ci.split("\njobs:\n", 1)[1], re.M)
+        gates = {job for job in jobs if job != "deploy-vps"}
+        needs = re.search(r"^    needs: \[([^\]]+)\]", ci, re.M)
+        self.assertGreaterEqual(len(gates), 5)
+        self.assertEqual({name.strip() for name in needs.group(1).split(",")}, gates)
         self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/main'", ci)
         workflow = (ROOT / ".github/workflows/deploy-vps.yml").read_text()
         self.assertNotIn("pull_request_target", workflow)
