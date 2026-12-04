@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/crmf/crmf/internal/shared/agentcontrol"
 	"github.com/crmf/crmf/internal/shared/rawsales"
 )
 
@@ -14,10 +15,13 @@ type ConfirmedHour struct {
 	Sum   rawsales.Checksum
 }
 type SyncState struct {
-	Watermark int64
-	Day       string
-	StartDay  string
-	Hours     map[string][24]ConfirmedHour
+	Telemetry *agentcontrol.SyncTelemetry `json:",omitempty"`
+	// ReadThrough deliberately ignores the old DataThrough sale-time checkpoint.
+	ReadThrough string `json:",omitempty"`
+	Watermark   int64
+	Day         string
+	StartDay    string
+	Hours       map[string][24]ConfirmedHour
 	// Pass survives cycle/service boundaries. Its cursor advances only with a receipt.
 	Pass *HourPass `json:",omitempty"`
 	// Verify retains completed passes for a fresh checksum read next cycle,

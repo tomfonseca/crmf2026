@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/crmf/crmf/internal/agent/inventory"
 	"github.com/crmf/crmf/internal/shared/agentcontrol"
 	"github.com/crmf/crmf/internal/shared/deviceclient"
 	"github.com/crmf/crmf/internal/shared/rawprotocol"
@@ -88,13 +87,9 @@ func (o *ObservationSession) Observe(ctx context.Context, h agentcontrol.Heartbe
 	if _, e := o.configuration(ctx); e != nil {
 		return zero, ErrState
 	}
-	if h.Schema == 2 || h.Schema == 3 {
+	if h.Schema >= 2 {
 		o.owner.mu.Lock()
-		h.Telemetry = o.owner.sampleTelemetry(ctx)
-		if h.Schema == 3 {
-			report := inventory.Collect()
-			h.Telemetry.Inventory = &report
-		}
+		o.owner.sampleHeartbeat(ctx, &h, o.api.HeartbeatSync(), o.interval)
 		o.owner.mu.Unlock()
 	}
 	if ctx.Err() != nil {

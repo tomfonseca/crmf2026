@@ -34,6 +34,7 @@ import (
 // Synthetic trusted TLS peer; native original DPAPI/files/SQLite remain real.
 // Server clock advances synthetically; host clock and real ERP are untouched.
 type observationPeer struct {
+	heartbeatCapabilities        string
 	mu                           sync.Mutex
 	auth, heartbeats, gets       int
 	lastHeartbeat                agentcontrol.Heartbeat
@@ -58,6 +59,9 @@ func sessionFixture(t *testing.T) (*Store, *ObservationSession, *observationPeer
 		defer p.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
+		if p.heartbeatCapabilities != "" {
+			w.Header().Set(agentcontrol.ConfigCapabilitiesHeader, p.heartbeatCapabilities)
+		}
 		switch r.URL.Path {
 		case "/v1/devices/challenge":
 			_ = json.NewEncoder(w).Encode(map[string]any{"challenge_id": challenge, "nonce": base64.RawURLEncoding.EncodeToString(nonce), "expires_at": p.at.Add(time.Minute)})

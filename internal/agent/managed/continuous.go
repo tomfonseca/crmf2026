@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/x509"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/crmf/crmf/internal/agent/deltasync"
@@ -66,7 +67,11 @@ func (s *Store) continuous(ctx context.Context, roots *x509.CertPool, token stri
 		return e
 	}
 	defer client.Close()
-	runner := deltasync.Runner{Local: local, Target: spool.TransferTarget{Origin: s.config.Origin, Identity: identity}, Source: continuousSource{s.config.Source, pw}, Overlap: deltasync.DefaultOverlap}
+	runner := deltasync.Runner{Local: local, Target: spool.TransferTarget{Origin: s.config.Origin, Identity: identity}, Source: continuousSource{s.config.Source, pw}, Overlap: deltasync.DefaultOverlap, Timezone: s.config.Source.Timezone}
+	volume := strings.ToUpper(filepath.VolumeName(filepath.Join(s.root, "spool")))
+	if len(volume) == 2 && volume[0] >= 'A' && volume[0] <= 'Z' && volume[1] == ':' {
+		runner.SpoolVolume = volume
+	}
 	runner.Send = func(ctx context.Context, id string) (spool.InlineRecord, error) {
 		return transfer.SendInline(ctx, local, id, client, token)
 	}

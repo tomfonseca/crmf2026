@@ -11,6 +11,7 @@ import (
 	"github.com/crmf/crmf/internal/agent/source"
 	"github.com/crmf/crmf/internal/agent/spool"
 	"github.com/crmf/crmf/internal/batchmeta"
+	"github.com/crmf/crmf/internal/shared/agentcontrol"
 	"github.com/crmf/crmf/internal/shared/rawsales"
 )
 
@@ -33,7 +34,11 @@ type Runner struct {
 	Overlap int64
 	// BatchLimit can lower (never increase) the hard limit for diagnostics/tests.
 	BatchLimit int
-	// Now is an optional monotonic cycle-budget clock, not an ERP date source.
+	// Timezone resolves hourly check metadata using the existing pinned rules.
+	Timezone string
+	// SpoolVolume is a known drive unit only, never a directory or UNC path.
+	SpoolVolume string
+	// Now is an optional cycle timing/observation clock, not an ERP date source.
 	Now func() time.Time
 }
 
@@ -50,7 +55,56 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 	if now == nil {
 		now = time.Now
 	}
-	deadline := now().Add(interval / 2)
+	started := now()
+	if e := r.Local.EnableSync(ctx, r.Target); e != nil {
+		return e
+	}
+	summary := agentcontrol.SyncTelemetry{IntervalSeconds: int(interval / time.Second), Mode: "idle", SpoolVolume: r.SpoolVolume}
+	if previous, e := r.Local.SyncTelemetry(ctx); e == nil && previous != nil {
+		summary.ERPLastReadAt = previous.ERPLastReadAt
+		summary.HourCheck = previous.HourCheck
+	}
+	observed := &observedSource{Source: r.Source, now: now, summary: &summary}
+	original := r.Source
+	r.Source = observed
+	defer func() { r.Source = original }()
+	applied, repeated, repair, complete := false, false, false, false
+	defer func() {
+		if err == nil && ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		finished := now()
+		ended := finished.UTC()
+		ms := max(int64(0), finished.Sub(started).Milliseconds())
+		summary.LastCycleAt = ended.Format(time.RFC3339)
+		summary.LastCycleMS = &ms
+		summary.NextCycleAt = ended.Add(interval).Format(time.RFC3339)
+		outcome := byte('a')
+		if applied {
+			summary.Mode = "delta"
+			outcome = 'p'
+		}
+		if repair {
+			summary.Mode = "repair"
+			repeated = true
+		}
+		if repeated || !complete {
+			outcome = 'r'
+		}
+		if err != nil {
+			summary.Mode = "blocked"
+			outcome = 'f'
+		}
+		if (outcome == 'a' || outcome == 'p') && observed.readAt != "" {
+			summary.DataThrough = observed.readAt
+		}
+		saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		if e := r.Local.SaveSyncTelemetry(saveCtx, summary, outcome); e != nil && err == nil {
+			err = e
+		}
+	}()
+	deadline := started.Add(interval / 2)
 	// The cycle budget is a soft admission ceiling, never cancellation of the
 	// first batch. Caller/service cancellation still bounds every operation.
 	limit := r.BatchLimit
@@ -58,7 +112,18 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 		limit = MaxBatches
 	}
 	sent := 0
-	canStart := func() bool { return sent < limit && (sent == 0 || now().Before(deadline)) }
+	canStart := func() bool {
+		ok := sent < limit && (sent == 0 || now().Before(deadline))
+		if !ok {
+			repeated = true
+		}
+		return ok
+	}
+	recovering, e := r.Local.SyncNeedsRecovery(ctx)
+	if e != nil {
+		return e
+	}
+	repeated = recovering
 	report, e := r.Local.Inspect(ctx)
 	if e != nil {
 		return e
@@ -89,12 +154,10 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 			}
 		}
 	}
-	if e = r.Local.EnableSync(ctx, r.Target); e != nil {
-		return e
-	}
 	// Recover every checkpoint before capturing another source snapshot.
 	for _, record := range report.Inline {
 		if record.InlineState == "pending" {
+			repeated = true
 			if !canStart() {
 				return nil
 			}
@@ -103,6 +166,7 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 			if e != nil {
 				return e
 			}
+			applied = true
 		}
 		if record.InlineState != "processed" {
 			return ErrBlocked
@@ -198,6 +262,10 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 			if e = r.Local.ConfirmSync(ctx, record.LocalID); e != nil {
 				return false, e
 			}
+			applied = true
+			if record.Attempts > 1 {
+				repeated = true
+			}
 			for _, row := range b.Rows {
 				seen[*row.Movement] = true
 			}
@@ -210,6 +278,10 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 	}
 	completed := map[hourKey]bool{}
 	resumePass := func(pass spool.HourPass) (bool, error) {
+		if st.StartDay != "" && !first {
+			repair = true
+		}
+		setHourCheck(&summary, r.Timezone, pass.Day, pass.Hour, "repairing")
 		cursor := source.HourCursor{Time: pass.Time, ID: pass.ID}
 		for {
 			if !canStart() || ctx.Err() != nil {
@@ -251,6 +323,7 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 	}
 	// An active pass takes priority even if the ERP date or checksum changed.
 	if st.Pass != nil {
+		repeated = true
 		done, e := resumePass(*st.Pass)
 		if e != nil || !done {
 			return e
@@ -260,6 +333,7 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 		}
 	}
 	reconcile := func(sum source.DaySum) (bool, error) {
+		setHourCheck(&summary, r.Timezone, sum.Day, 23, "pending")
 		current, e := r.Local.SyncState(ctx)
 		if e != nil {
 			return false, e
@@ -278,6 +352,9 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 			if !canStart() || ctx.Err() != nil {
 				return false, ctx.Err()
 			}
+			if expected[hour].Count > 0 && !first {
+				repair = true
+			}
 			pass, e := r.Local.BeginSyncHour(ctx, spool.HourPass{Day: sum.Day, Hour: hour, Reference: expected[hour]})
 			if e != nil {
 				return false, e
@@ -294,6 +371,7 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 				}
 			}
 		}
+		setHourCheck(&summary, r.Timezone, sum.Day, 23, "ok")
 		return true, nil
 	}
 	// A completed pass needs a later snapshot even if its day is no longer
@@ -342,6 +420,7 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 		return e
 	}
 	if first {
+		complete = !cycle.Delta.Truncated
 		return nil
 	} // Earlier history belongs to backfill, not bootstrap.
 	page := cycle.Delta
@@ -361,7 +440,11 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 		if e != nil || !done {
 			return e
 		}
-		if !page.Truncated || !canStart() {
+		if !page.Truncated {
+			complete = true
+			return nil
+		}
+		if !canStart() {
 			return nil
 		}
 		if page.MaxID <= cursor {
