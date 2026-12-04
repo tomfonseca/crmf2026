@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"os"
 	"strings"
 	"time"
@@ -59,24 +58,17 @@ func setupStartService(ctx context.Context) error {
 			return e
 		}
 	}
-	deadline := time.Now().Add(2 * time.Minute)
-	for time.Now().Before(deadline) {
-		if ctx.Err() != nil {
+	return waitSetupService(ctx, func() (bool, error) {
+		q, err := s.Query()
+		return q.State == svc.Running, err
+	}, time.Now, func(ctx context.Context) error {
+		select {
+		case <-ctx.Done():
 			return ctx.Err()
-		}
-		q, e = s.Query()
-		if e != nil {
-			return e
-		}
-		switch q.State {
-		case svc.Running:
+		case <-time.After(time.Second):
 			return nil
-		case svc.Stopped:
-			return errors.New("service stopped")
 		}
-		time.Sleep(time.Second)
-	}
-	return errors.New("service start timeout")
+	})
 }
 
 // setupMarkConfigured lets the MSI skip the connection screen on upgrades.

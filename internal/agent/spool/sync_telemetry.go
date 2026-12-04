@@ -10,7 +10,7 @@ import (
 
 // SaveSyncTelemetry replaces a single bounded summary, not an unbounded event log.
 // A read freshness candidate is committed with the cycle result, never with an
-// individual receipt. Recovery, failure and outstanding work cannot advance it.
+// individual receipt. A completed delta can advance it during hourly repair.
 func (s *Store) SaveSyncTelemetry(ctx context.Context, summary agentcontrol.SyncTelemetry, outcome byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -25,13 +25,14 @@ func (s *Store) SaveSyncTelemetry(ctx context.Context, summary agentcontrol.Sync
 	if e != nil {
 		return e
 	}
-	if (outcome == 'a' || outcome == 'p') && !pending && st.Pass == nil && summary.DataThrough != "" {
+	if outcome != 'f' && !pending && summary.DataThrough != "" {
 		next, e := time.Parse(time.RFC3339, summary.DataThrough)
 		if e != nil {
 			return ErrState
 		}
 		// The candidate must be the successful read observation, not end/send time.
-		if summary.DataThrough != summary.ERPLastReadAt {
+		readAt, readErr := time.Parse(time.RFC3339, summary.ERPLastReadAt)
+		if readErr != nil || next.After(readAt) {
 			return ErrState
 		}
 		previous, _ := time.Parse(time.RFC3339, st.ReadThrough)

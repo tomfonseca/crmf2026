@@ -80,6 +80,18 @@ func (h *selftest) Execute(_ []string, _ <-chan svc.ChangeRequest, status chan<-
 		return true, 10
 	}
 	status <- svc.Status{State: svc.Running}
+	// Let the parent retain a process handle before this short-lived service
+	// can report Stopped. SCM Stopped alone does not mean the EXE is unmapped.
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		if _, err := os.Stat(filepath.Join(h.root, "release")); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			return true, 20
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	ctx := context.Background()
 	s, e := spool.Open(ctx, filepath.Join(h.root, "spool"), 4)
 	if e != nil {
@@ -228,6 +240,17 @@ func TestVirtualServicePrivateFiles(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	var process windows.Handle
+	waitProcess := func() {
+		if process != 0 {
+			result, err := windows.WaitForSingleObject(process, 30000)
+			if err != nil || result != windows.WAIT_OBJECT_0 {
+				t.Errorf("service process did not exit: %d %v", result, err)
+			}
+			_ = windows.CloseHandle(process)
+			process = 0
+		}
+	}
 	defer func() {
 		_, _ = service.Control(svc.Stop)
 		deadline := time.Now().Add(30 * time.Second)
@@ -238,12 +261,14 @@ func TestVirtualServicePrivateFiles(t *testing.T) {
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
+		waitProcess()
 		if e := service.Delete(); e != nil {
 			t.Error(e)
 		}
 		_ = service.Close()
 	}()
 	for cycle := 0; cycle < 2; cycle++ {
+		_ = os.Remove(filepath.Join(root, "release"))
 		if e = service.Start(); e != nil {
 			t.Fatal(e)
 		}
@@ -253,7 +278,17 @@ func TestVirtualServicePrivateFiles(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
+			if process == 0 && s.ProcessId != 0 {
+				process, e = windows.OpenProcess(windows.SYNCHRONIZE, false, s.ProcessId)
+				if e != nil {
+					t.Fatal(e)
+				}
+				if e = os.WriteFile(filepath.Join(root, "release"), nil, 0600); e != nil {
+					t.Fatal(e)
+				}
+			}
 			if s.State == svc.Stopped {
+				waitProcess()
 				if s.Win32ExitCode != 0 || s.ServiceSpecificExitCode != 0 {
 					t.Fatalf("real service failed: win32=%d step=%d", s.Win32ExitCode, s.ServiceSpecificExitCode)
 				}

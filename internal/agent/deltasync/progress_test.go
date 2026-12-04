@@ -136,7 +136,7 @@ func TestTenSecondBootstrapWholeDayCompletesInFiniteCycles(t *testing.T) {
 	expireEveryCycle(r, src)
 	for cycle := 1; cycle <= 24; cycle++ {
 		runTenSeconds(t, r)
-		if len(facts) != cycle*3 {
+		if len(facts) < cycle*3 {
 			t.Fatal("bootstrap made no minimum progress", cycle, len(facts))
 		}
 	}

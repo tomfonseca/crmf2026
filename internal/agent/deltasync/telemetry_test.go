@@ -99,7 +99,7 @@ func TestUnacceptedBatchNeverAdvancesDataThrough(t *testing.T) {
 				t.Fatal(e)
 			}
 			s, _ = r.Local.SyncTelemetry(t.Context())
-			if s.DataThrough != "" || s.Cycles != "fr" {
+			if s.DataThrough == "" || s.DataThrough > s.ERPLastReadAt || s.Cycles != "fr" {
 				t.Fatalf("recovered %+v", s)
 			}
 		})

@@ -1,60 +1,102 @@
-# F8 — parada no contrato de reparo agrupado
+# F8 — frescor, reparo agrupado e instalador 0.4.1
 
-Base inspecionada: `8f01f27f05a4ac0d4c0bb4d46069f0fa019fbcff` (`main`).
-Ramo: `sync/f8-reparo-instalador`, worktree separado `../crmf-f8`.
+Ramo `sync/f8-reparo-instalador`, worktree `../crmf-f8`, base `8f01f27`.
+A extensão exclusivamente local foi aprovada após a parada inicial (`5804aae`).
+Sem alteração em código/contrato da central, push, deploy ou ERP real.
 
-## Motivo da parada
+## Implementação
 
-O item 2 do prompt P-F8 exige propor a menor mudança de contrato e parar se o
-anúncio/patch atual não permitir fechar várias horas com um recibo. O impedimento
-está no **contrato persistido local**, não no formato de transporte:
+- `deltasync/run.go`: delta antes dos reparos. Um delta integralmente lido e
+  aceito fornece seu instante de leitura como candidato de frescor, inclusive
+  vazio. Reparos podem continuar com ciclo `r`/modo `repair`; orçamento esgotado
+  no próprio delta, falha ou intenção pendente não avançam `data_through`.
+- `spool/sync_telemetry.go`: aceita candidato de delta completo em ciclo `r`,
+  mesmo com passe de reparo pendente; candidato não pode ser posterior à última
+  leitura ERP. Mantém proteção contra regressão do relógio e migração legada.
+- `SyncPatch.Hours`: lista limitada de checkpoints completos, com checksum
+  individual. `ConfirmSync` aplica todos na mesma transação que marca o intent
+  como aplicado, somente após `processed`; confirmação repetida é inócua.
+- `PrepareSyncInline`: persiste o patch na mesma transação da preparação do
+  pedido repetível. Não existe janela em que uma retomada envie lote novo sem
+  seus checkpoints locais. Anúncio v2 e recibo externo continuam inalterados.
+- Horas completas que cabem juntas são agrupadas por dia e tamanho Parquet real;
+  horas grandes/partidas por bytes conservam o passe singular paginado.
+- **Compatibilidade 0.4.0:** não há necessidade de reescrever o estado nem elevar
+  a versão do spool. O campo `SyncState.Pass` conserva referência e cursor;
+  intenções singulares antigas continuam legíveis. Teste fecha/reabre o spool
+  com cursor 1000/2401 e prova que a retomada começa em 1000, sem repetir prefixo.
+- MSI: `InstallServices` → recovery → logs → setup (pareamento/validação,
+  fechamento do estado e então início) → `StartServices`. Sem início automático
+  pelo MSI; o setup é o único proprietário do início. `Stop="both" Wait="yes"`
+  é preservado para parada antes da substituição de arquivos na atualização.
+- Espera do serviço aceita a recuperação SCM após 60 s e só confirma `Running`
+  (que o agente publica após o primeiro heartbeat aceito), com prazo de 90 s e
+  cancelamento. Teste com relógio simulado cobre recuperação, timeout e cancelamento.
+- `servicetest`: barreira permite ao pai reter handle do processo; espera sua
+  saída efetiva antes de reiniciar o teste e remover `selftest.exe`.
+- F5 §1, F5A e E12 atualizadas; regra `sync_state` da central não foi alterada.
 
-- `internal/agent/spool/sync.go`: `SyncPatch` contém somente `Hour` ou `Pass`,
-  ambos singulares; `SyncState.Pass` guarda apenas um passe ativo.
-- `internal/agent/spool/hour_pass.go`, `BeginSyncHour`: com passe ativo,
-  rejeita começar outra hora. A referência é persistida antes da leitura.
-- `internal/agent/spool/sync.go`, `ConfirmSync`: aplica um único cursor/checksum
-  após `processed`, na mesma transação que marca o intent como aplicado.
-- `internal/agent/deltasync/run.go`, `reconcile`/`resumePass`: abre, pagina,
-  envia e confirma cada hora separadamente.
-- `internal/batchmeta/announcement.go`: o anúncio v2 não restringe o lote a
-  uma hora. `internal/shared/rawprotocol/{status,processing}.go` vincula o
-  recibo ao lote/anúncio, sem uma lista de horas.
+## Limite contratual encontrado — não alterado
 
-## Proposta mínima — ainda não implementada
+A central hot vigente admite **1.000 linhas**, não 5.000:
+`internal/shared/rawsales/row.go`, `internal/server/salesingest/{decode,apply}.go`.
+O teto de 5.000 só existe para cold (teste `TestColdDecode5000RowsDoesNotChangeHotLimit`).
+O agrupamento respeita, portanto, **1.000 linhas / 256 KiB**. Não elevar o limite
+compartilhado silenciosamente: isso mudaria a central, contrariando a aprovação.
+Para chegar a 5.000 hot, seria necessária autorização separada para rever a
+admissão/decodificação/aplicação hot e seus testes de capacidade. Nada disso foi
+implementado. O restante da F8 não depende dessa ampliação.
 
-1. Preservar anúncio v2, endpoint inline e recibo `processed` existentes.
-   Não há necessidade aparente de alterar a central ou criar anúncio v4.
-2. Estender aditivamente o contrato local `SyncPatch` com uma lista limitada
-   a 24 checkpoints de horas do mesmo dia (referência, cursor e conclusão).
-   Preservar a leitura dos campos singulares para intents pendentes antigos;
-   rejeitar formas mistas e horas duplicadas.
-3. Persistir as referências dos passes agrupados **antes** de ler/enviar suas
-   páginas. Manter os passes singulares legados recuperáveis. Só avançar os
-   checkpoints incluídos no lote cujo recibo foi validado, numa única transação
-   com a marca de intent aplicado; repetir a confirmação deve ser inócuo.
-4. Planejar lotes por dia, até 5.000 linhas e 256 KiB reais. Cada fragmento deve
-   carregar somente os checkpoints das linhas nele incluídas; apenas o último
-   fragmento de uma hora a conclui. Não marcar todas as horas apenas no último
-   lote do dia: uma interrupção reenviaria horas já aceitas.
-5. Manter checksum por hora e a verificação por leitura posterior já existente;
-   um recibo de lote não deve virar prova de cobertura completa de uma hora.
+## Validação
 
-Decisão para retomada: confirmar a extensão **somente local** acima. Se a
-implementação revelar necessidade de alterar a central, apresentar o contrato
-externo mínimo e parar novamente antes de implementá-lo.
+Logs locais ignorados: `.tools/f8-validation/` (não contêm evidência ERP real).
 
-## Estado e validação
+- `python scripts/tasks.py lint-backend`: verde, 0 issues (inclui SQL e Terraform).
+- `python scripts/tasks.py build-backend`: verde.
+- `bash tests/integration/agent-portable.sh`: verde, todas as suítes Linux/Docker.
+- `bash tests/integration/sales-ingestion.sh`: verde, PostgreSQL descartável.
+- `python scripts/tasks.py integration`: verde, comando equivalente ao job CI;
+  projeto isolado `crmf-f8-validation`, não `crmf-local` nem a central publicada.
+- `mail-dev` e os dois comandos Mailpit do job integration: verdes.
+- `CRMF_AGENT_SOURCE_FIXTURE=1 go test ./internal/agent/source -run
+  'Test(IncrementalMariaDB|CycleMariaDB)$' -count=1 -v`: verde, MariaDB descartável;
+  `ReadCycle` medido em 156,5 ms nesta execução.
+- Regressões focadas de agrupamento, falha/retomada, upgrade de passe legado,
+  frescor e espera SCM: verdes. Testes existentes preservados e expectativas
+  atualizadas para frescor independente de reparo e bootstrap agrupado.
+- `python scripts/tasks.py test-backend`: verde (Go completo; Python 100 testes,
+  23 skips opt-in). Log final `tests-clean.log`. `GOARCH=386 CGO_ENABLED=0 go test
+  ./internal/agent/... ./cmd/agent -count=1`: verde (`386-final.log`).
+  A primeira execução Python herdou `COMPOSE_PROJECT_NAME` do laboratório e
+  falhou em três checks de nome do projeto piloto; repetida sem essa variável.
+  Um ensaio diagnóstico com timeout global de 120 s expirou sob concorrência;
+  não é o resultado usado para a suíte completa.
+- Compose criado para esta validação foi parado com `down` explícito no projeto
+  `crmf-f8-validation`, sem remover volumes nem tocar em outros projetos.
+- Autoteste real `CRMF_SERVICE_INTEGRATION=1 go test
+  ./internal/agent/privatefs/servicetest -run TestVirtualServicePrivateFiles
+  -count=1 -v`: **bloqueado por falta de elevação administrativa**. O guard falhou
+  antes de criar serviço. Upgrade MSI real 0.4.0 → 0.4.1 não executado pelo mesmo
+  impedimento; não há alegação de validação SCM real nesta sessão.
 
-Somente este registro foi adicionado. Nenhum código, central, MSI, versão ou
-serviço foi alterado; nada foi instalado, publicado ou aplicado ao ERP.
-Frescor/F5, instalador, limpeza do servicetest e MSI 0.4.1 permanecem pendentes.
-Lint/test/build, GOARCH=386, harnesses Docker, job integration e autoteste real
-não foram executados nesta parada de contrato. `go version` também retornou
-`go: command not found` no PATH da sessão; resolver o toolchain antes da execução.
-Validação documental: `git diff --cached --check` antes do commit.
+## Artefatos gerados, sem instalar e sem assinatura
 
-Leituras extras para sustentar a decisão: `GLOSSARY.md`, ADR 0036, fonte
-`source/cycle.go`, E11/E12, `spool/{sync,sync_telemetry,hour_pass}.go`,
-`spool/hour_pass_test.go`, `deltasync/run.go`, `managed/continuous.go`,
-`batchmeta/announcement.go` e `rawprotocol/{status,processing}.go`.
+`python scripts/build_simple_installer.py --version 0.4.1`, também com
+`--architecture 386`, ambos verdes. Inspeção read-only das tabelas dos dois MSI:
+versão 0.4.1; `StopServices=1900`, `CrmfSetup=5803`, `StartServices=5900`, com
+recovery/logs entre `InstallServices` e setup, e parada antes de `RemoveFiles`.
+
+- `dist/CRMF-Agente-0.4.1-x64.msi`
+  SHA256 `eea34d7385efeebea40fd601652125c92e0e9f4fec04f896f01f52506d0dc9e1`
+- `dist/CRMF-Agente-0.4.1-x86.msi`
+  SHA256 `e8f5d27c1baa6e1fbc5ab9f0e4a7550eafed32f83d75de4e25433fd850a3d496`
+
+## Leituras adicionais
+
+Além de E11/E12/F5/F5A: `GLOSSARY.md`, spec fase 1 (contexto), ADR 0036,
+`spool/{sync,sync_telemetry,hour_pass,inline,transfer}.go` e testes vizinhos,
+`deltasync/{run,plan,telemetry}.go` e testes vizinhos, `source/{cycle,hours_page}.go`
+e fixture MariaDB, `rawprotocol/{status,processing}.go`, anúncio batchmeta,
+`managed/continuous.go`, setup/serviço do agente, WiX/testes/build script,
+`servicetest`, `tasks.py`, workflow CI, Compose e runbook local. Consulta dos
+limites de salesingest foi somente leitura; nenhum arquivo da central foi editado.
