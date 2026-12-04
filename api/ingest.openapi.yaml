@@ -12,6 +12,48 @@ info:
 servers:
   - url: http://localhost:8080
 paths:
+  /v1/batches/cold:
+    post:
+      operationId: receiveColdPart
+      security: [{deviceBearer: []}]
+      description: >-
+        history-cold-v1 only. Independent durable cold queue, below hot priority.
+        X-CRMF-Announcement is base64url (unpadded) JSON ColdAnnouncement.
+        Same device/day/generation/part and hash returns the same receipt, even
+        with a different Idempotency-Key. Conflicting metadata/hash returns 409.
+        All parts are verified before one atomic day replacement. Preserve spool
+        until GET returns applied (or rejected/superseded). Previous day retained
+        at least 7 days. No ERP financial validation is implied by coverage.
+      parameters:
+        - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: X-CRMF-Announcement, required: true, schema: {type: string, maxLength: 5462}}
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary, maxLength: 262144}
+      responses:
+        '202':
+          description: Part durably received; not day coverage or permission to discard spool.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ColdPartReceipt'}
+        default: {$ref: '#/components/responses/DeviceProblem'}
+  /v1/batches/cold/{day}/{generation}:
+    get:
+      operationId: inspectColdDay
+      security: [{deviceBearer: []}]
+      description: Read-only, device-bound day receipt. No implicit processing. Rejected reasons are fixed; pending is not permission to discard.
+      parameters:
+        - {in: path, name: day, required: true, schema: {type: string, format: date}}
+        - {in: path, name: generation, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Day status. day_still_hot checks store-local central date and all received but unapplied hot batches for the day.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ColdDayReceipt'}
+        default: {$ref: '#/components/responses/DeviceProblem'}
   /v1/devices/install/prevalidate:
     post:
       operationId: prevalidateInstallation
@@ -787,6 +829,52 @@ components:
             movment_id, at least watermark_from. Must be zero in snapshot mode;
             equality in delta is allowed only when row_count is zero.
             Decode is authoritative.
+    ColdAnnouncement:
+      type: object
+      additionalProperties: false
+      description: Exact v3 cold snapshot only. Equal inclusive dates. UUIDv7 generation is created once per complete day reading. Parts are numbered from 1. Empty day requires one empty valid Parquet and zero checksum. Day checksum is canonical E11 count/sum/xor across every raw row, not only mapped sold rows.
+      required: [schema_version, stream, track, mode, window_from, window_to, generation, part, parts, day_rows, day_checksum, sha256, size_bytes, row_count, connector_version, watermark_from, watermark_to]
+      properties:
+        schema_version: {type: integer, enum: [3]}
+        stream: {type: string, enum: [sales_items]}
+        track: {type: string, enum: [cold]}
+        mode: {type: string, enum: [snapshot]}
+        window_from: {type: string, format: date}
+        window_to: {type: string, format: date}
+        generation: {type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'}
+        part: {type: integer, minimum: 1, maximum: 4096}
+        parts: {type: integer, minimum: 1, maximum: 4096}
+        day_rows: {type: integer, format: int64, minimum: 0, maximum: 1000000}
+        day_checksum:
+          type: object
+          additionalProperties: false
+          required: [count, sum, xor]
+          properties:
+            count: {type: integer, format: int64, minimum: 0}
+            sum: {type: integer, format: uint64, minimum: 0}
+            xor: {type: integer, format: uint32, minimum: 0, maximum: 4294967295}
+        sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        size_bytes: {type: integer, format: int64, minimum: 1, maximum: 262144}
+        row_count: {type: integer, format: int64, minimum: 0, maximum: 5000}
+        connector_version: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'}
+        watermark_from: {type: integer, format: int64, enum: [0]}
+        watermark_to: {type: integer, format: int64, enum: [0]}
+    ColdPartReceipt:
+      type: object
+      additionalProperties: false
+      required: [day, generation, part, state]
+      properties:
+        day: {type: string, format: date}
+        generation: {type: string, format: uuid}
+        part: {type: integer}
+        state: {type: string, enum: [received]}
+    ColdDayReceipt:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state: {type: string, enum: [pending, applied, rejected]}
+        reason: {type: string, enum: [checksum_mismatch, day_still_hot, superseded, invalid]}
     Health:
       type: object
       required: [status]

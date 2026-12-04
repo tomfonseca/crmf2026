@@ -54,12 +54,16 @@ func NewDeviceOperationalHandler(service *deviceauth.Service, trusted []netip.Pr
 			next.ServeHTTP(w, r)
 		})
 	})
-	output := func(w http.ResponseWriter, c agentcontrol.Config, e error) {
+	output := func(w http.ResponseWriter, r *http.Request, c agentcontrol.Config, e error) {
 		if e != nil {
 			fail(w, e)
 			return
 		}
-		w.Header().Set(agentcontrol.ConfigCapabilitiesHeader, agentcontrol.HeartbeatSyncCapability)
+		capabilities := agentcontrol.HeartbeatSyncCapability
+		if service.HistoryColdEnabled(r.Context(), c.TenantID) {
+			capabilities += ",history-cold-v1"
+		}
+		w.Header().Set(agentcontrol.ConfigCapabilitiesHeader, capabilities)
 		writeJSON(w, 200, c)
 	}
 	router.Get("/v1/devices/config", func(w http.ResponseWriter, r *http.Request) {
@@ -68,7 +72,7 @@ func NewDeviceOperationalHandler(service *deviceauth.Service, trusted []netip.Pr
 			return
 		}
 		c, e := service.ConfigurationWithCapabilities(r.Context(), strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), agentcontrol.ParseConfigCapabilities(r.Header.Values(agentcontrol.ConfigCapabilitiesHeader)))
-		output(w, c, e)
+		output(w, r, c, e)
 	})
 	router.Post("/v1/devices/heartbeat", func(w http.ResponseWriter, r *http.Request) {
 		if r.ContentLength < 1 || r.ContentLength > 4096 || len(r.Header.Values("Content-Type")) != 1 || r.Header.Get("Content-Type") != "application/json" {
@@ -86,7 +90,7 @@ func NewDeviceOperationalHandler(service *deviceauth.Service, trusted []netip.Pr
 			return
 		}
 		c, e := service.HeartbeatWithCapabilities(r.Context(), strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), h, agentcontrol.ParseConfigCapabilities(r.Header.Values(agentcontrol.ConfigCapabilitiesHeader)))
-		output(w, c, e)
+		output(w, r, c, e)
 	})
 	router.NotFound(func(w http.ResponseWriter, _ *http.Request) { problem(w, 404, "not_found", "Recurso não encontrado") })
 	router.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {

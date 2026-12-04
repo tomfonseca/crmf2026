@@ -21,13 +21,14 @@ type TargetResolver func(context.Context, rawbatch.Reference) (*pgxpool.Pool, in
 type Receiver struct {
 	raw     *rawreceive.Service
 	resolve TargetResolver
+	cold    *rawreceive.ColdService
 }
 
 func NewReceiver(raw *rawreceive.Service, resolve TargetResolver) (*Receiver, error) {
 	if raw == nil || resolve == nil {
 		return nil, ErrBatch
 	}
-	return &Receiver{raw, resolve}, nil
+	return &Receiver{raw: raw, resolve: resolve}, nil
 }
 
 // CaptureAuthorization refuses an already occupied day BEFORE ERP business I/O,

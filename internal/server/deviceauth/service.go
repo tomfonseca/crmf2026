@@ -23,15 +23,26 @@ import (
 )
 
 type Service struct {
-	pool   *pgxpool.Pool
-	signer *Signer
+	pool        *pgxpool.Pool
+	signer      *Signer
+	historyCold bool
+}
+
+// Enabled only after the private pipeline and durable cold queue are ready.
+func (s *Service) EnableHistoryCold() { s.historyCold = true }
+func (s *Service) HistoryColdEnabled(ctx context.Context, tenant uuid.UUID) bool {
+	if !s.historyCold {
+		return false
+	}
+	var ready bool
+	return s.pool.QueryRow(ctx, `SELECT schema_version>=5 FROM core.tenants WHERE id=$1`, tenant).Scan(&ready) == nil && ready
 }
 
 func New(pool *pgxpool.Pool, signer *Signer) (*Service, error) {
 	if pool == nil || signer == nil || len(signer.key) != 64 || signer.kid == uuid.Nil {
 		return nil, ErrUnavailable
 	}
-	return &Service{pool, signer}, nil
+	return &Service{pool: pool, signer: signer}, nil
 }
 func id(u uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: u, Valid: true} }
 func storage(err error) error {

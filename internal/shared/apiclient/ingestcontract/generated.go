@@ -24,16 +24,16 @@ import (
 
 // Defines values for BatchAnnouncementMode.
 const (
-	Delta    BatchAnnouncementMode = "delta"
-	Snapshot BatchAnnouncementMode = "snapshot"
+	BatchAnnouncementModeDelta    BatchAnnouncementMode = "delta"
+	BatchAnnouncementModeSnapshot BatchAnnouncementMode = "snapshot"
 )
 
 // Valid indicates whether the value is a known member of the BatchAnnouncementMode enum.
 func (e BatchAnnouncementMode) Valid() bool {
 	switch e {
-	case Delta:
+	case BatchAnnouncementModeDelta:
 		return true
-	case Snapshot:
+	case BatchAnnouncementModeSnapshot:
 		return true
 	default:
 		return false
@@ -60,13 +60,13 @@ func (e BatchAnnouncementSchemaVersion) Valid() bool {
 
 // Defines values for BatchAnnouncementStream.
 const (
-	SalesItems BatchAnnouncementStream = "sales_items"
+	BatchAnnouncementStreamSalesItems BatchAnnouncementStream = "sales_items"
 )
 
 // Valid indicates whether the value is a known member of the BatchAnnouncementStream enum.
 func (e BatchAnnouncementStream) Valid() bool {
 	switch e {
-	case SalesItems:
+	case BatchAnnouncementStreamSalesItems:
 		return true
 	default:
 		return false
@@ -118,6 +118,156 @@ func (e CaptureAuthorizationTrack) Valid() bool {
 	case CaptureAuthorizationTrackCold:
 		return true
 	case CaptureAuthorizationTrackHot:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ColdAnnouncementMode.
+const (
+	ColdAnnouncementModeSnapshot ColdAnnouncementMode = "snapshot"
+)
+
+// Valid indicates whether the value is a known member of the ColdAnnouncementMode enum.
+func (e ColdAnnouncementMode) Valid() bool {
+	switch e {
+	case ColdAnnouncementModeSnapshot:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ColdAnnouncementSchemaVersion.
+const (
+	N3 ColdAnnouncementSchemaVersion = 3
+)
+
+// Valid indicates whether the value is a known member of the ColdAnnouncementSchemaVersion enum.
+func (e ColdAnnouncementSchemaVersion) Valid() bool {
+	switch e {
+	case N3:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ColdAnnouncementStream.
+const (
+	ColdAnnouncementStreamSalesItems ColdAnnouncementStream = "sales_items"
+)
+
+// Valid indicates whether the value is a known member of the ColdAnnouncementStream enum.
+func (e ColdAnnouncementStream) Valid() bool {
+	switch e {
+	case ColdAnnouncementStreamSalesItems:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ColdAnnouncementTrack.
+const (
+	ColdAnnouncementTrackCold ColdAnnouncementTrack = "cold"
+)
+
+// Valid indicates whether the value is a known member of the ColdAnnouncementTrack enum.
+func (e ColdAnnouncementTrack) Valid() bool {
+	switch e {
+	case ColdAnnouncementTrackCold:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ColdAnnouncementWatermarkFrom.
+const (
+	ColdAnnouncementWatermarkFromN0 ColdAnnouncementWatermarkFrom = 0
+)
+
+// Valid indicates whether the value is a known member of the ColdAnnouncementWatermarkFrom enum.
+func (e ColdAnnouncementWatermarkFrom) Valid() bool {
+	switch e {
+	case ColdAnnouncementWatermarkFromN0:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ColdAnnouncementWatermarkTo.
+const (
+	ColdAnnouncementWatermarkToN0 ColdAnnouncementWatermarkTo = 0
+)
+
+// Valid indicates whether the value is a known member of the ColdAnnouncementWatermarkTo enum.
+func (e ColdAnnouncementWatermarkTo) Valid() bool {
+	switch e {
+	case ColdAnnouncementWatermarkToN0:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ColdDayReceiptReason.
+const (
+	ChecksumMismatch ColdDayReceiptReason = "checksum_mismatch"
+	DayStillHot      ColdDayReceiptReason = "day_still_hot"
+	Invalid          ColdDayReceiptReason = "invalid"
+	Superseded       ColdDayReceiptReason = "superseded"
+)
+
+// Valid indicates whether the value is a known member of the ColdDayReceiptReason enum.
+func (e ColdDayReceiptReason) Valid() bool {
+	switch e {
+	case ChecksumMismatch:
+		return true
+	case DayStillHot:
+		return true
+	case Invalid:
+		return true
+	case Superseded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ColdDayReceiptState.
+const (
+	Applied  ColdDayReceiptState = "applied"
+	Pending  ColdDayReceiptState = "pending"
+	Rejected ColdDayReceiptState = "rejected"
+)
+
+// Valid indicates whether the value is a known member of the ColdDayReceiptState enum.
+func (e ColdDayReceiptState) Valid() bool {
+	switch e {
+	case Applied:
+		return true
+	case Pending:
+		return true
+	case Rejected:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ColdPartReceiptState.
+const (
+	Received ColdPartReceiptState = "received"
+)
+
+// Valid indicates whether the value is a known member of the ColdPartReceiptState enum.
+func (e ColdPartReceiptState) Valid() bool {
+	switch e {
+	case Received:
 		return true
 	default:
 		return false
@@ -610,6 +760,72 @@ type CaptureAuthorizationConnector string
 // CaptureAuthorizationTrack defines model for CaptureAuthorization.Track.
 type CaptureAuthorizationTrack string
 
+// ColdAnnouncement Exact v3 cold snapshot only. Equal inclusive dates. UUIDv7 generation is created once per complete day reading. Parts are numbered from 1. Empty day requires one empty valid Parquet and zero checksum. Day checksum is canonical E11 count/sum/xor across every raw row, not only mapped sold rows.
+type ColdAnnouncement struct {
+	ConnectorVersion string `json:"connector_version"`
+	DayChecksum      struct {
+		Count int64  `json:"count"`
+		Sum   uint64 `json:"sum"`
+		Xor   uint32 `json:"xor"`
+	} `json:"day_checksum"`
+	DayRows       int64                         `json:"day_rows"`
+	Generation    openapi_types.UUID            `json:"generation"`
+	Mode          ColdAnnouncementMode          `json:"mode"`
+	Part          int                           `json:"part"`
+	Parts         int                           `json:"parts"`
+	RowCount      int64                         `json:"row_count"`
+	SchemaVersion ColdAnnouncementSchemaVersion `json:"schema_version"`
+	Sha256        string                        `json:"sha256"`
+	SizeBytes     int64                         `json:"size_bytes"`
+	Stream        ColdAnnouncementStream        `json:"stream"`
+	Track         ColdAnnouncementTrack         `json:"track"`
+	WatermarkFrom ColdAnnouncementWatermarkFrom `json:"watermark_from"`
+	WatermarkTo   ColdAnnouncementWatermarkTo   `json:"watermark_to"`
+	WindowFrom    openapi_types.Date            `json:"window_from"`
+	WindowTo      openapi_types.Date            `json:"window_to"`
+}
+
+// ColdAnnouncementMode defines model for ColdAnnouncement.Mode.
+type ColdAnnouncementMode string
+
+// ColdAnnouncementSchemaVersion defines model for ColdAnnouncement.SchemaVersion.
+type ColdAnnouncementSchemaVersion int
+
+// ColdAnnouncementStream defines model for ColdAnnouncement.Stream.
+type ColdAnnouncementStream string
+
+// ColdAnnouncementTrack defines model for ColdAnnouncement.Track.
+type ColdAnnouncementTrack string
+
+// ColdAnnouncementWatermarkFrom defines model for ColdAnnouncement.WatermarkFrom.
+type ColdAnnouncementWatermarkFrom int64
+
+// ColdAnnouncementWatermarkTo defines model for ColdAnnouncement.WatermarkTo.
+type ColdAnnouncementWatermarkTo int64
+
+// ColdDayReceipt defines model for ColdDayReceipt.
+type ColdDayReceipt struct {
+	Reason *ColdDayReceiptReason `json:"reason,omitempty"`
+	State  ColdDayReceiptState   `json:"state"`
+}
+
+// ColdDayReceiptReason defines model for ColdDayReceipt.Reason.
+type ColdDayReceiptReason string
+
+// ColdDayReceiptState defines model for ColdDayReceipt.State.
+type ColdDayReceiptState string
+
+// ColdPartReceipt defines model for ColdPartReceipt.
+type ColdPartReceipt struct {
+	Day        openapi_types.Date   `json:"day"`
+	Generation openapi_types.UUID   `json:"generation"`
+	Part       int                  `json:"part"`
+	State      ColdPartReceiptState `json:"state"`
+}
+
+// ColdPartReceiptState defines model for ColdPartReceipt.State.
+type ColdPartReceiptState string
+
 // DeviceAccess defines model for DeviceAccess.
 type DeviceAccess struct {
 	AccessToken string                `json:"access_token"`
@@ -964,6 +1180,12 @@ type ReserveRawBatchParams struct {
 	IdempotencyKey openapi_types.UUID `json:"Idempotency-Key"`
 }
 
+// ReceiveColdPartParams defines parameters for ReceiveColdPart.
+type ReceiveColdPartParams struct {
+	IdempotencyKey    openapi_types.UUID `json:"Idempotency-Key"`
+	XCRMFAnnouncement string             `json:"X-CRMF-Announcement"`
+}
+
 // InlineSalesBatchParams defines parameters for InlineSalesBatch.
 type InlineSalesBatchParams struct {
 	IdempotencyKey    openapi_types.UUID `json:"Idempotency-Key"`
@@ -1170,6 +1392,17 @@ type ClientInterface interface {
 	// Resolve an uncertain reservation using the ORIGINAL persisted request UUID. Live device binding only; no caller-selected tenant/store. No request body/query.
 	InspectRawBatchByRequest(ctx context.Context, id RawID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ReceiveColdPartWithBody performs a POST /v1/batches/cold (the `ReceiveColdPart` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// history-cold-v1 only. Independent durable cold queue, below hot priority. X-CRMF-Announcement is base64url (unpadded) JSON ColdAnnouncement. Same device/day/generation/part and hash returns the same receipt, even with a different Idempotency-Key. Conflicting metadata/hash returns 409. All parts are verified before one atomic day replacement. Preserve spool until GET returns applied (or rejected/superseded). Previous day retained at least 7 days. No ERP financial validation is implied by coverage.
+	ReceiveColdPartWithBody(ctx context.Context, params *ReceiveColdPartParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// InspectColdDay performs a GET /v1/batches/cold/{day}/{generation} (the `InspectColdDay` operationId) request.
+	//
+	// Read-only, device-bound day receipt. No implicit processing. Rejected reasons are fixed; pending is not permission to discard.
+	InspectColdDay(ctx context.Context, day openapi_types.Date, generation openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// InlineSalesBatchWithBody performs a POST /v1/batches/inline (the `InlineSalesBatch` operationId) request,
 	// with any type of body and a specified content type.
 	//
@@ -1364,6 +1597,37 @@ func (c *Client) ReserveRawBatch(ctx context.Context, params *ReserveRawBatchPar
 // Resolve an uncertain reservation using the ORIGINAL persisted request UUID. Live device binding only; no caller-selected tenant/store. No request body/query.
 func (c *Client) InspectRawBatchByRequest(ctx context.Context, id RawID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewInspectRawBatchByRequestRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReceiveColdPartWithBody performs a POST /v1/batches/cold (the `ReceiveColdPart` operationId) request,
+// with any type of body and a specified content type.
+//
+// history-cold-v1 only. Independent durable cold queue, below hot priority. X-CRMF-Announcement is base64url (unpadded) JSON ColdAnnouncement. Same device/day/generation/part and hash returns the same receipt, even with a different Idempotency-Key. Conflicting metadata/hash returns 409. All parts are verified before one atomic day replacement. Preserve spool until GET returns applied (or rejected/superseded). Previous day retained at least 7 days. No ERP financial validation is implied by coverage.
+func (c *Client) ReceiveColdPartWithBody(ctx context.Context, params *ReceiveColdPartParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReceiveColdPartRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// InspectColdDay performs a GET /v1/batches/cold/{day}/{generation} (the `InspectColdDay` operationId) request.
+//
+// Read-only, device-bound day receipt. No implicit processing. Rejected reasons are fixed; pending is not permission to discard.
+func (c *Client) InspectColdDay(ctx context.Context, day openapi_types.Date, generation openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewInspectColdDayRequest(c.Server, day, generation)
 	if err != nil {
 		return nil, err
 	}
@@ -1864,6 +2128,98 @@ func NewInspectRawBatchByRequestRequest(server string, id RawID) (*http.Request,
 	}
 
 	operationPath := "/v1/batches/by-request/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewReceiveColdPartRequestWithBody constructs an http.Request for the ReceiveColdPart method, with any body, and a specified content type
+func NewReceiveColdPartRequestWithBody(server string, params *ReceiveColdPartParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/batches/cold"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		var headerParam1 string
+
+		headerParam1, err = runtime.StyleParamWithOptions("simple", false, "X-CRMF-Announcement", params.XCRMFAnnouncement, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-CRMF-Announcement", headerParam1)
+
+	}
+
+	return req, nil
+}
+
+// NewInspectColdDayRequest constructs an http.Request for the InspectColdDay method
+func NewInspectColdDayRequest(server string, day openapi_types.Date, generation openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "day", day, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "date"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "generation", generation, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/batches/cold/" + pathParam0 + "/" + pathParam1
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -2612,6 +2968,21 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	InspectRawBatchByRequestWithResponse(ctx context.Context, id RawID, reqEditors ...RequestEditorFn) (*InspectRawBatchByRequestResponse, error)
 
+	// ReceiveColdPartWithBodyWithResponse performs a POST /v1/batches/cold (the `ReceiveColdPart` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// history-cold-v1 only. Independent durable cold queue, below hot priority. X-CRMF-Announcement is base64url (unpadded) JSON ColdAnnouncement. Same device/day/generation/part and hash returns the same receipt, even with a different Idempotency-Key. Conflicting metadata/hash returns 409. All parts are verified before one atomic day replacement. Preserve spool until GET returns applied (or rejected/superseded). Previous day retained at least 7 days. No ERP financial validation is implied by coverage.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ReceiveColdPartWithBodyWithResponse(ctx context.Context, params *ReceiveColdPartParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReceiveColdPartResponse, error)
+
+	// InspectColdDayWithResponse performs a GET /v1/batches/cold/{day}/{generation} (the `InspectColdDay` operationId) request.
+	//
+	// Read-only, device-bound day receipt. No implicit processing. Rejected reasons are fixed; pending is not permission to discard.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	InspectColdDayWithResponse(ctx context.Context, day openapi_types.Date, generation openapi_types.UUID, reqEditors ...RequestEditorFn) (*InspectColdDayResponse, error)
+
 	// InlineSalesBatchWithBodyWithResponse performs a POST /v1/batches/inline (the `InlineSalesBatch` operationId) request,
 	// with any type of body and a specified content type.
 	//
@@ -2921,6 +3292,102 @@ func (r InspectRawBatchByRequestResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r InspectRawBatchByRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReceiveColdPartResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ColdPartReceipt
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *DeviceProblem
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r ReceiveColdPartResponse) GetJSON202() *ColdPartReceipt {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReceiveColdPartResponse) GetApplicationproblemJSONDefault() *DeviceProblem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReceiveColdPartResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReceiveColdPartResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReceiveColdPartResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReceiveColdPartResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type InspectColdDayResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ColdDayReceipt
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *DeviceProblem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r InspectColdDayResponse) GetJSON200() *ColdDayReceipt {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r InspectColdDayResponse) GetApplicationproblemJSONDefault() *DeviceProblem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r InspectColdDayResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r InspectColdDayResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r InspectColdDayResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r InspectColdDayResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -3800,6 +4267,33 @@ func (c *ClientWithResponses) InspectRawBatchByRequestWithResponse(ctx context.C
 	return ParseInspectRawBatchByRequestResponse(rsp)
 }
 
+// ReceiveColdPartWithBodyWithResponse performs a POST /v1/batches/cold (the `ReceiveColdPart` operationId) request,
+// with any type of body and a specified content type.
+//
+// history-cold-v1 only. Independent durable cold queue, below hot priority. X-CRMF-Announcement is base64url (unpadded) JSON ColdAnnouncement. Same device/day/generation/part and hash returns the same receipt, even with a different Idempotency-Key. Conflicting metadata/hash returns 409. All parts are verified before one atomic day replacement. Preserve spool until GET returns applied (or rejected/superseded). Previous day retained at least 7 days. No ERP financial validation is implied by coverage.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ReceiveColdPartWithBodyWithResponse(ctx context.Context, params *ReceiveColdPartParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReceiveColdPartResponse, error) {
+	rsp, err := c.ReceiveColdPartWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReceiveColdPartResponse(rsp)
+}
+
+// InspectColdDayWithResponse performs a GET /v1/batches/cold/{day}/{generation} (the `InspectColdDay` operationId) request.
+//
+// Read-only, device-bound day receipt. No implicit processing. Rejected reasons are fixed; pending is not permission to discard.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) InspectColdDayWithResponse(ctx context.Context, day openapi_types.Date, generation openapi_types.UUID, reqEditors ...RequestEditorFn) (*InspectColdDayResponse, error) {
+	rsp, err := c.InspectColdDay(ctx, day, generation, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseInspectColdDayResponse(rsp)
+}
+
 // InlineSalesBatchWithBodyWithResponse performs a POST /v1/batches/inline (the `InlineSalesBatch` operationId) request,
 // with any type of body and a specified content type.
 //
@@ -4209,6 +4703,72 @@ func ParseInspectRawBatchByRequestResponse(rsp *http.Response) (*InspectRawBatch
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest RawProblem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReceiveColdPartResponse parses an HTTP response from a ReceiveColdPartWithResponse call
+func ParseReceiveColdPartResponse(rsp *http.Response) (*ReceiveColdPartResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReceiveColdPartResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ColdPartReceipt
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest DeviceProblem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseInspectColdDayResponse parses an HTTP response from a InspectColdDayWithResponse call
+func ParseInspectColdDayResponse(rsp *http.Response) (*InspectColdDayResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &InspectColdDayResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ColdDayReceipt
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest DeviceProblem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -4792,126 +5352,140 @@ func ParseInspectUpdaterInstallationReceiptResponse(rsp *http.Response) (*Inspec
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"FgphIZQ+eTV4NcDbCP/fAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

@@ -24,6 +24,8 @@ func (r *Receiver) Inline(ctx context.Context, token string, request uuid.UUID, 
 }
 
 func (r *Receiver) processReceived(ctx context.Context, ref rawbatch.Reference, a batchmeta.Announcement, data []byte) (Report, error) {
+	finish := beginHot()
+	defer finish()
 	pool, filial, e := r.resolve(ctx, ref)
 	if e != nil {
 		return Report{}, e
