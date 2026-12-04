@@ -11,7 +11,7 @@
     "format": "prettier --write .",
     "typecheck": "pnpm -r typecheck",
     "test:e2e": "playwright test",
-    "gen": "openapi-typescript ../api/app.openapi.yaml -o packages/api-client/src/app.generated.ts && openapi-typescript ../api/ingest.openapi.yaml -o packages/api-client/src/ingest.generated.ts && openapi-typescript ../api/device-sync.openapi.yaml -o packages/api-client/src/device-sync.generated.ts"
+    "gen": "openapi-typescript ../api/app.openapi.yaml -o packages/api-client/src/app.generated.ts && openapi-typescript ../api/ingest.openapi.yaml -o packages/api-client/src/ingest.generated.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.58.2",

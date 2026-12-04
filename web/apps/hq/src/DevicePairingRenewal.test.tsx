@@ -34,6 +34,7 @@ const device: DeviceRegistration = {
 const previous = "00000000-0000-7000-8000-000000000004";
 function setup(writable = true) {
   const client: DeviceSetupClient = {
+    cancel: vi.fn(async () => undefined),
     list: vi.fn(async () => ({ items: [device], email_available: false })),
     create: vi.fn(),
     profile: vi.fn(),

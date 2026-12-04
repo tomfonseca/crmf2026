@@ -130,15 +130,11 @@ export function DeviceSyncPanel({
             <table className="devices-table">
               <thead>
                 <tr>
-                  {[
-                    "Recebido",
-                    "Tipo",
-                    "Período e resumo",
-                    "Linhas",
-                    "Situação",
-                  ].map((c) => (
-                    <th key={c}>{c}</th>
-                  ))}
+                  {["Recebido", "Tipo", "Período", "Linhas", "Situação"].map(
+                    (c) => (
+                      <th key={c}>{c}</th>
+                    ),
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -158,9 +154,6 @@ export function DeviceSyncPanel({
                     <td>
                       {b.window_from.split("-").reverse().join("/")}–
                       {b.window_to.split("-").reverse().join("/")}
-                      <small className="device-note">
-                        Resumo não informado
-                      </small>
                     </td>
                     <td>{b.rows}</td>
                     <td>

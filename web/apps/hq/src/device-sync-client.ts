@@ -1,8 +1,4 @@
-import {
-  createAppClient,
-  createDeviceSyncAPI,
-  type DeviceSyncComponents,
-} from "@crmf/api-client";
+import { createAppClient, type AppComponents } from "@crmf/api-client";
 import { createAuthClient } from "@crmf/auth";
 import {
   createDeviceSetupClient,
@@ -10,11 +6,10 @@ import {
 } from "./device-setup-client";
 import { StoreFailure, isStoreID } from "./stores-client";
 
-export type SyncState = DeviceSyncComponents["schemas"]["DeviceSyncState"];
-export type DeviceOverviewRow =
-  DeviceSyncComponents["schemas"]["DeviceOverviewRow"];
-export type DeviceOverview = DeviceSyncComponents["schemas"]["DeviceOverview"];
-export type DeviceSync = DeviceSyncComponents["schemas"]["DeviceSyncDetail"];
+export type SyncState = AppComponents["schemas"]["DeviceSyncState"];
+export type DeviceOverviewRow = AppComponents["schemas"]["DeviceOverviewRow"];
+export type DeviceOverview = AppComponents["schemas"]["DeviceOverview"];
+export type DeviceSync = AppComponents["schemas"]["DeviceSyncDetail"];
 export type DeviceFilter = "all" | "attention" | "pending" | "revoked";
 export interface DeviceSyncClient {
   overview(
@@ -37,7 +32,7 @@ export function createDeviceSyncClient(
   development = false,
 ): DeviceSyncClient {
   createAuthClient(base, "platform", development);
-  const api = createDeviceSyncAPI(new URL(base).origin);
+  const api = createAppClient(new URL(base).origin);
   const app = createAppClient(new URL(base).origin);
   const setup = createDeviceSetupClient(base, development);
   const opts = (signal: AbortSignal) => ({
@@ -131,7 +126,7 @@ export function createDeviceSyncClient(
           if (!r.data || !Array.isArray(r.data.items))
             throw new StoreFailure(502);
           for (const raw of r.data.items) {
-            const d: DeviceSyncComponents["schemas"]["StoreDevice"] = raw;
+            const d: AppComponents["schemas"]["StoreDevice"] = raw;
             if (d.store_id !== store || !isStoreID(d.id))
               throw new StoreFailure(502);
             const existing = registrations.find((x) => x.id === d.id);

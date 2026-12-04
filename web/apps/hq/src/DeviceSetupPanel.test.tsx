@@ -34,6 +34,7 @@ const device: DeviceRegistration = {
 };
 function setup(items: DeviceRegistration[] = [], writable = true) {
   const client: DeviceSetupClient = {
+    cancel: vi.fn(async () => undefined),
     list: vi.fn(async () => ({ items, email_available: true })),
     create: vi.fn<DeviceSetupClient["create"]>(async () => ({
       device,

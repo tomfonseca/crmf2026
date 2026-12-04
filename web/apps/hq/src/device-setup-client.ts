@@ -14,6 +14,7 @@ export type DevicePairingMetadata =
 export type DevicePairingRenewalInput =
   AppComponents["schemas"]["DevicePairingRenewalInput"];
 export interface DeviceSetupClient {
+  cancel(store: string, device: string, signal: AbortSignal): Promise<void>;
   pairing(
     store: string,
     device: string,
@@ -172,6 +173,22 @@ export function createDeviceSetupClient(
     }
   }
   return {
+    cancel: (store, device, signal) =>
+      guard(async () => {
+        if (!isStoreID(device)) throw new StoreFailure(400);
+        const r = await api.DELETE(
+          "/v1/hq/stores/{id}/enrollments/{device_id}",
+          {
+            ...opts(signal),
+            params: {
+              path: { ...path(store), device_id: device },
+              header: { "X-CRMF-Request": "1" },
+            },
+          },
+        );
+        if (r.response.status !== 204)
+          throw new StoreFailure(r.response.status, r.error?.type);
+      }),
     pairing: (store, device, signal) =>
       guard(async () => {
         if (!isStoreID(device)) throw new StoreFailure(400);
@@ -275,7 +292,11 @@ export function createDeviceSetupClient(
           body: input,
         });
         if (r.response.status !== 201)
-          throw new StoreFailure(r.response.status, r.error?.type);
+          throw new StoreFailure(
+            r.response.status,
+            r.error?.type,
+            r.error && "conflict" in r.error ? r.error.conflict : undefined,
+          );
         const p = r.data;
         if (
           !p ||

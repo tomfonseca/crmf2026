@@ -89,7 +89,8 @@ test.each(["ok", "late", "no_contact", "initial", "inspection"] as const)(
       await screen.findByRole("heading", { name: "Sincronização" }),
     ).toBeVisible();
     expect(screen.getByText("Somente leitura")).toBeVisible();
-    expect(screen.getByText("Resumo não informado")).toBeVisible();
+    expect(screen.getByRole("columnheader", { name: "Período" })).toBeVisible();
+    expect(screen.queryByText(/Resumo/)).toBeNull();
     expect(screen.getAllByLabelText(/^Ciclo /)).toHaveLength(
       data.cycles!.length,
     );

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { NetworkCard } from "./NetworkPresentation";
 import type { HQStore } from "./stores-client";
 import { StoreFailure } from "./stores-client";
@@ -53,7 +53,8 @@ export function DeviceSetupPanel({
   replaceName?: string;
   syncClient?: DeviceSyncClient;
 }) {
-  const [name, setName] = useState(""),
+  const cache = useQueryClient();
+  const [name, setName] = useState(() => `Servidor da loja ${store.name}`),
     [source, setSource] = useState(sourceStore?.toString() ?? ""),
     [busy, setBusy] = useState(false),
     [uncertain, setUncertain] = useState(false),
@@ -62,7 +63,12 @@ export function DeviceSetupPanel({
     [receipt, setReceipt] = useState<DeviceEnrollmentReceipt>(),
     [copied, setCopied] = useState(false),
     [confirm, setConfirm] = useState(false),
+    [confirmCancel, setConfirmCancel] = useState(false),
+    [cancelled, setCancelled] = useState(false),
     [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (cancelled && !busy) navigate?.("/devices");
+  }, [cancelled, busy, navigate]);
   const pending = useRef<AbortController>(),
     mounted = useRef(false);
   const interval = useDevicePolling();
@@ -146,7 +152,9 @@ export function DeviceSetupPanel({
         if (e instanceof StoreFailure && e.status === 409) {
           setConflict(true);
           setMessage(
-            "Conflito de filial ou cadastro: a filial já pertence a uma loja, ou esta loja já tem dispositivo. Confira o cadastro antes de continuar.",
+            e.conflict
+              ? `A filial ${sourceValue} já pertence à loja ${e.conflict.store_name} (${e.conflict.store_code}).`
+              : "Conflito de filial ou cadastro: a filial já pertence a uma loja, ou esta loja já tem dispositivo. Confira o cadastro antes de continuar.",
           );
         } else {
           setUncertain(true);
@@ -154,6 +162,53 @@ export function DeviceSetupPanel({
             "Não deu para confirmar se o dispositivo foi criado ou o código foi renovado.",
           );
         }
+      }
+    } finally {
+      pending.current = undefined;
+      if (mounted.current) setBusy(false);
+    }
+  }
+  async function cancel() {
+    if (
+      !tracked ||
+      tracked.status !== "pending" ||
+      pending.current ||
+      busy ||
+      uncertain ||
+      !canWrite ||
+      !confirmCancel
+    )
+      return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    setMessage("");
+    try {
+      await client.cancel(store.id, tracked.id, controller.signal);
+      if (!mounted.current) return;
+      setReceipt(undefined);
+      setConfirmCancel(false);
+      setCancelled(true);
+      await query.refetch();
+      await cache.invalidateQueries({ queryKey: ["device-overview"] });
+      await cache.invalidateQueries({ queryKey: ["device-store-search"] });
+      setMessage("Cadastro cancelado. Loja sem dispositivo.");
+    } catch (e) {
+      if (!mounted.current || controller.signal.aborted) return;
+      if (e instanceof StoreFailure && e.status === 401) onExpired();
+      if (e instanceof StoreFailure && e.status === 409) {
+        setReceipt(undefined);
+        setConfirmCancel(false);
+        await query.refetch();
+        await cache.invalidateQueries({ queryKey: ["device-overview"] });
+        await cache.invalidateQueries({ queryKey: ["device-store-search"] });
+        if (mounted.current)
+          setMessage("O dispositivo já pareou. Cadastro recarregado.");
+      } else {
+        setUncertain(true);
+        setMessage(
+          "Não deu para confirmar o cancelamento. Confira o cadastro antes de continuar.",
+        );
       }
     } finally {
       pending.current = undefined;
@@ -220,6 +275,10 @@ export function DeviceSetupPanel({
         </p>
       ) : !canWrite ? (
         <p>Perfil só consulta. Nenhuma ação de cadastro está disponível.</p>
+      ) : cancelled ? (
+        <NetworkCard title="Cadastro cancelado">
+          <p>Loja sem dispositivo.</p>
+        </NetworkCard>
       ) : paired ? (
         <NetworkCard title="Pareado">
           <p>
@@ -312,6 +371,26 @@ export function DeviceSetupPanel({
           <button disabled={busy || uncertain} onClick={() => setConfirm(true)}>
             Gerar novo código
           </button>
+          <button
+            disabled={busy || uncertain}
+            onClick={() => setConfirmCancel(true)}
+          >
+            Cancelar cadastro
+          </button>
+          {confirmCancel && (
+            <div role="group" aria-label="Confirmar cancelamento">
+              <p>Cancelar este cadastro e invalidar o código de pareamento?</p>
+              <button disabled={busy} onClick={() => setConfirmCancel(false)}>
+                Manter cadastro
+              </button>
+              <button
+                disabled={busy || uncertain}
+                onClick={() => void cancel()}
+              >
+                Confirmar cancelamento
+              </button>
+            </div>
+          )}
           {confirm && (
             <div role="group" aria-label="Confirmar novo código">
               <p>O código atual deixa de valer.</p>
@@ -337,7 +416,11 @@ export function DeviceSetupPanel({
           </p>
           <form
             data-draft-label="neste dispositivo"
-            data-dirty={name || source ? "true" : "false"}
+            data-dirty={
+              name !== `Servidor da loja ${store.name}` || source
+                ? "true"
+                : "false"
+            }
             data-saving={busy ? "true" : "false"}
             onSubmit={(e) => {
               e.preventDefault();

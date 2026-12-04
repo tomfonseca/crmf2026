@@ -166,6 +166,11 @@ export function createDevelopmentDevices() {
       items = items.map((d) => ({ ...d, status: "revoked" }));
     },
     setup: {
+      cancel: async (_store, device) => {
+        items = items.map((d) =>
+          d.id === device ? { ...d, status: "cancelled" } : d,
+        );
+      },
       list: async (store) => ({
         items: items.filter((d) => d.store_id === store),
         email_available: false,
