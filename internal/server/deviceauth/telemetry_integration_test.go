@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/crmf/crmf/internal/shared/agentcontrol"
+	"github.com/crmf/crmf/internal/shared/machineinfo"
 )
 
 func TestDeviceTelemetryCurrentRowLegacyClearAndAtomicRollback(t *testing.T) {
@@ -29,6 +30,17 @@ func TestDeviceTelemetryCurrentRowLegacyClearAndAtomicRollback(t *testing.T) {
 	}
 	if _, e := f.core.Exec(f.ctx, `DELETE FROM core.device_observations WHERE device_id=$1`, p.DeviceID()); e == nil {
 		t.Fatal("runtime can delete device observation")
+	}
+	f.exec(t, `UPDATE core.devices SET last_heartbeat_at=clock_timestamp()-interval '61 seconds' WHERE id=$1`, p.DeviceID())
+	h.Schema = 4
+	h.Telemetry.Inventory = &machineinfo.Report{Schema: 1}
+	h.Telemetry.Sync = &agentcontrol.SyncTelemetry{IntervalSeconds: 30, Mode: "idle", Cycles: ""}
+	if _, e := f.service.Heartbeat(f.ctx, access.Token, h); e != nil {
+		t.Fatal("v4 persistence", e)
+	}
+	var v4 bool
+	if e := f.core.QueryRow(f.ctx, `SELECT schema_version=4 AND telemetry->'sync'->>'mode'='idle' AND NOT(telemetry->'sync'?'history') FROM core.device_observations WHERE device_id=$1`, p.DeviceID()).Scan(&v4); e != nil || !v4 {
+		t.Fatal("v4 absent/unknown history", e)
 	}
 	// Legacy producers explicitly clear unavailable newer samples; no stale health.
 	f.exec(t, `UPDATE core.devices SET last_heartbeat_at=clock_timestamp()-interval '61 seconds' WHERE id=$1`, p.DeviceID())

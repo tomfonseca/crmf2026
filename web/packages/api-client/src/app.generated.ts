@@ -592,6 +592,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/hq/devices/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHQDeviceOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hq/stores/{id}/devices/{device_id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHQDeviceSync"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/hq/stores/{id}/devices": {
         parameters: {
             query?: never;
@@ -1091,7 +1123,122 @@ export interface components {
             erp: "linx_big";
             interval_seconds: number;
         };
+        /** @enum {string} */
+        DeviceSyncState: "none" | "pending" | "no_contact" | "inspection" | "late" | "initial" | "ok";
+        DeviceSyncTelemetry: {
+            interval_seconds?: number;
+            /** @enum {string} */
+            mode?: "delta" | "initial" | "repair" | "idle" | "blocked";
+            cycles?: string;
+            /** Format: date-time */
+            last_cycle_at?: string;
+            /** Format: int64 */
+            last_cycle_ms?: number;
+            /** Format: date-time */
+            next_cycle_at?: string;
+            /** Format: date-time */
+            data_through?: string;
+            /** Format: date-time */
+            erp_last_read_at?: string;
+            spool_volume?: string;
+            hour_check?: {
+                /** @enum {string} */
+                state: "ok" | "repairing" | "pending";
+                /** Format: date-time */
+                hour: string;
+            };
+            history?: {
+                months_target: number;
+                months_done: number;
+                percent: number;
+            };
+        };
+        DeviceSyncDetail: components["schemas"]["DeviceSyncTelemetry"] & {
+            sync_state: components["schemas"]["DeviceSyncState"];
+            /** Format: int64 */
+            data_age_seconds?: number;
+            plan_name?: string;
+            realtime?: boolean;
+            inspection_count: number;
+            /** Format: date-time */
+            revoked_at?: string;
+            batches: {
+                /** Format: uuid */
+                id: string;
+                /** Format: date-time */
+                received_at: string;
+                /**
+                 * @description Omitted when legacy metadata has no proven batch purpose.
+                 * @enum {string}
+                 */
+                type?: "delta" | "repair" | "initial" | "history";
+                /** Format: date */
+                window_from: string;
+                /** Format: date */
+                window_to: string;
+                /** Format: int64 */
+                rows: number;
+                /** @description Omitted unless the ledger proves all three semantic counts; rows are not sales counts. */
+                summary?: {
+                    /** Format: int64 */
+                    new_sales: number;
+                    /** Format: int64 */
+                    cancellations: number;
+                    /** Format: int64 */
+                    adjusted: number;
+                };
+                /** @enum {string} */
+                status: "applied" | "inspection" | "rejected";
+            }[];
+        };
+        DeviceOverviewRow: {
+            store: {
+                /** Format: uuid */
+                id: string;
+                code: string;
+                name: string;
+            };
+            /** Format: int32 */
+            source_store?: number;
+            device: {
+                /** Format: uuid */
+                id?: string;
+                name?: string;
+                /** @enum {string} */
+                status: "active" | "pending" | "none";
+                agent_version?: string;
+                os?: string;
+                /** Format: date-time */
+                last_contact_at?: string;
+            };
+            /** Format: int64 */
+            revoked_count: number;
+            sync_state: components["schemas"]["DeviceSyncState"];
+            /** Format: int64 */
+            data_age_seconds?: number;
+            interval_seconds?: number;
+            realtime?: boolean;
+            history_percent?: number;
+            inspection_count: number;
+            /** Format: date-time */
+            pairing_expires_at?: string;
+        };
+        DeviceOverview: {
+            items: components["schemas"]["DeviceOverviewRow"][];
+            next_cursor?: string;
+            counters: {
+                ok: number;
+                late: number;
+                no_contact: number;
+                pending: number;
+                inspection: number;
+                all: number;
+                attention: number;
+                revoked: number;
+            };
+        };
         StoreDevice: {
+            name?: string;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -2660,6 +2807,56 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    getHQDeviceOverview: {
+        parameters: {
+            query: {
+                tenant_id: string;
+                q?: string;
+                status?: "all" | "attention" | "pending" | "revoked";
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One row per store, severity then name then ID. Network counters ignore filters. Unknown fields omitted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceOverview"];
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    getHQDeviceSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Latest sync evidence, evaluated at revoked_at for revoked devices. Unknown fields omitted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceSyncDetail"];
+                };
             };
             default: components["responses"]["CatalogError"];
         };

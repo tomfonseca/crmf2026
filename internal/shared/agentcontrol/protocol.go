@@ -45,7 +45,13 @@ type Heartbeat struct {
 }
 
 func (h Heartbeat) Valid() bool {
-	return (h.Schema == 1 && h.Telemetry == nil || h.Schema == 2 && h.Telemetry != nil && h.Telemetry.Inventory == nil && h.Telemetry.Valid() || h.Schema == 3 && h.Telemetry != nil && h.Telemetry.Inventory != nil && h.Telemetry.Valid()) && (h.Arch == "amd64" || h.Arch == "386") && buildVersion(h.AgentVersion)
+	if h.Schema == 4 {
+		b, e := json.Marshal(h)
+		if e != nil || len(b) > 4096 {
+			return false
+		}
+	}
+	return (h.Schema == 1 && h.Telemetry == nil || h.Schema == 2 && h.Telemetry != nil && h.Telemetry.Inventory == nil && h.Telemetry.Sync == nil && h.Telemetry.Valid() || h.Schema == 3 && h.Telemetry != nil && h.Telemetry.Inventory != nil && h.Telemetry.Sync == nil && h.Telemetry.Valid() || h.Schema == 4 && h.Telemetry != nil && h.Telemetry.Inventory != nil && h.Telemetry.Sync != nil && h.Telemetry.Valid()) && (h.Arch == "amd64" || h.Arch == "386") && buildVersion(h.AgentVersion)
 }
 
 var numericBuild = regexp.MustCompile(`^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$`)
@@ -184,7 +190,7 @@ func DecodeHeartbeat(data []byte) (Heartbeat, error) {
 		return Heartbeat{}, ErrInvalid
 	}
 	keys := []string{"schema_version", "agent_version", "arch"}
-	if h.Schema == 2 || h.Schema == 3 {
+	if h.Schema >= 2 && h.Schema <= 4 {
 		keys = append(keys, "telemetry")
 	}
 	m, e := object(data, keys...)
@@ -196,9 +202,9 @@ func DecodeHeartbeat(data []byte) (Heartbeat, error) {
 			return Heartbeat{}, ErrInvalid
 		}
 	}
-	if h.Schema == 2 || h.Schema == 3 {
+	if h.Schema >= 2 && h.Schema <= 4 {
 		var e error
-		h.Telemetry, e = decodeTelemetryVersion(m["telemetry"], h.Schema == 3)
+		h.Telemetry, e = decodeTelemetrySchema(m["telemetry"], h.Schema >= 3, h.Schema == 4)
 		if e != nil {
 			return Heartbeat{}, ErrInvalid
 		}

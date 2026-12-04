@@ -71,7 +71,7 @@ func (h *handler) ListHQStoreDevices(w http.ResponseWriter, r *http.Request, id 
 		Next  *uuid.UUID                `json:"next_cursor,omitempty"`
 	}{Items: make([]appcontract.StoreDevice, 0, len(page.Items))}
 	for _, d := range page.Items {
-		result.Items = append(result.Items, appcontract.StoreDevice{Id: d.ID, StoreId: d.StoreID, Status: appcontract.StoreDeviceStatus(d.Status), PairedAt: d.PairedAt, RevokedAt: d.RevokedAt})
+		result.Items = append(result.Items, appcontract.StoreDevice{Name: d.Name, Id: d.ID, StoreId: d.StoreID, Status: appcontract.StoreDeviceStatus(d.Status), PairedAt: d.PairedAt, RevokedAt: d.RevokedAt})
 	}
 	if page.Next != uuid.Nil {
 		result.Next = &page.Next

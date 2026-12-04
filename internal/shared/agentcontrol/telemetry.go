@@ -11,6 +11,7 @@ import (
 // Telemetry is untrusted presence metadata, never an updater health proof or
 // capture/admission authority. Null means not measured; zero means measured zero.
 type Telemetry struct {
+	Sync             *SyncTelemetry      `json:"sync,omitempty"`
 	Inventory        *machineinfo.Report `json:"inventory,omitempty"`
 	WindowsVersion   *string             `json:"windows_version"`
 	UpdaterVersion   *string             `json:"updater_version"`
@@ -42,6 +43,9 @@ type SpoolUsage struct {
 var windowsBuild = regexp.MustCompile(`^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,9})$`)
 
 func (t Telemetry) Valid() bool {
+	if t.Sync != nil && !t.Sync.Valid() {
+		return false
+	}
 	if t.Inventory != nil && !t.Inventory.Valid() {
 		return false
 	}
@@ -65,9 +69,15 @@ func (t Telemetry) Valid() bool {
 }
 func decodeTelemetry(data []byte) (*Telemetry, error) { return decodeTelemetryVersion(data, false) }
 func decodeTelemetryVersion(data []byte, inventory bool) (*Telemetry, error) {
+	return decodeTelemetrySchema(data, inventory, false)
+}
+func decodeTelemetrySchema(data []byte, inventory, sync bool) (*Telemetry, error) {
 	keys := []string{"windows_version", "updater_version", "connector_version", "erp_version", "db_reachable", "streams", "disk", "spool"}
 	if inventory {
 		keys = append(keys, "inventory")
+	}
+	if sync {
+		keys = append(keys, "sync")
 	}
 	if _, e := object(data, keys...); e != nil {
 		return nil, ErrInvalid
@@ -92,6 +102,11 @@ func decodeTelemetryVersion(data []byte, inventory bool) (*Telemetry, error) {
 			if bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
 				return nil, ErrInvalid
 			}
+		}
+	}
+	if sync {
+		if _, e := decodeSync(fields["sync"]); e != nil {
+			return nil, ErrInvalid
 		}
 	}
 	var t Telemetry

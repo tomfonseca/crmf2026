@@ -59,6 +59,7 @@ func NewDeviceOperationalHandler(service *deviceauth.Service, trusted []netip.Pr
 			fail(w, e)
 			return
 		}
+		w.Header().Set(agentcontrol.ConfigCapabilitiesHeader, agentcontrol.HeartbeatSyncCapability)
 		writeJSON(w, 200, c)
 	}
 	router.Get("/v1/devices/config", func(w http.ResponseWriter, r *http.Request) {

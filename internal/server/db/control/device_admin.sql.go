@@ -52,8 +52,9 @@ func (q *Queries) DeleteRevokedDeviceSessions(ctx context.Context, deviceID pgty
 }
 
 const listHQStoreDevices = `-- name: ListHQStoreDevices :many
-SELECT id,store_id,status,paired_at,revoked_at FROM core.devices
-WHERE store_id=$1 AND id>$2::uuid ORDER BY id LIMIT 101
+SELECT d.id,d.store_id,d.status,d.paired_at,d.revoked_at,e.name FROM core.devices d
+LEFT JOIN core.device_enrollments e ON e.id=d.id
+WHERE d.store_id=$1 AND d.id>$2::uuid ORDER BY d.id LIMIT 101
 `
 
 type ListHQStoreDevicesParams struct {
@@ -67,6 +68,7 @@ type ListHQStoreDevicesRow struct {
 	Status    string
 	PairedAt  pgtype.Timestamptz
 	RevokedAt pgtype.Timestamptz
+	Name      pgtype.Text
 }
 
 func (q *Queries) ListHQStoreDevices(ctx context.Context, arg ListHQStoreDevicesParams) ([]ListHQStoreDevicesRow, error) {
@@ -84,6 +86,7 @@ func (q *Queries) ListHQStoreDevices(ctx context.Context, arg ListHQStoreDevices
 			&i.Status,
 			&i.PairedAt,
 			&i.RevokedAt,
+			&i.Name,
 		); err != nil {
 			return nil, err
 		}
