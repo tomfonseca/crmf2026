@@ -41,7 +41,20 @@ def bundle(commit, output):
         subprocess.run(["docker", "image", "save", "-o", str(archive), tag], check=True)
         with archive.open("rb") as source:
             images[role] = {"id": image_id, "sha256": hashlib.file_digest(source, "sha256").hexdigest()}
-    manifest = {"commit": commit, "schema_sha256": schema_digest(Path.cwd()),
+    # Inventory the inherited installed routing, not maintenance Caddyfiles.
+    adapted = json.loads(subprocess.check_output(
+        ["docker", "run", "--rm", "--network", "none", "--read-only",
+         "--entrypoint", "/usr/bin/caddy", images["edge"]["id"], "adapt",
+         "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"], text=True))
+    # Use the exact same fail-closed parser as the restricted receiver.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("receiver", Path(__file__).resolve().parents[1] / "deploy/vps/receive-release.py")
+    receiver = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(receiver)
+    public = sorted(receiver.upstreams(adapted))
+    if not public:
+        raise ValueError("Public upstream inventory required")
+    manifest = {"commit": commit, "public_upstreams": public, "schema_sha256": schema_digest(Path.cwd()),
                 "schema_files": schema_files(Path.cwd()), "schema_manual": schema_manual(Path.cwd()),
                 "edge_base": os.environ["CRMF_EDGE_BASE"], "images": images}
     (output / "release.json").write_text(json.dumps(manifest), encoding="utf-8")

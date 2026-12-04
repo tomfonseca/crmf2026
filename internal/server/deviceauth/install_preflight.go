@@ -16,6 +16,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+var (
+	ErrInstallStoreUnavailable = errors.New("installation store unavailable")
+	ErrInstallPlanUnavailable  = errors.New("installation plan unavailable")
+)
+
 // PrevalidateInstallation never consumes a code or creates/replaces a device.
 // Only bounded attempt counters commit. A caller cannot use this observation as
 // authority to bypass Pair's independent, transactional revalidation.
@@ -42,11 +47,9 @@ func (s *Service) PrevalidateInstallation(ctx context.Context, ip netip.Addr, co
 	if e != nil {
 		return zero, storage(e)
 	}
-	if _, e = app.LockDevicePairingPolicy(ctx, tx, uuid.UUID(owner.TenantID.Bytes)); e != nil {
-		if errors.Is(e, app.ErrStoreUnavailable) {
-			return zero, ErrUnavailable
-		}
-		return zero, ErrDenied
+	_, policyErr := app.LockDevicePairingPolicy(ctx, tx, uuid.UUID(owner.TenantID.Bytes))
+	if errors.Is(policyErr, app.ErrStoreUnavailable) && !errors.Is(policyErr, app.ErrPlanUnavailable) {
+		return zero, ErrUnavailable
 	}
 	store, e := q.LockDeviceStore(ctx, owner.StoreID)
 	if e != nil {
@@ -56,7 +59,7 @@ func (s *Service) PrevalidateInstallation(ctx context.Context, ip netip.Addr, co
 	if e != nil {
 		return zero, storage(e)
 	}
-	if store.Status != "active" || store.TenantID != owner.TenantID || proof.StoreID != owner.StoreID || !proof.StoreVersion.Valid || proof.StoreVersion.Int32 != store.Version || proof.UsedAt.Valid || proof.RevokedAt.Valid || !proof.ExpiresAt.Valid {
+	if store.TenantID != owner.TenantID || proof.StoreID != owner.StoreID || !proof.StoreVersion.Valid || proof.StoreVersion.Int32 != store.Version || proof.UsedAt.Valid || proof.RevokedAt.Valid || !proof.ExpiresAt.Valid {
 		return zero, ErrDenied
 	}
 	d := installprotocol.Destination{Protocol: installprotocol.PreflightProtocol, Identity: rawprotocol.Identity{TenantID: uuid.UUID(owner.TenantID.Bytes), StoreID: uuid.UUID(owner.StoreID.Bytes)}, ExpiresAt: proof.ExpiresAt.Time.UTC()}
@@ -71,6 +74,17 @@ func (s *Service) PrevalidateInstallation(ctx context.Context, ip netip.Addr, co
 	if e != nil {
 		return zero, storage(e)
 	}
+	// Report eligibility only after a live pending proof has been validated.
+	// Unknown, expired, used and revoked codes all remain indistinguishable.
+	if store.Status != "active" || errors.Is(policyErr, app.ErrStoreNetworkUnavailable) {
+		return zero, ErrInstallStoreUnavailable
+	}
+	if errors.Is(policyErr, app.ErrPlanUnavailable) {
+		return zero, ErrInstallPlanUnavailable
+	}
+	if policyErr != nil {
+		return zero, ErrUnavailable
+	}
 	st, e := q.HQStore(ctx, owner.StoreID)
 	if e != nil {
 		return zero, storage(e)
@@ -82,7 +96,7 @@ func (s *Service) PrevalidateInstallation(ctx context.Context, ip netip.Addr, co
 	d.ServerTime = d.ServerTime.UTC()
 	interval, e := app.DeviceConfiguredInterval(ctx, tx, d.TenantID)
 	if e != nil || interval == nil || *interval < 10 || *interval > 86400 {
-		return zero, ErrUnavailable
+		return zero, ErrInstallPlanUnavailable
 	}
 	d.HotInterval = int32(*interval)
 	if !d.Valid() {

@@ -245,7 +245,18 @@ func performSetup(ctx context.Context, r setupRequest, ops setupOps) setupResult
 	ops.progress("Validando o código com a central")
 	d, e := ops.prevalidate(ctx, r.Origin, code)
 	if e != nil {
-		return setupFail("central", "Não foi possível validar o código. Confira se ele está certo e ainda vale (72 horas) e se este computador tem acesso à internet.")
+		switch {
+		case errors.Is(e, deviceclient.ErrInstallationCodeRejected):
+			return setupFail("codigo", "Código recusado: inválido ou expirado. Gere um novo código no QG.")
+		case errors.Is(e, deviceclient.ErrInstallationStoreUnavailable):
+			return setupFail("loja", "Loja indisponível para instalação. Consulte o responsável no QG.")
+		case errors.Is(e, deviceclient.ErrInstallationPlanUnavailable):
+			return setupFail("plano", "Plano indisponível para instalação. Consulte o responsável no QG.")
+		case errors.Is(e, deviceclient.ErrInstallationAttemptsLimited):
+			return setupFail("tentativas", "Limite de tentativas. Aguarde um minuto antes de tentar novamente.")
+		default:
+			return setupFail("central", "Central indisponível. Verifique a conexão com a internet e tente novamente mais tarde; isso não significa que o código foi recusado.")
+		}
 	}
 	device := d.DeviceID
 	profile := managed.Profile{

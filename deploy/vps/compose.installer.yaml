@@ -1,0 +1,50 @@
+# Candidate overlay: preserve the installed isolated installer-v2 service/custody.
+# No routing change, raw/analytics mounts or human API. Same release runtime as API.
+services:
+  installer-v2:
+    image: ${CRMF_API_IMAGE:?Use the same reviewed immutable runtime digest as API}
+    command: [devices]
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    cpus: 0.25
+    mem_limit: 160m
+    restart: unless-stopped
+    stop_grace_period: 30s
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    ulimits: {core: {soft: 0, hard: 0}}
+    environment:
+      APP_ENV: production
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: 112MiB
+      DEVICE_HTTP_ADDR: :8080
+      DEVICE_TRUSTED_PROXIES: 10.224.58.2/32
+      DEVICE_INSTALLER_V1: "1"
+      CONTROL_DATABASE_URL: postgres://crmf_core@postgres:5432/crmf_control?sslmode=disable&pool_max_conns=2
+      PGPASSFILE: /run/secrets/devices.pgpass
+      DEVICE_SIGNING_PROJECTION_FILE: /run/secrets/device-signing.json
+      DEVICE_SIGNING_VERSION: ${DEVICE_SIGNING_VERSION:?Preserve original signing version}
+      DEVICE_SIGNING_PUBLIC_SHA256: ${DEVICE_SIGNING_PUBLIC_SHA256:?Preserve original signing public pin}
+    volumes:
+      - type: bind
+        source: ${CRMF_DEVICES_PGPASS_FILE:?Original bounded device pgpass}
+        target: /run/secrets/devices.pgpass
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CRMF_DEVICE_SIGNING_FILE:?Original independent device signing projection}
+        target: /run/secrets/device-signing.json
+        read_only: true
+        bind: {create_host_path: false}
+    networks:
+      database: {ipv4_address: 10.224.57.5}
+      ingress: {ipv4_address: 10.224.58.5}
+    healthcheck:
+      test: [CMD, /server, check-ready]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+      start_period: 20s
+    logging: {driver: json-file, options: {max-size: 5m, max-file: "3"}}

@@ -11,7 +11,8 @@
       ],
       "services": {
         "api": "runtime",
-        "devices": "runtime"
+        "devices": "runtime",
+        "installer-v2": "runtime"
       }
     },
     {

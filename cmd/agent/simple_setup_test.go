@@ -10,6 +10,7 @@ import (
 
 	"github.com/crmf/crmf/internal/agent/managed"
 	"github.com/crmf/crmf/internal/agent/source"
+	"github.com/crmf/crmf/internal/shared/deviceclient"
 	"github.com/crmf/crmf/internal/shared/installprotocol"
 	"github.com/crmf/crmf/internal/shared/rawprotocol"
 	"github.com/google/uuid"
@@ -148,6 +149,28 @@ func TestSetupCentralUnavailable(t *testing.T) {
 	f.preErr = errors.New("offline")
 	if r := performSetup(context.Background(), baseRequest(), f.ops); r.OK || r.Step != "central" || f.created != nil {
 		t.Fatalf("unexpected result %+v", r)
+	}
+}
+
+func TestSetupPrevalidationFailuresRemainDistinctAndDoNotWriteState(t *testing.T) {
+	for _, tt := range []struct {
+		err           error
+		step, message string
+	}{
+		{deviceclient.ErrInstallationCodeRejected, "codigo", "Código recusado"},
+		{deviceclient.ErrInstallationStoreUnavailable, "loja", "Loja indisponível"},
+		{deviceclient.ErrInstallationPlanUnavailable, "plano", "Plano indisponível"},
+		{deviceclient.ErrInstallationAttemptsLimited, "tentativas", "Limite de tentativas"},
+		{deviceclient.ErrUnavailable, "central", "Central indisponível"},
+	} {
+		t.Run(tt.step, func(t *testing.T) {
+			f := newSetupFixture()
+			f.preErr = tt.err
+			r := performSetup(context.Background(), baseRequest(), f.ops)
+			if r.OK || r.Step != tt.step || !strings.Contains(r.Message, tt.message) || f.created != nil || f.started || f.marked {
+				t.Fatalf("unexpected setup result: %+v", r)
+			}
+		})
 	}
 }
 

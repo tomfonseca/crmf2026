@@ -136,6 +136,58 @@ def compose(group, override=None):
     return args
 
 
+def public_upstreams(config):
+    """Read the INSTALLED edge config, never repository routing candidates."""
+    group = next(g for g in config["groups"] if "edge" in g["services"].values())
+    service = next(s for s, role in group["services"].items() if role == "edge")
+    container = output(*compose(group), "ps", "-q", service)
+    adapted = json.loads(output("docker", "exec", container, "/usr/bin/caddy", "adapt",
+                                "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"))
+    return upstreams(adapted)
+
+
+def upstreams(node):
+    result = set()
+    if isinstance(node, dict):
+        if node.get("handler") == "reverse_proxy":
+            if node.get("dynamic_upstreams") or not node.get("upstreams"):
+                raise ValueError("Static public upstream inventory required")
+            for upstream in node["upstreams"]:
+                dial = upstream.get("dial", "")
+                if not re.fullmatch(r"[a-zA-Z0-9_.-]+:[0-9]+", dial):
+                    raise ValueError("Unsupported public upstream")
+                result.add(dial)
+        for value in node.values():
+            result.update(upstreams(value))
+    elif isinstance(node, list):
+        for value in node:
+            result.update(upstreams(value))
+    return result
+
+
+def validate_public_release(config, manifest):
+    installed = public_upstreams(config)
+    if not installed or installed != set(manifest["public_upstreams"]):
+        raise ValueError("Installed and bundled public upstream inventories differ")
+    # Resolve only explicitly published containers. An omitted service (including
+    # an old installer replica) cannot be silently left behind. No container env
+    # or credentials are read or logged.
+    published = set()
+    for group in config["groups"]:
+        for service, role in group["services"].items():
+            if role != "runtime":
+                continue
+            container = output(*compose(group), "ps", "-q", service)
+            networks = json.loads(output("docker", "inspect", "--format",
+                                         "{{json .NetworkSettings.Networks}}", container))
+            for endpoint in networks.values():
+                hosts = [endpoint["IPAddress"], *(endpoint.get("Aliases") or [])]
+                # All approved application listeners currently use port 8080.
+                published.update(f"{host}:8080" for host in hosts if host)
+    if not installed.issubset(published):
+        raise ValueError("Public upstream missing from release groups")
+
+
 def current_images(group):
     images = {}
     for service in group["services"]:
@@ -149,7 +201,7 @@ def current_images(group):
             command = json.loads(output("docker", "inspect", "--format", "{{json .Config.Cmd}}", container))
             entrypoint = json.loads(output("docker", "inspect", "--format", "{{json .Config.Entrypoint}}", container))
             if command not in (["api"], ["devices"], ["worker"], ["auth-mail"]) or entrypoint != ["/server"]:
-                raise ValueError("Only existing application processes may be deployed; never migrators, provisioners or installers")
+                raise ValueError("Only existing application processes may be deployed; never migrators, provisioners or Windows installers")
         images[service] = output("docker", "inspect", "--format", "{{.Image}}", container)
     return images
 
@@ -403,6 +455,7 @@ def activate(config, commit, stream, release):
     edge_service = next(s for s, role in groups[edge_index]["services"].items() if role == "edge")
     if previous[edge_index][edge_service] != manifest["edge_base"]:
         raise ValueError("Installed edge changed since build; rebuild from its current configuration")
+    validate_public_release(config, manifest)
     scopes = schema_changes(manifest, config)
     if scopes:
         apply_migrations(config, manifest, release, scopes)

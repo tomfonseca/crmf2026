@@ -31,7 +31,7 @@ IMAGE = "sha256:" + "c" * 64
 def config(root):
     return {"release_root": str(root.resolve()), "schema_sha256": "d" * 64,
             "groups": [
-                {"project": "backend", "env_file": "/private/backend.env", "compose_files": ["/private/backend.yaml"], "services": {"api": "runtime"}},
+                {"project": "backend", "env_file": "/private/backend.env", "compose_files": ["/private/backend.yaml"], "services": {"api": "runtime", "devices": "runtime", "installer-v2": "runtime"}},
                 {"project": "web", "env_file": "/private/web.env", "compose_files": ["/private/web.yaml"], "services": {"edge": "edge"}},
             ], "probes": [{"url": "https://example.invalid/login", "status": 200}]}
 
@@ -40,6 +40,7 @@ def bundle(cfg, mutate=None):
     image_bytes = b"synthetic Docker archive"
     image = {"id": IMAGE, "sha256": hashlib.sha256(image_bytes).hexdigest()}
     manifest = {"commit": SHA, "edge_base": OLD, "schema_sha256": cfg["schema_sha256"],
+                "public_upstreams": ["10.224.58.3:8080", "10.224.58.4:8080", "10.224.58.5:8080"],
                 "images": {"runtime": dict(image), "edge": dict(image)}}
     if mutate:
         mutate(manifest)
@@ -92,6 +93,7 @@ class VPSTests(unittest.TestCase):
             with patch.object(receiver, "current_images", side_effect=lambda g: {s: OLD for s in g["services"]}), \
                     patch.object(receiver, "run") as docker, \
                     patch.object(receiver, "output", return_value=SHA), \
+                    patch.object(receiver, "validate_public_release"), \
                     patch.object(receiver, "apply", side_effect=apply), \
                     patch.object(receiver, "probe_https", side_effect=RuntimeError("HTTPS failed") if failure == "https" else None):
                 if failure or mutate:
@@ -105,7 +107,7 @@ class VPSTests(unittest.TestCase):
                     self.assertTrue((active / "rollback-0.json").is_file())
                     self.assertFalse((active / "runtime.tar").exists())
                     images = json.loads((active / "images-0.json").read_text())
-                    self.assertEqual(images, {"services": {"api": {"image": IMAGE}}})
+                    self.assertEqual(images, {"services": {s: {"image": IMAGE} for s in cfg["groups"][0]["services"]}})
                 return calls, docker.call_count
 
     def test_success_publishes_runtime_then_edge_and_keeps_rollback(self):
@@ -152,8 +154,12 @@ class VPSTests(unittest.TestCase):
             with patch.object(receiver, "output", side_effect=["container", check]):
                 with self.assertRaises(ValueError):
                     receiver.current_images(group)
-        with patch.object(receiver, "output", side_effect=["container", '["CMD", "/server", "check-ready"]', '["api"]', '["/server"]', OLD]):
-            self.assertEqual(receiver.current_images(group), {"api": OLD})
+        replies = []
+        for service in group["services"]:
+            command = "api" if service == "api" else "devices"
+            replies += ["container", '["CMD", "/server", "check-ready"]', json.dumps([command]), '["/server"]', OLD]
+        with patch.object(receiver, "output", side_effect=replies):
+            self.assertEqual(receiver.current_images(group), {s: OLD for s in group["services"]})
 
     def test_migrators_provisioners_and_installers_cannot_be_deployment_targets(self):
         group = config(Path("."))["groups"][0]
@@ -178,7 +184,7 @@ class VPSTests(unittest.TestCase):
         for flag in ("--no-deps", "--no-build", "--wait"):
             self.assertIn(flag, args)
         self.assertEqual(args[args.index("--pull") + 1], "never")
-        self.assertEqual(args[-1], "api")
+        self.assertEqual(args[-3:], ("api", "devices", "installer-v2"))
 
     def test_ci_calls_deploy_only_after_all_gates(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text()
@@ -359,6 +365,7 @@ class MigrationTests(unittest.TestCase):
                  patch.object(receiver, "encrypted_backup", side_effect=backup), \
                  patch.object(receiver, "custody_hashes", side_effect=custody), \
                  patch.object(receiver, "run", side_effect=command), patch.object(receiver, "output", side_effect=output), \
+                 patch.object(receiver, "validate_public_release"), \
                  patch.object(receiver, "sql", side_effect=query), \
                  patch.object(receiver, "ready_tenants", side_effect=lambda pg: copy.deepcopy(tenants)), \
                  patch.object(receiver, "current_images", side_effect=lambda g: {s: OLD for s in g["services"]}), \

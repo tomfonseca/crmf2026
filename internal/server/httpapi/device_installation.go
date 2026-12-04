@@ -13,6 +13,24 @@ import (
 	"github.com/google/uuid"
 )
 
+func prevalidateFailure(w http.ResponseWriter, e error) {
+	switch {
+	case errors.Is(e, deviceauth.ErrDenied):
+		problem(w, 401, "installation_code_rejected", "Código inválido ou expirado; gere um novo código no QG")
+	case errors.Is(e, deviceauth.ErrRate):
+		w.Header().Set("Retry-After", "60")
+		problem(w, 429, "installation_attempts_limited", "Limite de tentativas; aguarde antes de tentar novamente")
+	case errors.Is(e, deviceauth.ErrInstallStoreUnavailable):
+		problem(w, 409, "installation_store_unavailable", "Loja indisponível para instalação; consulte o responsável no QG")
+	case errors.Is(e, deviceauth.ErrInstallPlanUnavailable):
+		problem(w, 503, "installation_plan_unavailable", "Plano indisponível para instalação; consulte o responsável no QG")
+	case errors.Is(e, installprotocol.ErrInvalid):
+		problem(w, 400, "invalid_installation_request", "Revise o código de pareamento")
+	default:
+		problem(w, 503, "installation_central_unavailable", "Central indisponível; tente novamente mais tarde")
+	}
+}
+
 // NewDeviceInstallationHandler exposes only authenticated updater presence and
 // immutable receipts, never agent health or service/ERP commands. The caller
 // must explicitly enable the capability after its forward migration is present.
@@ -36,6 +54,10 @@ func NewDeviceInstallationHandler(service *deviceauth.Service, trusted []netip.P
 	}
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fail := fail
+			if r.URL.Path == "/v1/devices/install/prevalidate" {
+				fail = prevalidateFailure
+			}
 			w.Header().Set("X-CRMF-Updater-Protocol", "1")
 			for _, name := range []string{"Origin", "Referer", "Cookie", "Proxy-Authorization", "Content-Encoding", "Range", "Content-Range", "Idempotency-Key"} {
 				if len(r.Header.Values(name)) != 0 {
@@ -64,6 +86,7 @@ func NewDeviceInstallationHandler(service *deviceauth.Service, trusted []netip.P
 		})
 	})
 	router.Post("/v1/devices/install/prevalidate", func(w http.ResponseWriter, r *http.Request) {
+		fail := prevalidateFailure
 		var in struct {
 			Code string `json:"code"`
 		}

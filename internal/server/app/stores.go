@@ -129,7 +129,7 @@ func lockStorePolicy(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Limits, erro
 	}
 	limits, e := calculateLimits(policy)
 	if e != nil {
-		return Limits{}, ErrStoreUnavailable
+		return Limits{}, errors.Join(ErrStoreUnavailable, ErrPlanUnavailable)
 	}
 	return limits, nil
 }
