@@ -1,0 +1,59 @@
+/* QG-only account presentation; authentication behavior stays in @crmf/auth. */
+.auth-account .auth-account-panel {
+  padding: 16px;
+}
+.auth-account .auth-account-panel > h2 {
+  margin: -16px -16px 16px;
+  padding: 16px;
+  border-bottom: 1px solid var(--ds-border);
+  font-size: 15px;
+  line-height: 22px;
+}
+.auth-account .auth-account-panel:has(.auth-profile) {
+  display: flex;
+  flex-direction: column;
+}
+.auth-account .auth-account-panel:has(.auth-profile) > p {
+  order: 1;
+  margin: 16px 0 0;
+  font-size: 12px;
+  color: var(--ds-muted);
+}
+.auth-account .auth-profile {
+  gap: 12px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+.auth-account .auth-profile > div {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 8px 16px;
+}
+.auth-account .auth-profile dt {
+  font-weight: 400;
+  color: var(--ds-muted);
+  margin: 0;
+}
+.auth-account .auth-profile dd {
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+.auth-account :is(.auth-session-table, .auth-empty-table) {
+  font-size: 13px;
+  line-height: 18px;
+}
+.auth-account :is(.auth-session-table, .auth-empty-table) th {
+  text-transform: uppercase;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--ds-muted);
+}
+@media (max-width: 759px) {
+  .auth-account .auth-profile > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAuthTheme } from "@crmf/auth";
 import { Shell } from "./Shell";
+import { ReadOnlyScreen } from "./ReadOnlyScreens";
 import { OperationalScreen } from "./OperationalScreens";
 import { StorePreview } from "./StorePreview";
 import { qgPreviewCases } from "./qg-preview-cases";
@@ -82,6 +83,15 @@ export function QGPreview() {
                           : "QG-Rede.html",
               )
             }
+          />
+        ) : base === "QG-Painel" &&
+          !["carregando", "erro", "desatualizado"].includes(variant) ? (
+          <ReadOnlyScreen
+            family="overview"
+            preview
+            empty={variant === "sem-dados"}
+            support={raw === "papel-suporte"}
+            navigate={() => {}}
           />
         ) : (
           <OperationalScreen

@@ -156,6 +156,19 @@
   background: var(--ds-surface);
   position: relative;
 }
+.qg-topbar .ds-notifications {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.qg-topbar .ds-notifications summary {
+  color: var(--ds-muted);
+}
+.qg-topbar button.qg-icon {
+  border: 0;
+  background: transparent;
+  color: var(--ds-muted);
+}
 .qg-top-actions {
   display: flex;
   align-items: center;

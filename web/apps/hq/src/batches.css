@@ -1,8 +1,10 @@
-.qg-pill.info,
+.qg-pill.info {
+  background: var(--ds-accent-bg);
+  color: var(--ds-accent-text);
+}
 .qg-timeline i.info,
 .batches-legend i.info {
-  background: #e3eefc;
-  color: #1b5fb8;
+  background: var(--ds-accent);
 }
 .qg-timeline.batches-timeline i.ok,
 .batches-legend i.ok {
@@ -128,4 +130,30 @@
 .batches-note {
   font-size: 12px;
   margin-top: 16px;
+}
+@media (min-width: 992px) {
+  .batches-page .qg-filters {
+    margin: 0;
+    align-items: center;
+  }
+  .batches-page .qg-filters label,
+  .batches-page .qg-filters label:first-child {
+    display: flex;
+    align-items: center;
+    flex: 0 1 auto;
+    gap: 8px;
+  }
+  .batches-page .qg-filters select {
+    width: 160px;
+  }
+}
+[data-theme="dark"] .batch-steps li.done > span {
+  background: var(--ds-ok-bg);
+  color: var(--ds-ok);
+}
+[data-theme="dark"] .batch-freshness strong {
+  color: var(--ds-warn);
+}
+[data-theme="dark"] .batch-freshness .freshness-stale {
+  border-color: var(--ds-warn);
 }

@@ -29,6 +29,7 @@ import type { NetworkClient } from "./networks-client";
 import { Shell, type WorkspaceActions } from "./Shell";
 import { useQGRoute } from "./routing";
 import { OperationalScreen, routeFamily, Pill } from "./OperationalScreens";
+import { ReadOnlyScreen } from "./ReadOnlyScreens";
 
 import { intervalSeconds, syncLabel } from "./plan-interval";
 
@@ -144,6 +145,14 @@ export function CatalogHost(props: {
           />
         ) : path === "/" || path.startsWith("/plans") ? (
           <Plans {...props} route={path} navigate={navigate} />
+        ) : ["overview", "users", "audit", "auditEvent"].includes(
+            routeFamily(path),
+          ) ? (
+          <ReadOnlyScreen
+            family={routeFamily(path)}
+            support={support}
+            navigate={navigate}
+          />
         ) : (
           <OperationalScreen
             key={path}
