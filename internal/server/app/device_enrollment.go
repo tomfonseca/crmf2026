@@ -15,11 +15,22 @@ import (
 	"github.com/crmf/crmf/internal/shared/machineinfo"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var ErrDeviceEnrollmentConflict = errors.New("store already has an active or pending extractor; preserve original device")
 var ErrDeviceDeliveryUnavailable = errors.New("device instruction delivery unavailable")
+
+// Only the permanent source-to-store guard denotes a business conflict.
+// Other constraints, permissions and connectivity failures stay unavailable.
+func deviceEnrollmentInsertError(err error) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23514" && pg.ConstraintName == "device_source_binding_store_match" {
+		return ErrDeviceEnrollmentConflict
+	}
+	return ErrStoreUnavailable
+}
 
 type DeviceRegistration struct {
 	ID               uuid.UUID           `json:"id"`
@@ -276,7 +287,7 @@ func (s *StoreCatalog) CreateDeviceEnrollment(ctx context.Context, store uuid.UU
 	d := DeviceRegistration{ID: device, StoreID: store, Name: in.Name, Status: "pending"}
 	e = tx.QueryRow(ctx, `INSERT INTO core.device_enrollments(id,store_id,tenant_id,name,pairing_id,created_by,source_store) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING created_at`, device, store, uuid.UUID(st.TenantID.Bytes), in.Name, pair, actor.UserID(), in.SourceStore).Scan(&d.CreatedAt)
 	if e != nil {
-		return zero, ErrStoreUnavailable
+		return zero, deviceEnrollmentInsertError(e)
 	}
 	var expires time.Time
 	if tx.QueryRow(ctx, `SELECT expires_at FROM core.pairing_codes WHERE id=$1`, pair).Scan(&expires) != nil {
