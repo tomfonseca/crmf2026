@@ -3,6 +3,7 @@ package managed
 import (
 	"context"
 	"crypto/x509"
+	"time"
 
 	"github.com/crmf/crmf/internal/shared/agentcontrol"
 	"github.com/crmf/crmf/internal/shared/deviceclient"
@@ -38,8 +39,16 @@ func (s *Store) observation(ctx context.Context, roots *x509.CertPool, h *agentc
 	if h == nil {
 		result, e = api.Configuration(ctx, token)
 	} else {
-		if h.Schema == 2 {
-			h.Telemetry = s.sampleTelemetry(ctx)
+		interval := time.Duration(s.config.IntervalSeconds) * time.Second
+		if h.Schema >= 3 {
+			config, ce := api.Configuration(ctx, token)
+			if ce != nil {
+				return agentcontrol.Config{}, ErrState
+			}
+			interval = selectQueueInterval(interval, config.HotInterval)
+		}
+		if h.Schema >= 2 {
+			s.sampleHeartbeat(ctx, h, api.HeartbeatSync(), interval)
 		}
 		if ctx.Err() != nil {
 			return agentcontrol.Config{}, ErrState

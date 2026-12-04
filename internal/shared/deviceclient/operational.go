@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"sync/atomic"
 
 	"github.com/crmf/crmf/internal/shared/agentcontrol"
 	"github.com/crmf/crmf/internal/shared/rawprotocol"
@@ -20,9 +21,10 @@ var (
 // OperationalClient is separate from identity, download and raw capabilities.
 // Config v1 and heartbeat v1/v2 are observations only; no capture/command/connector authority.
 type OperationalClient struct {
-	wire     *wire
-	identity rawprotocol.Identity
-	delta    bool
+	wire          *wire
+	identity      rawprotocol.Identity
+	delta         bool
+	heartbeatSync atomic.Bool
 }
 
 func NewOperational(config Config, identity rawprotocol.Identity) (*OperationalClient, error) {
@@ -44,6 +46,9 @@ func NewDeltaOperational(config Config, identity rawprotocol.Identity) (*Operati
 	}
 	return c, e
 }
+
+// HeartbeatSync reports the latest successful authenticated response capability.
+func (c *OperationalClient) HeartbeatSync() bool { return c != nil && c.heartbeatSync.Load() }
 func (c *OperationalClient) Close() {
 	if c != nil && c.wire != nil {
 		c.wire.close()
@@ -56,7 +61,7 @@ func (c *OperationalClient) Configuration(ctx context.Context, token string) (ag
 // Heartbeat sends ONE new minimal observation, never retries it. This is not
 // installed health, an exact-write receipt or permission to replay any batch.
 func (c *OperationalClient) Heartbeat(ctx context.Context, token string, h agentcontrol.Heartbeat) (agentcontrol.Config, error) {
-	if !h.Valid() {
+	if !h.Valid() || h.Schema == 4 && !c.HeartbeatSync() {
 		return agentcontrol.Config{}, agentcontrol.ErrInvalid
 	}
 	b, e := json.Marshal(h)
@@ -126,6 +131,7 @@ func (c *OperationalClient) request(ctx context.Context, token string, body []by
 	}
 	switch response.StatusCode {
 	case 200:
+		c.heartbeatSync.Store(agentcontrol.ParseConfigCapabilities(response.Header.Values(agentcontrol.ConfigCapabilitiesHeader)).HeartbeatSync)
 		return result, nil
 	case 401, 403:
 		return zero, ErrOperationalDenied

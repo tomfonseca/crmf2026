@@ -134,7 +134,7 @@ func (w *wire) finish(ctx context.Context, outgoing *http.Request, check func(in
 	safe.Request = nil
 	safe.Trailer = nil
 	safe.Header = make(http.Header)
-	for _, k := range []string{"Content-Type", "Cache-Control", "Pragma", "X-Content-Type-Options", "Retry-After"} {
+	for _, k := range []string{"Content-Type", "Cache-Control", "Pragma", "X-Content-Type-Options", "Retry-After", "X-CRMF-Config-Capabilities"} {
 		for _, v := range raw.Header.Values(k) {
 			safe.Header.Add(k, v)
 		}

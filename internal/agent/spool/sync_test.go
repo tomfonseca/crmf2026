@@ -25,14 +25,14 @@ func TestSyncCheckpointRequiresProcessedAndSurvivesRestart(t *testing.T) {
 	}
 	hour := 10
 	sum := rawsales.Checksum{Count: 1001, Sum: 123}
-	if e = s.StageSync(ctx, r.LocalID, SyncPatch{Day: "2026-04-01", Hour: &hour, Sum: sum}); e != nil {
+	if e = s.StageSync(ctx, r.LocalID, SyncPatch{Day: "2026-04-01", Hour: &hour, Sum: sum, DataThrough: "2026-04-01T13:00:00Z"}); e != nil {
 		t.Fatal(e)
 	}
 	if s.ConfirmSync(ctx, r.LocalID) == nil {
 		t.Fatal("pending advanced checkpoint")
 	}
 	st, _ := s.SyncState(ctx)
-	if st.Watermark != 0 || st.Hours[st.Day][hour].Known {
+	if st.DataThrough != "" || st.Watermark != 0 || st.Hours[st.Day][hour].Known {
 		t.Fatal("unconfirmed state advanced")
 	}
 	r, e = s.UpdateInline(ctx, r, "pending", rawprotocol.Processing{})
@@ -58,7 +58,7 @@ func TestSyncCheckpointRequiresProcessedAndSurvivesRestart(t *testing.T) {
 		t.Fatal("not idempotent", e)
 	}
 	st, e = reopened.SyncState(ctx)
-	if e != nil || st.Watermark != 1001 || st.Hours[st.Day][hour].Sum != sum {
+	if e != nil || st.DataThrough != "2026-04-01T13:00:00Z" || st.Watermark != 1001 || st.Hours[st.Day][hour].Sum != sum {
 		t.Fatal("checkpoint lost", e)
 	}
 }
