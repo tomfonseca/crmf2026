@@ -549,16 +549,17 @@
   gap: 8px;
   margin: 16px 0;
 }
-.qg-skip {
+.qg-shell > .qg-skip {
   position: fixed;
-  top: -100px;
+  top: 8px;
+  transform: translateY(-200%);
   left: 16px;
   z-index: 100;
   padding: 12px;
   background: var(--ds-surface);
 }
-.qg-skip:focus {
-  top: 8px;
+.qg-shell > .qg-skip:focus {
+  transform: translateY(0);
 }
 .qg-plan-cards {
   display: none;

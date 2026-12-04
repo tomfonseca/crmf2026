@@ -44,8 +44,9 @@ try {
           .getByRole("heading", { name: "Sincronização", exact: true })
           .waitFor();
       if (screen === "new" && !fixture) {
+        await page.getByRole("combobox").focus();
         await page
-          .getByRole("button", { name: /Loja 0006.*Sem dispositivo/ })
+          .getByRole("option", { name: /Loja 0006.*Sem dispositivo/ })
           .click();
         await page
           .getByRole("textbox", { name: "Nome do dispositivo" })
@@ -55,6 +56,24 @@ try {
         await page
           .getByRole("textbox", { name: "Nome do dispositivo" })
           .waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const sidebarBefore = await page.locator(".qg-sidebar").boundingBox();
+      await page.locator(".qg-skip").focus();
+      const sidebarAfter = await page.locator(".qg-sidebar").boundingBox();
+      if (
+        sidebarBefore &&
+        sidebarAfter &&
+        (sidebarBefore.x !== sidebarAfter.x ||
+          sidebarBefore.y !== sidebarAfter.y)
+      )
+        throw new Error(`Skip link moved sidebar: ${screen} ${size}`);
+      if (
+        await page
+          .locator(".qg-skip")
+          .evaluate((e) => getComputedStyle(e).position !== "fixed")
+      )
+        throw new Error("Skip link must overlay the layout");
+      await page.locator(".qg-skip").blur();
       await page.screenshot({
         path: `${output}/${screen}-${size}.png`,
         fullPage: true,

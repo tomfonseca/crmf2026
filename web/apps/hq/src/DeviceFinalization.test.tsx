@@ -139,8 +139,9 @@ test("suggested device name follows the selected store in the search", async () 
       />
     </QueryClientProvider>,
   );
+  fireEvent.focus(await screen.findByRole("combobox"));
   fireEvent.click(
-    await screen.findByRole("button", {
+    await screen.findByRole("option", {
       name: new RegExp(rows[0].store.name + ".*Sem dispositivo"),
     }),
   );
@@ -149,8 +150,9 @@ test("suggested device name follows the selected store in the search", async () 
       screen.getByRole("textbox", { name: "Nome do dispositivo" }),
     ).toHaveValue("Servidor da loja " + rows[0].store.name),
   );
+  fireEvent.focus(screen.getByRole("combobox"));
   fireEvent.click(
-    screen.getByRole("button", {
+    screen.getByRole("option", {
       name: new RegExp(rows[1].store.name + ".*Sem dispositivo"),
     }),
   );

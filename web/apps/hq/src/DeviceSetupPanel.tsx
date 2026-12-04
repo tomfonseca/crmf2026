@@ -11,6 +11,8 @@ import type {
 import { useDevicePolling } from "./useDevicePolling";
 import type { DeviceSyncClient } from "./device-sync-client";
 import { DeviceHardware } from "./DeviceHardware";
+import { DeviceWizardSteps } from "./DeviceStorePicker";
+import type { ReactNode } from "react";
 
 export const deviceStatus: Record<
   DeviceRegistration["status"],
@@ -43,7 +45,9 @@ export function DeviceSetupPanel({
   sourceStore,
   replaceName,
   syncClient,
+  storeSelection,
 }: {
+  storeSelection?: ReactNode;
   store: HQStore;
   client: DeviceSetupClient;
   canWrite: boolean;
@@ -229,29 +233,14 @@ export function DeviceSetupPanel({
   }
   return (
     <div className="device-setup-panel device-column">
-      <ol className="device-wizard-steps" aria-label="Etapas do cadastro">
-        {[
-          "Loja e filial",
-          "Código de pareamento",
-          "Primeira sincronização",
-        ].map((text, i) => (
-          <li
-            key={text}
-            aria-current={
-              i === (paired ? 2 : tracked?.status === "pending" ? 1 : 0)
-                ? "step"
-                : undefined
-            }
-          >
-            {i + 1} {text}
-          </li>
-        ))}
-      </ol>
-      {message && (
+      <DeviceWizardSteps
+        step={paired ? 2 : tracked?.status === "pending" ? 1 : 0}
+      />
+      {message && !(conflict && !tracked && !uncertain) && (
         <p
           id="device-registration-error"
           role="alert"
-          className="qg-banner danger"
+          className={uncertain ? "qg-banner danger" : "device-note"}
         >
           {message}
         </p>
@@ -313,15 +302,17 @@ export function DeviceSetupPanel({
         </NetworkCard>
       ) : tracked?.status === "pending" ? (
         <NetworkCard
-          title={expired ? "Código expirado" : "Código de pareamento"}
+          title={expired ? "Código expirado" : "Passo 2 · Código de pareamento"}
         >
           {receipt && !expired ? (
             <>
               <div className="device-code-box">
+                <small>Código de pareamento · {tracked.name}</small>
                 <strong className="device-pairing-code">
                   {formatPairCode(receipt.code)}
                 </strong>
                 <button
+                  className="qg-primary"
                   onClick={() => {
                     void navigator.clipboard
                       ?.writeText(receipt.code)
@@ -350,33 +341,10 @@ export function DeviceSetupPanel({
             </p>
           )}
           {!expired && (
-            <>
-              <ol className="device-steps">
-                <li>
-                  Execute o instalador CRMF-Agente-x64.msi fornecido pela equipe
-                  como administrador.
-                </li>
-                <li>
-                  Cole o código de pareamento, preservando maiúsculas e
-                  minúsculas.
-                </li>
-                <li>
-                  Informe o acesso somente leitura ao ERP. O instalador testa a
-                  conexão e confere a filial.
-                </li>
-              </ol>
-              <p role="status">Aguardando o agente parear…</p>
-            </>
+            <p role="status" className="device-pairing-wait">
+              Aguardando o agente parear… Esta tela avança sozinha.
+            </p>
           )}
-          <button disabled={busy || uncertain} onClick={() => setConfirm(true)}>
-            Gerar novo código
-          </button>
-          <button
-            disabled={busy || uncertain}
-            onClick={() => setConfirmCancel(true)}
-          >
-            Cancelar cadastro
-          </button>
           {confirmCancel && (
             <div role="group" aria-label="Confirmar cancelamento">
               <p>Cancelar este cadastro e invalidar o código de pareamento?</p>
@@ -411,10 +379,13 @@ export function DeviceSetupPanel({
               filial {lockedSource ?? "—"}, com o mesmo histórico.
             </p>
           )}
-          <p>
-            Rede: {store.network_name} · Loja: {store.name}
-          </p>
+          {storeSelection ?? (
+            <p>
+              Rede: {store.network_name} · Loja: {store.name}
+            </p>
+          )}
           <form
+            id="device-enrollment-form"
             data-draft-label="neste dispositivo"
             data-dirty={
               name !== `Servidor da loja ${store.name}` || source
@@ -462,36 +433,113 @@ export function DeviceSetupPanel({
                 }
                 onChange={(e) => {
                   setConflict(false);
+                  setMessage("");
                   setSource(e.target.value);
                 }}
               />
             </label>
+            {conflict && !uncertain && (
+              <p
+                id="device-registration-error"
+                role="alert"
+                className="device-field-error"
+              >
+                {message}
+              </p>
+            )}
             <p className="hq-muted">
               Número da filial desta loja no Linx Big (filial_id), não o código
               da loja no CRMF. Não pode ser alterado depois.
               {lockedSource !== undefined && " Esta filial já é desta loja."}
             </p>
-            <button
-              className="qg-primary"
-              type="submit"
-              disabled={
-                !valid || !name.trim() || busy || uncertain || query.isFetching
-              }
-            >
-              {busy ? "Enviando…" : "Continuar"}
-            </button>
           </form>
         </NetworkCard>
       )}
-      <button
-        disabled={busy}
-        onClick={() => {
-          setReceipt(undefined);
-          navigate?.("/devices");
-        }}
-      >
-        Voltar à lista
-      </button>
+      {query.isSuccess &&
+        canWrite &&
+        tracked?.status === "pending" &&
+        !expired && (
+          <NetworkCard title="Instruções de instalação">
+            <ol className="device-steps">
+              <li>
+                Execute o instalador CRMF-Agente-x64.msi fornecido pela equipe
+                como administrador.
+              </li>
+              <li>
+                Cole o código de pareamento, preservando maiúsculas e
+                minúsculas.
+              </li>
+              <li>
+                Informe o acesso somente leitura ao ERP. O instalador testa a
+                conexão e confere a filial.
+              </li>
+            </ol>
+            <small>
+              A senha do ERP é digitada só no instalador e nunca é enviada ao
+              QG.
+            </small>
+          </NetworkCard>
+        )}
+      {query.isSuccess && canWrite && tracked?.status === "pending" && (
+        <div className="device-enrollment-footer">
+          <button
+            disabled={busy}
+            onClick={() => {
+              setReceipt(undefined);
+              navigate?.("/devices");
+            }}
+          >
+            Voltar à lista
+          </button>
+          <button disabled={busy || uncertain} onClick={() => setConfirm(true)}>
+            Gerar novo código
+          </button>
+          <button
+            className="device-danger"
+            disabled={busy || uncertain}
+            onClick={() => setConfirmCancel(true)}
+          >
+            Cancelar cadastro
+          </button>
+        </div>
+      )}
+      {!tracked && !cancelled && query.isSuccess && canWrite && (
+        <div className="device-enrollment-footer">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setReceipt(undefined);
+              navigate?.("/devices");
+            }}
+          >
+            Voltar à lista
+          </button>
+          <button
+            className="qg-primary"
+            type="submit"
+            form="device-enrollment-form"
+            disabled={
+              !valid || !name.trim() || busy || uncertain || query.isFetching
+            }
+          >
+            {busy ? "Enviando…" : "Continuar"}
+          </button>
+        </div>
+      )}
+      {((!!tracked && (tracked.status !== "pending" || !canWrite)) ||
+        cancelled) && (
+        <button
+          className="device-back-list"
+          disabled={busy}
+          onClick={() => {
+            setReceipt(undefined);
+            navigate?.("/devices");
+          }}
+        >
+          Voltar à lista
+        </button>
+      )}
     </div>
   );
 }

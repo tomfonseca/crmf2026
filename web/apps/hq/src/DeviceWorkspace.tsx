@@ -1,10 +1,19 @@
 import { useEffect, useState } from "react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Devices, deviceNetworkKey } from "./Devices";
 import { DeviceDetail } from "./DeviceDetail";
 import { DeviceSetupPanel } from "./DeviceSetupPanel";
+import { DeviceStorePicker, DeviceWizardSteps } from "./DeviceStorePicker";
 import { Heading, NetworkCard } from "./NetworkPresentation";
-import { NetworkFailure, type NetworkClient } from "./networks-client";
+import {
+  NetworkFailure,
+  type NetworkClient,
+  type Network,
+} from "./networks-client";
 import { StoreFailure, type StoreClient } from "./stores-client";
 import type { DeviceClient } from "./device-client";
 import type { DeviceSyncClient } from "./device-sync-client";
@@ -76,6 +85,7 @@ function DeviceRoute({
   navigate,
   onExpired,
 }: Omit<Parameters<typeof DeviceWorkspace>[0], "networks">) {
+  const cache = useQueryClient();
   const url = new URL(route, window.location.origin);
   const parts = url.pathname.split("/");
   const creating = parts[2] === "new";
@@ -167,11 +177,62 @@ function DeviceRoute({
     ) : (
       <p role="alert">Serviço de dispositivos não configurado.</p>
     );
+  const networkName = cache
+    .getQueryData<{ pages: { items: Network[] }[] }>(["device-networks"])
+    ?.pages.flatMap((p) => p.items)
+    .find((n) => n.id === tenant);
+  const storeSelection = (
+    <div className="device-enrollment-fields">
+      <label>
+        Rede
+        <input
+          value={
+            store.data?.network_name ??
+            networkName?.profile?.data.display_name ??
+            networkName?.legal_name ??
+            "Rede selecionada"
+          }
+          disabled
+        />
+      </label>
+      <small>Vem da lista de dispositivos ou do detalhe.</small>
+      <DeviceStorePicker
+        rows={choices.data?.pages.flatMap((p) => p.items) ?? []}
+        value={selected}
+        selected={
+          store.data
+            ? `${store.data.name} · código ${store.data.code}`
+            : undefined
+        }
+        query={q}
+        onQuery={setQ}
+        onSelect={setSelected}
+        loading={choices.isPending}
+        failed={choices.isError}
+        locked={!!replacement}
+        more={
+          choices.hasNextPage && (
+            <button
+              type="button"
+              onClick={() => void choices.fetchNextPage()}
+              disabled={choices.isFetchingNextPage}
+            >
+              Mais lojas
+            </button>
+          )
+        }
+      />
+    </div>
+  );
   return (
     <section className="devices-page device-enrollment-page">
       <Heading
         title={replacement ? "Trocar servidor" : "Novo dispositivo"}
-        trail="DISPOSITIVOS"
+        trail={
+          replacement
+            ? "DISPOSITIVOS › TROCAR SERVIDOR"
+            : "DISPOSITIVOS › NOVO DISPOSITIVO"
+        }
         subtitle="Cadastre o servidor da loja e pareie o agente"
       />
       {!canWrite ? (
@@ -181,47 +242,14 @@ function DeviceRoute({
           {!tenant && (
             <p role="alert">Escolha uma rede na lista de dispositivos.</p>
           )}
-          <NetworkCard title="Escolha da loja">
-            <label className="devices-store-filter">
-              Buscar loja por nome ou código
-              <input
-                value={q}
-                disabled={!!replacement}
-                onChange={(e) => setQ(e.target.value)}
-              />
-            </label>
-            {choices.isError ? (
-              <p role="alert">Não foi possível consultar as lojas.</p>
-            ) : choices.isPending && !selected ? (
-              <p role="status">Carregando lojas…</p>
-            ) : (
-              <div className="device-store-options">
-                {rows.map((r) => (
-                  <button
-                    key={r.store.id}
-                    disabled={!!r.device || !!replacement}
-                    aria-pressed={selected === r.store.id}
-                    onClick={() => setSelected(r.store.id)}
-                  >
-                    {r.store.name} · código {r.store.code} —{" "}
-                    {r.device
-                      ? r.device.status === "active"
-                        ? "Já tem dispositivo ativo"
-                        : "Aguardando pareamento"
-                      : "Sem dispositivo"}
-                  </button>
-                ))}
-              </div>
-            )}
-            {choices.hasNextPage && (
-              <button
-                onClick={() => void choices.fetchNextPage()}
-                disabled={choices.isFetchingNextPage}
-              >
-                Mais lojas
-              </button>
-            )}
-          </NetworkCard>
+          {!store.data && (
+            <>
+              <DeviceWizardSteps />
+              <NetworkCard title="Passo 1 · Loja e filial">
+                {storeSelection}
+              </NetworkCard>
+            </>
+          )}
           {store.isError && (
             <p role="alert">Não foi possível consultar a loja selecionada.</p>
           )}
@@ -243,6 +271,7 @@ function DeviceRoute({
             (!replacement || (previous?.status === "revoked" && !occupied)) && (
               <DeviceSetupPanel
                 key={store.data.id}
+                storeSelection={storeSelection}
                 store={store.data}
                 client={devices.setup}
                 syncClient={syncClient}

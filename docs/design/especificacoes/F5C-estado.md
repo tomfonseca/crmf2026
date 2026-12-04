@@ -1,5 +1,7 @@
 # F5C — rodada final
 
+Acabamento visual posterior: [F5C-acabamento.md](F5C-acabamento.md).
+
 - Branch `sync/f5c-telas` baseada na main `e88ad73` (F5A/F5B/F5D); alterações locais preexistentes preservadas antes do rebase.
 - Removidos contrato/tipos provisórios `device-sync`; clientes usam exclusivamente os tipos gerados de `api/app.openapi.yaml`.
 - Cancelamento exige confirmação e usa DELETE da reserva; invalida as listas e retorna a «Sem dispositivo». 409 recarrega o dispositivo pareado, sem reenviar.

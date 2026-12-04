@@ -1,5 +1,5 @@
 import type { DeviceSync } from "./device-sync-client";
-import { duration, syncLabels } from "./device-sync-client";
+import { duration } from "./device-sync-client";
 import { NetworkCard } from "./NetworkPresentation";
 import { dateTime } from "./DeviceSetupPanel";
 
@@ -16,7 +16,6 @@ export function DeviceSyncPanel({
   data: DeviceSync;
   timezone: string;
 }) {
-  const [label, tone] = syncLabels[data.sync_state];
   return (
     <div className="device-column">
       <NetworkCard
@@ -29,8 +28,7 @@ export function DeviceSyncPanel({
           </span>
         }
       >
-        <span className={`qg-pill ${tone}`}>{label}</span>
-        <dl className="networks-values">
+        <dl className="device-sync-values">
           <div>
             <dt>Intervalo efetivo</dt>
             <dd>{duration(data.interval_seconds)}</dd>

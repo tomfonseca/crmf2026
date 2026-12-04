@@ -182,21 +182,33 @@ export function Devices({
           <div className="device-counters">
             {(
               [
-                ["ok", "Em dia", "all"],
-                ["late", "Atrasados", "attention"],
-                ["no_contact", "Sem contato", "attention"],
-                ["pending", "Aguardando pareamento", "pending"],
-                ["inspection", "Lotes em inspeção", "attention"],
+                ["ok", "Em dia", "all", "inclui carga inicial"],
+                ["late", "Atrasados", "attention", "precisam de atenção"],
+                ["no_contact", "Sem contato", "attention", "sem heartbeat"],
+                ["pending", "Aguardando pareamento", "pending", "lojas"],
+                [
+                  "inspection",
+                  "Lotes em inspeção",
+                  "attention",
+                  "retido na central",
+                ],
               ] as const
-            ).map(([key, label, next]) => (
+            ).map(([key, label, next, caption]) => (
               <button
                 key={key}
+                className={
+                  ["late", "no_contact", "inspection"].includes(key) &&
+                  (page?.counters[key] ?? 0) > 0
+                    ? `has-alert ${key === "no_contact" ? "danger" : "warn"}`
+                    : undefined
+                }
                 aria-pressed={counter === key}
                 title={key === "ok" ? "Inclui carga inicial" : label}
                 onClick={() => filter(next, key)}
               >
                 <small>{label}</small>
                 <strong>{page?.counters[key] ?? "—"}</strong>
+                <small className="device-counter-caption">{caption}</small>
               </button>
             ))}
           </div>
@@ -212,7 +224,7 @@ export function Devices({
                 setBack([]);
               }}
             />
-            <div className="pairing-actions" role="group" aria-label="Situação">
+            <div className="device-segments" role="group" aria-label="Situação">
               {(
                 [
                   ["all", "Todos"],
@@ -272,7 +284,7 @@ export function Devices({
                           "Sincronização",
                           "Intervalo",
                           "Último contato",
-                          "Acesso",
+                          "",
                         ].map((c) => (
                           <th key={c} scope="col">
                             {c}
@@ -291,7 +303,20 @@ export function Devices({
                         return (
                           <tr key={r.store.id}>
                             <th scope="row">
-                              {r.store.name}
+                              {r.device?.status === "active" ||
+                              (canWrite && r.device) ? (
+                                <a
+                                  href={target}
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    navigate(target);
+                                  }}
+                                >
+                                  {r.store.name}
+                                </a>
+                              ) : (
+                                r.store.name
+                              )}
                               {r.revoked_count > 0 && (
                                 <small className="device-note">
                                   {r.revoked_count} dispositivo(s) anterior(es)
@@ -303,23 +328,32 @@ export function Devices({
                               {r.source_store ?? "—"}
                             </td>
                             <td data-label="Dispositivo">
+                              <span className="device-mobile-source">
+                                {r.source_store
+                                  ? `filial ${r.source_store} · `
+                                  : "sem filial vinculada"}
+                              </span>
                               <span
                                 className="device-name"
                                 title={r.device?.name}
                               >
-                                {r.device?.name ?? "—"}
+                                {r.device?.name ?? (
+                                  <span className="device-desktop-only">—</span>
+                                )}
                               </span>
                               <small className="device-note">
-                                {r.device
-                                  ? [r.device.agent_version, r.device.os]
-                                      .filter(Boolean)
-                                      .join(" · ") || "Não informado"
-                                  : ""}
+                                {r.device?.status === "pending"
+                                  ? `código vence em ${r.pairing_expires_at ? duration(Math.max(0, (Date.parse(r.pairing_expires_at) - query.dataUpdatedAt) / 1000)) : "—"}`
+                                  : r.device
+                                    ? [r.device.agent_version, r.device.os]
+                                        .filter(Boolean)
+                                        .join(" · ") || "Não informado"
+                                    : ""}
                               </small>
                             </td>
                             <td data-label="Situação">
                               <span
-                                className={`qg-pill ${r.device?.status === "active" ? "ok" : "neutral"}`}
+                                className={`qg-pill ${r.device?.status === "active" ? "ok" : r.device?.status === "pending" ? "warn" : "neutral"}`}
                               >
                                 {r.device
                                   ? r.device.status === "active"
@@ -329,19 +363,37 @@ export function Devices({
                               </span>
                             </td>
                             <td data-label="Sincronização">
-                              <span className={`qg-pill ${tone}`}>{label}</span>
-                              <small className="device-note">
-                                {r.sync_state === "initial"
-                                  ? `histórico ${r.history_percent ?? "—"}%`
-                                  : r.sync_state === "inspection"
-                                    ? `${r.inspection_count} lote(s) em inspeção`
-                                    : r.data_age_seconds === undefined
-                                      ? "—"
-                                      : `dados de há ${duration(r.data_age_seconds)}`}
-                              </small>
+                              {label === "—" ? (
+                                "—"
+                              ) : (
+                                <span className={`qg-pill ${tone}`}>
+                                  {label}
+                                </span>
+                              )}
+                              {label !== "—" && (
+                                <small className="device-note">
+                                  {r.sync_state === "initial"
+                                    ? `histórico ${r.history_percent ?? "—"}%`
+                                    : r.sync_state === "inspection"
+                                      ? `${r.inspection_count} lote(s) em inspeção`
+                                      : r.data_age_seconds === undefined
+                                        ? "—"
+                                        : `dados de há ${duration(r.data_age_seconds)}`}
+                                </small>
+                              )}
                             </td>
                             <td data-label="Intervalo">
+                              <span className="device-mobile-only">
+                                Intervalo{" "}
+                              </span>
                               {duration(r.interval_seconds)}
+                              <span className="device-mobile-only">
+                                {" "}
+                                · último contato{" "}
+                                {r.device
+                                  ? relative(r.device.last_contact_at)
+                                  : "—"}
+                              </span>
                               {r.realtime && (
                                 <small className="device-note">
                                   tempo real
@@ -357,12 +409,24 @@ export function Devices({
                               {(r.device?.status === "active" || canWrite) && (
                                 <a
                                   href={target}
+                                  className={
+                                    r.device ? "device-open" : "device-register"
+                                  }
+                                  aria-label={
+                                    r.device
+                                      ? `Abrir ${r.device.name}`
+                                      : undefined
+                                  }
                                   onClick={(e) => {
                                     e.preventDefault();
                                     navigate(target);
                                   }}
                                 >
-                                  {r.device ? "Abrir" : "Cadastrar"}
+                                  {r.device ? (
+                                    <span aria-hidden="true">›</span>
+                                  ) : (
+                                    "Cadastrar"
+                                  )}
                                 </a>
                               )}
                               {!r.device && r.revoked_count > 0 && (

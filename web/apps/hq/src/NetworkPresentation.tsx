@@ -8,9 +8,11 @@ export function Heading({
   subtitle,
   action,
   badge,
+  identifier,
 }: {
   title: string;
-  trail?: string;
+  trail?: ReactNode;
+  identifier?: ReactNode;
   subtitle?: string;
   action?: ReactNode;
   badge?: ReactNode;
@@ -25,6 +27,7 @@ export function Heading({
           </h1>
           {badge}
         </div>
+        {identifier}
         {subtitle && <p>{subtitle}</p>}
       </div>
       {action}

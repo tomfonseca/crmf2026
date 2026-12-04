@@ -154,7 +154,49 @@ export function DeviceDetail({
     <section className="devices-page device-detail">
       <Heading
         title={device.name}
-        trail={`DISPOSITIVOS › ${store.name.toUpperCase()}`}
+        trail={
+          <>
+            <a
+              href="/devices"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate("/devices");
+              }}
+            >
+              DISPOSITIVOS
+            </a>{" "}
+            › {store.name.toUpperCase()}
+          </>
+        }
+        identifier={
+          <div className="device-identifier">
+            <code>{device.id.slice(0, 8)}…</code>
+            <button
+              aria-label="Copiar identificador"
+              title="Copiar identificador"
+              onClick={() => {
+                void navigator.clipboard
+                  ?.writeText(device.id)
+                  .catch(() =>
+                    setMessage("Não foi possível copiar o identificador."),
+                  );
+              }}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                aria-hidden="true"
+              >
+                <rect x="8" y="8" width="12" height="12" rx="2" />
+                <path d="M16 8V4H4v12h4" />
+              </svg>
+            </button>
+          </div>
+        }
         subtitle={`${store.name} · ${store.network_name} · filial ${device.source_store ?? "—"} no ERP · pareado em ${dateTime(device.paired_at, store.timezone)}`}
         badge={
           <>
@@ -185,23 +227,6 @@ export function DeviceDetail({
           )
         }
       />
-      <div className="pairing-actions">
-        <button onClick={() => navigate("/devices")}>
-          Voltar aos dispositivos
-        </button>
-        <code>{device.id.slice(0, 8)}…</code>
-        <button
-          onClick={() => {
-            void navigator.clipboard
-              ?.writeText(device.id)
-              .catch(() =>
-                setMessage("Não foi possível copiar o identificador."),
-              );
-          }}
-        >
-          Copiar identificador
-        </button>
-      </div>
       {isRevoked ? (
         <div className="qg-banner">
           Revogado em{" "}
