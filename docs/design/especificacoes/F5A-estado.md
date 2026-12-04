@@ -11,10 +11,14 @@ Implementado no worktree `sync/f5a-telemetria`, sem deploy/push/migração exter
   O header de requisição antigo não muda (centrais antigas o validam estritamente).
 - Resumo no JSON singleton existente do spool v5, com janela de até 40 resultados;
   nenhuma tabela/migração nova. Reinício e cancelamento preservam o resumo.
-- `data_through` é o maior timestamp de venda dos lotes confirmados como processed,
-  resolvido pelas regras de timezone já usadas no projeto. Não é horário de
-  upload nem prova de completude financeira. O avanço e a aplicação do checkpoint
-  são uma única transação; falha/repetição/lote antigo não avançam indevidamente.
+- `data_through` é o instante da última leitura bem-sucedida do ERP em um ciclo
+  integralmente concluído e aceito (a/p), inclusive sem vendas e antes do primeiro
+  lote. Não é horário de venda, envio ou fim do ciclo. Falha, retomada, reparo,
+  orçamento esgotado, página incompleta ou intenção pendente não avançam o valor.
+  O checkpoint de frescor e o resultado do ciclo são salvos no mesmo UPDATE atômico;
+  recibos individuais nunca avançam o frescor. Há proteção contra regressão do relógio.
+  O campo interno ReadThrough ignora o antigo DataThrough de venda, inclusive ao
+  recuperar spool/intenções anteriores; nenhum timestamp legado é reinterpretado.
 - Leituras existentes bem-sucedidas atualizam `erp_last_read_at`; nenhuma consulta
   ERP adicional. Conferência horária registra pending/repairing/ok.
 - Modos emitidos: idle (sem lote novo), delta (lote aceito), repair (reconferência
@@ -30,13 +34,20 @@ Implementado no worktree `sync/f5a-telemetria`, sem deploy/push/migração exter
 ## Validação
 
 `python scripts/tasks.py lint-backend`, `test-backend` e `build-backend`: aprovados
-no Windows. Os cinco pacotes envolvidos também passaram com `GOARCH=386`
-(230 testes), além da execução nativa amd64.
+no Windows após rebase sobre main (2193e83). O contrato compartilhado
+agentcontrol (incluindo sync.go e heartbeat-sync-v4) permanece igual ao da main.
+`bash tests/integration/sales-ingestion.sh`: aprovado em PostgreSQL descartável,
+sem rede/ERP real; inclui administração, ingestão e overview de 300 lojas
+(13,8 ms na última execução isolada, limite de 300 ms).
+Uma execução concorrente com compilações falhou em
+TestDeviceMaintenanceCancellationRollsBackPartialWork; a execução isolada completa
+passou, sem alterar manutenção ou seu teste. Ocorrência registrada, não corrigida aqui.
 Testes sintéticos: modos, omissão antes do primeiro ciclo, negociação/retirada,
 compatibilidade, limites/JSON exato, ciclo falho/cancelado, retomada, rotação,
-reinício e monotonicidade de data_through. Sem acesso ao ERP real.
+reinício, ciclo sem novidades avançando frescor, aceitação parcial e crash entre
+recibo/checkpoint congelando frescor, rejeição de timestamps legados e monotonicidade. Sem acesso ao ERP real.
 
 Leituras adicionais: spec principal §6; docs/data/README; resolver storetime;
 sessão de observação, coleta de inventário, cliente/transporte operacional,
 relógio/ciclo da origem, uso do spool, scripts de validação e testes vizinhos.
-F5B continua responsável por anunciar suporte na central; E16 pelo backfill.
+F5B integrada anuncia suporte na central; E16 continua responsável pelo backfill.

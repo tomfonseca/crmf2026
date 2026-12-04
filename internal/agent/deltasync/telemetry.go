@@ -15,11 +15,13 @@ type observedSource struct {
 	Source
 	now     func() time.Time
 	summary *agentcontrol.SyncTelemetry
+	readAt  string // Only reads in this cycle, never the previous persisted sample.
 }
 
 func (s *observedSource) read(err error) {
 	if err == nil {
-		s.summary.ERPLastReadAt = s.now().UTC().Format(time.RFC3339)
+		s.readAt = s.now().UTC().Format(time.RFC3339)
+		s.summary.ERPLastReadAt = s.readAt
 	}
 }
 func (s *observedSource) Clock(ctx context.Context) (string, error) {

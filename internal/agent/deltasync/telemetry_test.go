@@ -20,7 +20,7 @@ func TestCycleTelemetrySequenceRotationAndRestart(t *testing.T) {
 		t.Fatal(e)
 	}
 	s, e := r.Local.SyncTelemetry(t.Context())
-	if e != nil || s == nil || s.Mode != "delta" || s.Cycles != "p" || s.DataThrough != "2026-04-01T13:00:00Z" || s.ERPLastReadAt == "" || s.History != nil {
+	if e != nil || s == nil || s.Mode != "delta" || s.Cycles != "p" || s.DataThrough != stamp.Format(time.RFC3339) || s.ERPLastReadAt == "" || s.History != nil {
 		t.Fatalf("first: %+v %v", s, e)
 	}
 	if e = r.Run(t.Context(), true, 30*time.Second); e != nil {
@@ -40,7 +40,7 @@ func TestCycleTelemetrySequenceRotationAndRestart(t *testing.T) {
 		t.Fatal(e)
 	}
 	s, _ = r.Local.SyncTelemetry(t.Context())
-	if s.Mode != "repair" || s.Cycles != "par" || s.HourCheck == nil || s.DataThrough != "2026-04-01T13:00:00Z" {
+	if s.Mode != "repair" || s.Cycles != "par" || s.HourCheck == nil || s.DataThrough != stamp.Format(time.RFC3339) {
 		t.Fatalf("repair %+v", s)
 	}
 	expected := s.Cycles
@@ -99,7 +99,7 @@ func TestUnacceptedBatchNeverAdvancesDataThrough(t *testing.T) {
 				t.Fatal(e)
 			}
 			s, _ = r.Local.SyncTelemetry(t.Context())
-			if s.DataThrough == "" || s.Cycles != "fr" {
+			if s.DataThrough != "" || s.Cycles != "fr" {
 				t.Fatalf("recovered %+v", s)
 			}
 		})
@@ -114,7 +114,7 @@ func TestTelemetryUnknownsAndUnauthorized(t *testing.T) {
 		t.Fatal(e)
 	}
 	s, e := r.Local.SyncTelemetry(t.Context())
-	if e != nil || s.DataThrough != "" || s.History != nil || s.Mode == "initial" {
+	if e != nil || s.DataThrough == "" || s.History != nil || s.Mode == "initial" {
 		t.Fatalf("invented %+v %v", s, e)
 	}
 }

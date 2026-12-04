@@ -15,8 +15,9 @@ type ConfirmedHour struct {
 	Sum   rawsales.Checksum
 }
 type SyncState struct {
-	Telemetry   *agentcontrol.SyncTelemetry `json:",omitempty"`
-	DataThrough string                      `json:",omitempty"`
+	Telemetry *agentcontrol.SyncTelemetry `json:",omitempty"`
+	// ReadThrough deliberately ignores the old DataThrough sale-time checkpoint.
+	ReadThrough string `json:",omitempty"`
 	Watermark   int64
 	Day         string
 	StartDay    string
@@ -57,12 +58,11 @@ func (p HourPass) samePass(q HourPass) bool {
 // Finish confirms its original reference only on the last processed batch.
 // Day/Hour/Sum remain readable for pending batches produced before this fix.
 type SyncPatch struct {
-	DataThrough string `json:",omitempty"`
-	Day         string
-	Hour        *int
-	Sum         rawsales.Checksum
-	Pass        *HourPass `json:",omitempty"`
-	Finish      bool      `json:",omitempty"`
+	Day    string
+	Hour   *int
+	Sum    rawsales.Checksum
+	Pass   *HourPass `json:",omitempty"`
+	Finish bool      `json:",omitempty"`
 }
 
 // EnableSync is an additive, opt-in v1..v4 -> v5 migration under the spool lease.
@@ -198,11 +198,6 @@ func (s *Store) StageSync(ctx context.Context, id string, patch SyncPatch) error
 	if s.closed || s.uncertain || s.schema < 5 {
 		return ErrState
 	}
-	if patch.DataThrough != "" {
-		if _, e := time.Parse(time.RFC3339, patch.DataThrough); e != nil {
-			return ErrState
-		}
-	}
 	if patch.Finish && patch.Pass == nil || patch.Pass != nil && (!patch.Pass.Valid() || patch.Hour != nil) {
 		return ErrState
 	}
@@ -265,16 +260,6 @@ func (s *Store) ConfirmSync(ctx context.Context, id string) error {
 		return ErrState
 	}
 	st.Watermark = max(st.Watermark, found.Announcement.WatermarkTo)
-	if patch.DataThrough != "" {
-		next, e := time.Parse(time.RFC3339, patch.DataThrough)
-		if e != nil {
-			return ErrState
-		}
-		previous, _ := time.Parse(time.RFC3339, st.DataThrough)
-		if next.After(previous) {
-			st.DataThrough = patch.DataThrough
-		}
-	}
 	if patch.Pass != nil {
 		next := *patch.Pass
 		if !next.Valid() || st.Pass == nil || !st.Pass.samePass(next) || next.Day != found.Announcement.WindowFrom || next.ID <= found.Announcement.WatermarkFrom || next.ID > found.Announcement.WatermarkTo || next.Time < st.Pass.Time || (next.Time == st.Pass.Time && next.ID <= st.Pass.ID) {

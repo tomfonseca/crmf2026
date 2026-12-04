@@ -7,13 +7,13 @@ import (
 	"github.com/crmf/crmf/internal/shared/agentcontrol"
 )
 
-func TestDurableCycleWindowPreservesReceiptAuthority(t *testing.T) {
+func TestDurableCycleWindowDoesNotInventFreshness(t *testing.T) {
 	s, root, _ := transferLot(t)
 	ctx := t.Context()
 	if e := s.EnableSync(ctx, transferTarget()); e != nil {
 		t.Fatal(e)
 	}
-	summary := agentcontrol.SyncTelemetry{IntervalSeconds: 30, Mode: "idle", Cycles: "", DataThrough: "2099-01-01T00:00:00Z"}
+	summary := agentcontrol.SyncTelemetry{IntervalSeconds: 30, Mode: "idle", Cycles: ""}
 	expected := ""
 	for i := 0; i < 63; i++ {
 		outcome := "aprf"[i%4]

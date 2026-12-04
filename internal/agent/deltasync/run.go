@@ -13,7 +13,6 @@ import (
 	"github.com/crmf/crmf/internal/batchmeta"
 	"github.com/crmf/crmf/internal/shared/agentcontrol"
 	"github.com/crmf/crmf/internal/shared/rawsales"
-	"github.com/crmf/crmf/internal/storetime"
 )
 
 var ErrBlocked = errors.New("delta synchronization blocked; inspect local queue/status")
@@ -35,7 +34,7 @@ type Runner struct {
 	Overlap int64
 	// BatchLimit can lower (never increase) the hard limit for diagnostics/tests.
 	BatchLimit int
-	// Timezone resolves accepted sale timestamps using the existing pinned rules.
+	// Timezone resolves hourly check metadata using the existing pinned rules.
 	Timezone string
 	// SpoolVolume is a known drive unit only, never a directory or UNC path.
 	SpoolVolume string
@@ -69,8 +68,11 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 	original := r.Source
 	r.Source = observed
 	defer func() { r.Source = original }()
-	applied, repeated, repair := false, false, false
+	applied, repeated, repair, complete := false, false, false, false
 	defer func() {
+		if err == nil && ctx.Err() != nil {
+			err = ctx.Err()
+		}
 		finished := now()
 		ended := finished.UTC()
 		ms := max(int64(0), finished.Sub(started).Milliseconds())
@@ -86,12 +88,15 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 			summary.Mode = "repair"
 			repeated = true
 		}
-		if repeated {
+		if repeated || !complete {
 			outcome = 'r'
 		}
 		if err != nil {
 			summary.Mode = "blocked"
 			outcome = 'f'
+		}
+		if (outcome == 'a' || outcome == 'p') && observed.readAt != "" {
+			summary.DataThrough = observed.readAt
 		}
 		saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 		defer cancel()
@@ -114,6 +119,11 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 		}
 		return ok
 	}
+	recovering, e := r.Local.SyncNeedsRecovery(ctx)
+	if e != nil {
+		return e
+	}
+	repeated = recovering
 	report, e := r.Local.Inspect(ctx)
 	if e != nil {
 		return e
@@ -238,21 +248,6 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 			} else if i == len(batches)-1 {
 				p = patch
 			}
-			// A staged timestamp cannot advance the durable summary before ConfirmSync.
-			if parser, parseErr := storetime.New(r.Timezone); parseErr == nil {
-				var through time.Time
-				for _, row := range b.Rows {
-					if row.LocalTime != nil {
-						resolved, re := parser.Resolve(*row.LocalTime)
-						if re == nil && resolved.UTC.After(through) {
-							through = resolved.UTC
-						}
-					}
-				}
-				if !through.IsZero() {
-					p.DataThrough = through.Format(time.RFC3339)
-				}
-			}
 			if e = r.Local.StageSync(ctx, record.LocalID, p); e != nil {
 				return false, e
 			}
@@ -328,6 +323,7 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 	}
 	// An active pass takes priority even if the ERP date or checksum changed.
 	if st.Pass != nil {
+		repeated = true
 		done, e := resumePass(*st.Pass)
 		if e != nil || !done {
 			return e
@@ -424,6 +420,7 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 		return e
 	}
 	if first {
+		complete = !cycle.Delta.Truncated
 		return nil
 	} // Earlier history belongs to backfill, not bootstrap.
 	page := cycle.Delta
@@ -443,7 +440,11 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 		if e != nil || !done {
 			return e
 		}
-		if !page.Truncated || !canStart() {
+		if !page.Truncated {
+			complete = true
+			return nil
+		}
+		if !canStart() {
 			return nil
 		}
 		if page.MaxID <= cursor {
