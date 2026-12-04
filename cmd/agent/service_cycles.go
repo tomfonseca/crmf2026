@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"os"
+	"strconv"
 	"time"
 
 	"github.com/crmf/crmf/internal/agent/runlog"
@@ -60,6 +62,38 @@ func scheduledAgentCycles(ctx context.Context, ops interface {
 	serviceOperations
 	QueueInterval() time.Duration
 }, h agentcontrol.Heartbeat, logs eventLog, initial agentcontrol.Config) error {
+	if cold, ok := ops.(interface {
+		RunCold(context.Context, time.Duration, func(string))
+	}); ok {
+		coldCtx, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		pause := 30 * time.Second
+		if seconds, e := strconv.Atoi(os.Getenv("CRMF_HISTORY_PAUSE_SECONDS")); e == nil && seconds >= 1 && seconds <= 3600 {
+			pause = time.Duration(seconds) * time.Second
+		}
+		go func() {
+			defer close(done)
+			cold.RunCold(coldCtx, pause, func(reason string) {
+				event := runlog.ColdReadSendFailed
+				switch reason {
+				case "day_still_hot":
+					event = runlog.ColdDayHot
+				case "checksum_mismatch":
+					event = runlog.ColdChecksumMismatch
+				case "state":
+					event = runlog.ColdStateFailed
+				case "spool":
+					event = runlog.ColdSpoolFailed
+				case "read":
+					event = runlog.ColdReadFailed
+				case "send":
+					event = runlog.ColdSendFailed
+				}
+				_ = logs.Write(event)
+			})
+		}()
+		defer func() { stop(); <-done }()
+	}
 	beats := time.NewTicker(time.Duration(initial.HeartbeatInterval) * time.Second)
 	defer beats.Stop()
 	interval := ops.QueueInterval()

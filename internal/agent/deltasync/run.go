@@ -220,6 +220,9 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 			return false, e
 		}
 		for i, b := range batches {
+			if st.ColdDays[b.Day] {
+				return false, ErrPlan
+			}
 			if !canStart() || ctx.Err() != nil {
 				return false, ctx.Err()
 			}
@@ -285,7 +288,10 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 	}
 	completed := map[hourKey]bool{}
 	resumePass := func(pass spool.HourPass) (bool, error) {
-		if st.StartDay != "" && !first {
+		if st.ColdDays[pass.Day] {
+			return false, ErrPlan
+		}
+		if st.StartDay != "" && !first && pass.Reference.Count > 0 {
 			repair = true
 		}
 		setHourCheck(&summary, r.Timezone, pass.Day, pass.Hour, "repairing")
@@ -341,6 +347,9 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 		}
 	}
 	reconcile := func(sum source.DaySum) (bool, error) {
+		if st.ColdDays[sum.Day] {
+			return false, ErrPlan
+		}
 		setHourCheck(&summary, r.Timezone, sum.Day, 23, "pending")
 		current, e := r.Local.SyncState(ctx)
 		if e != nil {
@@ -386,6 +395,9 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 	// D0/D-1. Otherwise a midnight rollover could hide a changed sent prefix.
 	var verifyDays []string
 	for verifyDay, flags := range st.Verify {
+		if flags != ([24]bool{}) && st.ColdDays[verifyDay] {
+			return ErrPlan
+		}
 		if flags != ([24]bool{}) && verifyDay != day && (st.Day == day || verifyDay != PreviousDay(day)) {
 			verifyDays = append(verifyDays, verifyDay)
 		}
@@ -422,10 +434,29 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 		if e = r.Local.SaveSyncObservation(ctx, day, nil); e != nil {
 			return e
 		}
+		if e = r.Local.MarkPreviousReady(ctx); e != nil {
+			return e
+		}
 	}
 	done, e := reconcile(cycle.Today)
 	if e != nil || !done {
 		return e
+	}
+	if !first && st.Day == day && !st.PreviousReady {
+		sums, e := r.Source.DaySums(ctx, []string{PreviousDay(day)})
+		if e != nil {
+			return e
+		}
+		if len(sums) != 1 {
+			return ErrPlan
+		}
+		done, e := reconcile(sums[0])
+		if e != nil || !done {
+			return e
+		}
+		if e = r.Local.MarkPreviousReady(ctx); e != nil {
+			return e
+		}
 	}
 	if first || resetDelta {
 		complete = true
@@ -440,7 +471,7 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 				return ErrPlan
 			}
 			rowDay := (*row.LocalTime)[:10]
-			if !seen[*row.Movement] && rowDay >= st.StartDay && rowDay <= day {
+			if !seen[*row.Movement] && !st.ColdDays[rowDay] && rowDay >= st.StartDay && rowDay <= day {
 				rows = append(rows, row)
 			}
 		}

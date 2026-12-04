@@ -57,6 +57,13 @@ const (
 	HeartbeatStarted
 	HeartbeatOK
 	HeartbeatFailed
+	ColdStateFailed
+	ColdSpoolFailed
+	ColdReadFailed
+	ColdSendFailed
+	ColdReadSendFailed
+	ColdDayHot
+	ColdChecksumMismatch
 )
 
 func eventName(e Event) (string, string) {
@@ -97,6 +104,20 @@ func eventName(e Event) (string, string) {
 		return "heartbeat_ok", "INFO"
 	case HeartbeatFailed:
 		return "heartbeat_failed", "ERROR"
+	case ColdStateFailed:
+		return "cold_failed_state", "ERROR"
+	case ColdSpoolFailed:
+		return "cold_failed_spool", "ERROR"
+	case ColdReadFailed:
+		return "cold_failed_read", "ERROR"
+	case ColdSendFailed:
+		return "cold_failed_send", "ERROR"
+	case ColdReadSendFailed:
+		return "cold_failed_read_or_send", "ERROR"
+	case ColdDayHot:
+		return "cold_failed_day_still_hot", "WARN"
+	case ColdChecksumMismatch:
+		return "cold_failed_checksum_mismatch", "ERROR"
 	default:
 		return "", ""
 	}

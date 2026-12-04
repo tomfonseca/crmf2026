@@ -140,6 +140,11 @@ func (s *Store) Transfer(ctx context.Context, id, action, track, connector strin
 // behavior when unarmed. Any uncertain attempt stops. No POST/PUT replay,
 // implicit enrollment recovery, open-ended capture or source deletion.
 func (s *Store) QueueOnce(ctx context.Context, roots *x509.CertPool) error {
+	release, ge := s.erpGate.Hot(ctx)
+	if ge != nil {
+		return ge
+	}
+	defer release()
 	armed, e := s.hasCycle()
 	if e != nil {
 		return e

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"time"
 
 	"github.com/crmf/crmf/internal/agent/managed"
@@ -185,11 +186,14 @@ func serviceStartFailure(code uint32, step string, cause error) uint32 {
 
 // bestEffortLog never fails the service; the first write error is reported once.
 type bestEffortLog struct {
+	mu     sync.Mutex
 	l      *runlog.Log
 	warned bool
 }
 
 func (b *bestEffortLog) Write(event runlog.Event) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if event == runlog.CycleFailed {
 		applicationFailure(100, "Agente CRMF: falha na etapa ciclo; nova tentativa agendada, salvo estado que exige inspeção.")
 	}
@@ -207,6 +211,8 @@ func (b *bestEffortLog) Write(event runlog.Event) error {
 }
 
 func (b *bestEffortLog) Close() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if b.l != nil {
 		_ = b.l.Close()
 	}

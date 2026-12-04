@@ -19,7 +19,9 @@ type SyncState struct {
 	// ReadThrough deliberately ignores the old DataThrough sale-time checkpoint.
 	ReadThrough string `json:",omitempty"`
 	// DeltaInitialized distinguishes a genuinely empty source from legacy zero cursors.
-	DeltaInitialized bool `json:",omitempty"`
+	DeltaInitialized bool            `json:",omitempty"`
+	ColdDays         map[string]bool `json:",omitempty"`
+	PreviousReady    bool            `json:",omitempty"`
 	Watermark        int64
 	Day              string
 	StartDay         string

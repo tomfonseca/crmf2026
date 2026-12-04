@@ -40,7 +40,7 @@ func (s *Store) AcknowledgeSyncHour(ctx context.Context, day string, hour int, s
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st, e := s.syncState(ctx)
-	if e != nil || hour < 0 || hour > 23 {
+	if e != nil || hour < 0 || hour > 23 || st.ColdDays[day] {
 		return ErrState
 	}
 	flags := st.Verify[day]
@@ -62,7 +62,7 @@ func (s *Store) BeginSyncHour(ctx context.Context, pass HourPass) (HourPass, err
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st, e := s.syncState(ctx)
-	if e != nil || s.schema < 5 || !pass.Valid() || pass.Time != "" || pass.ID != 0 {
+	if e != nil || s.schema < 5 || !pass.Valid() || pass.Time != "" || pass.ID != 0 || st.ColdDays[pass.Day] {
 		return HourPass{}, ErrState
 	}
 	if st.Pass != nil {

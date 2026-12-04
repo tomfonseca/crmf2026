@@ -30,6 +30,10 @@ func (s *Store) sampleHeartbeat(ctx context.Context, h *agentcontrol.Heartbeat, 
 		summary = *saved
 	}
 	summary.IntervalSeconds = int(interval / time.Second)
+	summary.History = s.historySummary
+	if s.historyInitial && summary.Mode != "blocked" {
+		summary.Mode = "initial"
+	}
 	if s.syncBlocked != "" {
 		summary.Mode = "blocked"
 	}

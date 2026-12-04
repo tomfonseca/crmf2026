@@ -222,7 +222,7 @@ func open(ctx context.Context, root string, store int32, create, readOnly bool) 
 	if db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&journal) != nil || journal != "delete" {
 		return nil, ErrState
 	}
-	if db.QueryRowContext(ctx, "SELECT version,source_store,format FROM identity").Scan(&version, &gotStore, &format) != nil || (version != 1 && version != 2 && version != 3 && version != 4 && version != 5) || int32(gotStore) != store || format != Format {
+	if db.QueryRowContext(ctx, "SELECT version,source_store,format FROM identity").Scan(&version, &gotStore, &format) != nil || (version != 1 && version != 2 && version != 3 && version != 4 && version != 5 && version != 6) || int32(gotStore) != store || format != Format {
 		return nil, ErrState
 	}
 	s.schema = version
