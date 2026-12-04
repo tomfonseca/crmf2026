@@ -212,7 +212,7 @@ func (s *Store) ReadHistoryPart(ctx context.Context, day string, part int) (Hist
 		return HistoryPart{}, ErrState
 	}
 	p.Announcement, e = batchmeta.Decode(strings.NewReader(data))
-	if e != nil || p.Announcement.Version != 3 || p.Announcement.WindowFrom != day || p.Announcement.Part != part || p.Attempts < 0 || p.Attempts > 20 || p.Received && p.Attempts == 0 {
+	if e != nil || p.Announcement.Version != 3 || p.Announcement.WindowFrom != day || p.Announcement.Part != part || p.Attempts < 0 || p.Received && p.Attempts == 0 {
 		return HistoryPart{}, ErrState
 	}
 	sum := sha256.Sum256(p.Body)
@@ -224,7 +224,12 @@ func (s *Store) ReadHistoryPart(ctx context.Context, day string, part int) (Hist
 func (s *Store) AttemptHistory(ctx context.Context, day string, part int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	result, e := s.db.ExecContext(ctx, "UPDATE history_parts SET attempts=attempts+1 WHERE day=? AND part=? AND received=0 AND attempts<20", day, part)
+	if s.closed || s.uncertain || s.schema < 6 {
+		return ErrState
+	}
+	// Diagnostic counter only: saturate within x86 int range, never eligibility.
+	// Existing v6 parts at the former limit (20) need no destructive migration.
+	result, e := s.db.ExecContext(ctx, "UPDATE history_parts SET attempts=min(attempts+1,2147483647) WHERE day=? AND part=? AND received=0", day, part)
 	if e != nil {
 		return ErrState
 	}

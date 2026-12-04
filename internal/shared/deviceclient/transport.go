@@ -86,7 +86,7 @@ func (w *wire) Do(req *http.Request) (*http.Response, error) {
 	return w.finish(ctx, outgoing, func(status int, data []byte) bool { return validResponse(u.Path, status, data) })
 }
 
-func (w *wire) finish(ctx context.Context, outgoing *http.Request, check func(int, []byte) bool) (*http.Response, error) {
+func (w *wire) finish(ctx context.Context, outgoing *http.Request, check func(int, []byte) bool) (_ *http.Response, err error) {
 	raw, e := w.http.Do(outgoing)
 	if e != nil {
 		if outgoing.URL.Path == "/v1/batches/inline" && w.life.Err() == nil {
@@ -95,6 +95,11 @@ func (w *wire) finish(ctx context.Context, outgoing *http.Request, check func(in
 		return nil, ErrUnavailable
 	}
 	defer func() { _ = raw.Body.Close() }()
+	defer func() {
+		if err != nil {
+			err = httpFailure{raw.StatusCode, err}
+		}
+	}()
 	if raw.StatusCode == 401 && w.onUnauthorized != nil {
 		w.onUnauthorized()
 	}

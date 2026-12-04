@@ -32,7 +32,10 @@ CRMF** abre a mesma configuração no console (pede o UAC) para tentar de novo.
   para preservar rollback. Diretórios existentes inseguros/parciais não são adotados.
   O JSONL registra início e resultado de ciclo; o resultado inclui `duration_ms`.
   Eventos de Aplicação 100/101 indicam falha de ciclo/heartbeat, e 102 identifica a
-  etapa que interrompeu a execução para inspeção, sem texto do ERP.
+  etapa que interrompeu a execução para inspeção, sem texto do ERP. O evento 104
+  registra falhas cold. Eventos 101/104 incluem etapa e motivo fixos (`http_404`,
+  `day_still_hot`, `checksum_mismatch`, etc.), nunca corpo HTTP ou erro do ERP;
+  o mesmo par etapa/motivo gera no máximo um evento a cada 15 min por processo.
 - `agent setup` (`cmd/agent/setup.go`), rodado pelo MSI como SYSTEM:
   1. se o serviço já está rodando, não faz nada;
   2. se já existe `C:\ProgramData\CRMF`, retoma: pareado → só inicia o serviço;
@@ -48,10 +51,10 @@ CRMF** abre a mesma configuração no console (pede o UAC) para tentar de novo.
 ## Gerar o MSI (Windows)
 
 ```
-python scripts/tasks.py installer  # versão 0.3.2, x64 e x86; não instala
+python scripts/tasks.py installer  # versão 0.4.2, x64 e x86; não instala
 # Para outra versão:
-python scripts/build_simple_installer.py --version 0.3.2
-python scripts/build_simple_installer.py --version 0.3.2 --architecture 386
+python scripts/build_simple_installer.py --version 0.4.2
+python scripts/build_simple_installer.py --version 0.4.2 --architecture 386
 ```
 
 Saída em `dist/`. `--origin` troca a central (padrão `https://api.crmfarma.app.br`).

@@ -51,6 +51,11 @@ def bundle(commit, output):
     spec = importlib.util.spec_from_file_location("receiver", Path(__file__).resolve().parents[1] / "deploy/vps/receive-release.py")
     receiver = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(receiver)
+    route_spec = importlib.util.spec_from_file_location("device_routes", Path(__file__).with_name("device_routes.py"))
+    routes = importlib.util.module_from_spec(route_spec)
+    route_spec.loader.exec_module(routes)
+    routes.validate(adapted)
+    routes.validate_pipeline()
     public = sorted(receiver.upstreams(adapted))
     if not public:
         raise ValueError("Public upstream inventory required")

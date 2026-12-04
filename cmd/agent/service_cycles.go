@@ -29,6 +29,7 @@ func presenceCycleResult(ctx context.Context, ops serviceOperations, h agentcont
 	event := runlog.HeartbeatOK
 	if e != nil {
 		event = runlog.HeartbeatFailed
+		reportFailure(logs, "heartbeat", heartbeatReason(e))
 	}
 	if le := logs.Write(event); le != nil {
 		return agentcontrol.Config{}, le
@@ -74,7 +75,12 @@ func scheduledAgentCycles(ctx context.Context, ops interface {
 		go func() {
 			defer close(done)
 			cold.RunCold(coldCtx, pause, func(reason string) {
+				stage, detail := coldFailure(reason)
+				reportFailure(logs, stage, detail)
 				event := runlog.ColdReadSendFailed
+				if stage == "cold_send" {
+					reason = "send"
+				}
 				switch reason {
 				case "day_still_hot":
 					event = runlog.ColdDayHot

@@ -186,9 +186,14 @@ func serviceStartFailure(code uint32, step string, cause error) uint32 {
 
 // bestEffortLog never fails the service; the first write error is reported once.
 type bestEffortLog struct {
-	mu     sync.Mutex
-	l      *runlog.Log
-	warned bool
+	mu       sync.Mutex
+	l        *runlog.Log
+	warned   bool
+	failures failureLimiter
+}
+
+func (b *bestEffortLog) Failure(stage, reason string) {
+	b.failures.report(stage, reason, time.Now(), applicationFailure)
 }
 
 func (b *bestEffortLog) Write(event runlog.Event) error {
@@ -196,9 +201,6 @@ func (b *bestEffortLog) Write(event runlog.Event) error {
 	defer b.mu.Unlock()
 	if event == runlog.CycleFailed {
 		applicationFailure(100, "Agente CRMF: falha na etapa ciclo; nova tentativa agendada, salvo estado que exige inspeção.")
-	}
-	if event == runlog.HeartbeatFailed {
-		applicationFailure(101, "Agente CRMF: falha na etapa heartbeat; presença não confirmada.")
 	}
 	if b.l == nil {
 		return nil

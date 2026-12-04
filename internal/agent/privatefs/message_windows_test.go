@@ -28,7 +28,7 @@ func TestEventCreateRendersAllAgentEventIDs(t *testing.T) {
 		t.Fatal(e)
 	}
 	args := [1]*uint16{message}
-	for _, id := range []uint32{1, 10, 11, 13, 14, 15, 16, 17, 100, 101, 102, 103} {
+	for _, id := range []uint32{1, 10, 11, 13, 14, 15, 16, 17, 100, 101, 102, 103, 104} {
 		buf := make([]uint16, 2048)
 		// #nosec G103 -- FormatMessage ARGUMENT_ARRAY expects native pointers to UTF16 strings.
 		_, e = windows.FormatMessage(windows.FORMAT_MESSAGE_FROM_HMODULE|windows.FORMAT_MESSAGE_ARGUMENT_ARRAY, uintptr(module), id, 0, buf, (*byte)(unsafe.Pointer(&args[0])))

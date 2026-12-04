@@ -3,6 +3,7 @@ package managed
 import (
 	"context"
 	"errors"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"time"
@@ -25,6 +26,7 @@ func (o *ObservationSession) RunCold(ctx context.Context, pause time.Duration, r
 	if pause <= 0 {
 		pause = 30 * time.Second
 	}
+	var failures int
 	for {
 		reason := o.coldStep(ctx)
 		if ctx.Err() != nil {
@@ -35,7 +37,10 @@ func (o *ObservationSession) RunCold(ctx context.Context, pause time.Duration, r
 		}
 		delay := pause
 		if reason != "" {
-			delay = max(pause, time.Minute)
+			failures = min(failures+1, 7)
+			delay = coldRetryDelay(failures, rand.Float64())
+		} else {
+			failures = 0
 		}
 		timer := time.NewTimer(delay)
 		select {
@@ -108,7 +113,7 @@ func (o *ObservationSession) coldStep(ctx context.Context) (reason string) {
 	}
 	client, e := deviceclient.NewRaw(s.deviceConfig(o.roots), o.identity)
 	if e != nil {
-		return "send"
+		return "send:" + deviceclient.FailureReason(e)
 	}
 	defer client.Close()
 	// Clock sampling is itself a cold ERP read, and therefore uses the gate.
@@ -196,6 +201,9 @@ func (o *ObservationSession) coldStep(ctx context.Context) (reason string) {
 		}
 	}
 	if e != nil {
+		if errors.Is(e, history.ErrInvalid) {
+			return "invalid"
+		}
 		if errors.Is(e, history.ErrDayHot) {
 			return "day_still_hot"
 		}
@@ -208,7 +216,7 @@ func (o *ObservationSession) coldStep(ctx context.Context) (reason string) {
 		if errors.Is(e, source.ErrCapture) || errors.Is(e, source.ErrConnection) {
 			return "read"
 		}
-		return "send"
+		return "send:" + deviceclient.FailureReason(e)
 	}
 	return ""
 }
