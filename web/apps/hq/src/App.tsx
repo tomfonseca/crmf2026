@@ -14,6 +14,10 @@ import { createBatchClient } from "./batches-client";
 import { QGPreview } from "./QGPreview";
 import { createDeviceSyncClient } from "./device-sync-client";
 
+const DesignReference = import.meta.env.DEV
+  ? lazy(() => import("@crmf/ui/design"))
+  : null;
+
 const DeviceDevelopmentPreview = import.meta.env.DEV
   ? lazy(() => import("./DeviceDevelopmentPreview"))
   : null;
@@ -39,6 +43,12 @@ export function App() {
   const [epoch, setEpoch] = useState(0);
   const [theme, toggleTheme] = useAuthTheme();
   const expire = useCallback(() => setEpoch((value) => value + 1), []);
+  if (DesignReference && window.location.pathname === "/__design")
+    return (
+      <Suspense fallback={<p>Carregando…</p>}>
+        <DesignReference />
+      </Suspense>
+    );
   if (
     DeviceDevelopmentPreview &&
     window.location.pathname === "/__devices-design"

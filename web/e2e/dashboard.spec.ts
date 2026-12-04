@@ -17,6 +17,15 @@ test("desktop: local charts, store filters, navigation, CSV and no backend reque
     page.getByRole("heading", { name: "Meu desempenho" }),
   ).toBeVisible();
   await expect(page.locator(".chart svg").first()).toBeVisible();
+  await expect(page.locator(".dashboard")).toHaveAttribute(
+    "data-theme",
+    "light",
+  );
+  await page.getByRole("button", { name: "Usar tema escuro" }).click();
+  await expect(page.locator(".dashboard")).toHaveAttribute(
+    "data-theme",
+    "dark",
+  );
   await page.screenshot({
     path: info.outputPath("desempenho-dark.png"),
     fullPage: true,
@@ -117,6 +126,15 @@ test("mobile 360px: responsive shell, keyboard dismissal, light theme and altern
   await expect(
     page.getByRole("button", { name: "Minhas lojas", exact: true }),
   ).toBeFocused();
+  await expect(page.locator(".dashboard")).toHaveAttribute(
+    "data-theme",
+    "light",
+  );
+  await page.getByRole("button", { name: "Usar tema escuro" }).click();
+  await expect(page.locator(".dashboard")).toHaveAttribute(
+    "data-theme",
+    "dark",
+  );
   await page.getByRole("button", { name: "Usar tema claro" }).click();
   await page.getByText("Ver distribuição em tabela", { exact: true }).click();
   await expect(

@@ -102,6 +102,33 @@
     gap: 4px;
   }
 }
+.live-store-icon {
+  display: none;
+}
+@media (max-width: 759px) {
+  .live-store {
+    position: relative;
+    display: block;
+    width: 44px;
+    height: 44px;
+  }
+  .live-store-icon {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+  }
+  .live-store select {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    width: 44px;
+    max-width: 44px;
+  }
+  .live-store:focus-within {
+    outline: 2px solid var(--ds-accent);
+  }
+}
 @media (max-width: 380px) {
   .live-store select {
     max-width: 120px;

@@ -7,18 +7,18 @@ import {
   type ReactNode,
 } from "react";
 import { Link, Outlet, useLocation } from "@tanstack/react-router";
-import { Badge, Icon } from "@crmf/ui";
+import { Badge, Icon, MobileBrand } from "@crmf/ui";
 import { useFilters } from "./filters";
 import { scenarios, stores, type Scenario } from "./demo/data";
-const ThemeContext = createContext<"dark" | "light">("dark");
+const ThemeContext = createContext<"dark" | "light">("light");
 export const useTheme = () => useContext(ThemeContext);
 function initialTheme(): "dark" | "light" {
   try {
-    return localStorage.getItem("crmf-demo-theme") === "light"
-      ? "light"
-      : "dark";
+    return localStorage.getItem("crmf-demo-theme") === "dark"
+      ? "dark"
+      : "light";
   } catch {
-    return "dark";
+    return "light";
   }
 }
 function Popup({
@@ -105,7 +105,11 @@ export function DashboardShell() {
   const { filters, update } = useFilters();
   const location = useLocation();
   const [theme, setTheme] = useState(initialTheme);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(
+    () =>
+      window.matchMedia?.("(min-width:992px) and (max-width:1279px)").matches ??
+      false,
+  );
   const [mobileOpen, setMobileOpen] = useState(false);
   const [popup, setPopup] = useState<
     "stores" | "user" | "notifications" | null
@@ -276,6 +280,7 @@ export function DashboardShell() {
             >
               <Icon name="menu" />
             </button>
+            <MobileBrand />
             <div className="shell-search" ref={searchRef}>
               <label className="sr-only" htmlFor="shell-search">
                 Buscar páginas
@@ -468,7 +473,7 @@ export function DashboardShell() {
             >
               Documentação
             </button>
-            <span>© 2026 CRM Farma · prévia visual</span>
+            <span>© 2026 CRM Farma · v0.0.0 · prévia visual</span>
           </footer>
         </div>
         {dialog && (

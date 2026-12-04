@@ -40,7 +40,7 @@ function base(theme: Props["theme"]): EChartsOption {
     animation: false,
     color: palette,
     textStyle: {
-      fontFamily: "system-ui, sans-serif",
+      fontFamily: "Inter, sans-serif",
       color: theme === "dark" ? "#a3a3a3" : "#737373",
     },
     aria: { enabled: true },
@@ -54,7 +54,7 @@ export function LineChart({
   theme,
   formattedValues,
 }: Props) {
-  const color = theme === "dark" ? "#2dd4bf" : "#0f766e";
+  const color = "#066fd1";
   return (
     <Chart
       label={label}
@@ -117,9 +117,9 @@ export function BarChart({ data, label, currency = true, theme }: Props) {
         series: [
           {
             type: "bar",
-            data: data.map((p, i) => ({
+            data: data.map((p) => ({
               value: p.value,
-              itemStyle: { color: palette[i % palette.length] },
+              itemStyle: { color: "#066fd1" },
             })),
           },
         ],

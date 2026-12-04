@@ -5,7 +5,7 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { AuthFailure, useScope } from "@crmf/auth";
-import { Badge, Icon } from "@crmf/ui";
+import { Badge, Icon, MobileBrand, Notifications } from "@crmf/ui";
 import { type DashClient, dashError } from "./live-client";
 import {
   civilTodayUTC,
@@ -104,7 +104,10 @@ function Workspace({
     [filterError, setFilterError] = useState("");
   const [collapsed, setCollapsed] = useState(() => {
     try {
-      return localStorage.getItem("crmf.dash.sidebar") === "collapsed";
+      const stored = localStorage.getItem("crmf.dash.sidebar");
+      return stored
+        ? stored === "collapsed"
+        : matchMedia("(min-width:992px) and (max-width:1279px)").matches;
     } catch {
       return false;
     }
@@ -346,6 +349,7 @@ function Workspace({
               href={p.path}
               className={`nav-link ${path === p.path ? "is-active" : ""}`}
               aria-label={p.menu}
+              title={collapsed ? p.menu : undefined}
               aria-current={path === p.path ? "page" : undefined}
               onClick={(e) => {
                 e.preventDefault();
@@ -389,6 +393,7 @@ function Workspace({
           >
             <Icon name="menu" />
           </button>
+          <MobileBrand />
           <div className="shell-search">
             <label className="sr-only" htmlFor="live-search">
               Buscar páginas
@@ -437,8 +442,12 @@ function Workspace({
             >
               <Icon name={theme === "dark" ? "sun" : "moon"} />
             </button>
+            <Notifications />
             {!isUsers && (
               <label className="live-store">
+                <span className="live-store-icon">
+                  <Icon name="store" />
+                </span>
                 <span className="sr-only">Loja</span>
                 <select
                   aria-label="Loja"
@@ -681,6 +690,10 @@ function Workspace({
             </>
           )}
         </main>
+        <footer className="footer">
+          <span>CRM Farma</span>
+          <span>v0.0.0</span>
+        </footer>
       </div>
       {help && (
         <dialog

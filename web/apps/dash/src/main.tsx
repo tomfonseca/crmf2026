@@ -10,14 +10,21 @@ const Demo =
         import("./App").then((module) => ({ default: module.App })),
       )
     : null;
+const DesignReference = import.meta.env.DEV
+  ? React.lazy(() => import("@crmf/ui/design"))
+  : null;
 const root = document.getElementById("root");
 if (!root) throw new Error("Root element missing");
 ReactDOM.createRoot(root).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
-      {Demo &&
-      window.location.pathname !== "/login" &&
-      !window.location.pathname.startsWith("/login/") ? (
+      {DesignReference && window.location.pathname === "/__design" ? (
+        <React.Suspense fallback={<p>Carregando…</p>}>
+          <DesignReference />
+        </React.Suspense>
+      ) : Demo &&
+        window.location.pathname !== "/login" &&
+        !window.location.pathname.startsWith("/login/") ? (
         <React.Suspense
           fallback={<p role="status">Preparando demonstração…</p>}
         >

@@ -147,11 +147,11 @@
   flex-direction: column;
 }
 .qg-topbar {
-  min-height: 56px;
+  height: var(--ds-header-h);
   display: flex;
   gap: 12px;
   align-items: center;
-  padding: 8px 24px;
+  padding: 0 24px;
   border-bottom: 1px solid var(--ds-border);
   background: var(--ds-surface);
   position: relative;
@@ -634,8 +634,18 @@
   color: var(--ds-muted);
 }
 @media (min-width: 992px) and (max-width: 1279px) {
+  .qg-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1280px) {
+  .qg-kpis {
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  }
+}
+@media (min-width: 960px) {
   .qg-two {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 991px) {
@@ -674,19 +684,24 @@
   .qg-global-search {
     display: none;
   }
-  .qg-two {
-    grid-template-columns: 1fr;
-  }
   .qg-shell .hq-heading h2 {
     font-size: 20px;
   }
 }
+@media (max-width: 959px) {
+  .qg-two {
+    grid-template-columns: 1fr;
+  }
+}
 @media (max-width: 759px) {
+  .qg-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .qg-content {
     padding: 16px;
   }
   .qg-topbar {
-    padding: 8px 12px;
+    padding: 0 12px;
     gap: 6px;
   }
   .qg-top-actions {
@@ -742,18 +757,18 @@
 }
 [data-theme="dark"] .qg-banner.warn,
 [data-theme="dark"] .qg-pill.warn {
-  background: #382d18;
-  color: #e9bc68;
+  background: var(--ds-warn-bg);
+  color: var(--ds-warn);
 }
 [data-theme="dark"] .qg-banner.danger,
 [data-theme="dark"] .qg-pill.danger {
-  background: #3c2222;
-  color: #f49c9c;
+  background: var(--ds-danger-bg);
+  color: var(--ds-danger);
 }
 [data-theme="dark"] .qg-banner.ok,
 [data-theme="dark"] .qg-pill.ok {
-  background: #193222;
-  color: #87d09a;
+  background: var(--ds-ok-bg);
+  color: var(--ds-ok);
 }
 
 .qg-shell .panel.qg-card {
@@ -779,33 +794,6 @@
   color: white;
 }
 
-.auth-app:has(.qg-shell) {
-  --ds-accent: #066fd1;
-  --ds-accent-bg: #e6f0fa;
-  --ds-accent-text: #0559a8;
-  --ds-text: #404040;
-  --ds-muted: #737373;
-  --ds-page: #fafafa;
-  --ds-surface: #ffffff;
-  --ds-border: #e5e5e5;
-  --ds-radius: 6px;
-  font-family:
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
-}
-.auth-app[data-theme="dark"]:has(.qg-shell) {
-  --ds-accent: #4a9eff;
-  --ds-accent-bg: #152d45;
-  --ds-accent-text: #9cc2ea;
-  --ds-text: #e5e5e5;
-  --ds-muted: #a3a3a3;
-  --ds-page: #141414;
-  --ds-surface: #1c1c1c;
-  --ds-border: #383838;
-}
 .qg-shell .hq-table-wrap table[data-columns="2"] {
   min-width: 0;
 }

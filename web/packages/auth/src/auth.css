@@ -1,18 +1,9 @@
+@import "@crmf/ui/styles.css";
+
 body:has(.auth-app) {
   margin: 0;
 }
 .auth-app {
-  --ds-page: #fafafa;
-  --ds-surface: #fff;
-  --ds-border: #e5e5e5;
-  --ds-text: #404040;
-  --ds-muted: #737373;
-  --ds-input-border: #d4d4d4;
-  --ds-accent: #066fd1;
-  --ds-accent-on: #fff;
-  --ds-accent-text: #0559a8;
-  --ds-danger: #b02a2a;
-  --ds-radius: 6px;
   --auth-chip: #f5f5f5;
   --auth-logo: #171717;
   --auth-cover: #dbe8f7;
@@ -31,7 +22,8 @@ body:has(.auth-app) {
   background: var(--ds-page);
   color: var(--ds-text);
   font:
-    400 14px/20px system-ui,
+    400 14px/20px "Inter",
+    system-ui,
     -apple-system,
     BlinkMacSystemFont,
     "Segoe UI",
@@ -40,14 +32,6 @@ body:has(.auth-app) {
     sans-serif;
 }
 .auth-app[data-theme="dark"] {
-  --ds-page: #171717;
-  --ds-surface: #262626;
-  --ds-border: #404040;
-  --ds-text: #e5e5e5;
-  --ds-muted: #a3a3a3;
-  --ds-input-border: #525252;
-  --ds-accent-text: #6aa9ec;
-  --ds-danger: #ec7a7a;
   --auth-chip: #333;
   --auth-logo: #fafafa;
   --auth-cover: #10233a;

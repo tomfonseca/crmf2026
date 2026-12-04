@@ -69,12 +69,16 @@ test("routes preserve filters and store selection changes the URL", async () => 
 });
 test("theme switching is persisted and sidebar can collapse", async () => {
   await open();
-  fireEvent.click(screen.getByRole("button", { name: "Usar tema claro" }));
   expect(document.querySelector(".dashboard")).toHaveAttribute(
     "data-theme",
     "light",
   );
-  expect(localStorage.getItem("crmf-demo-theme")).toBe("light");
+  fireEvent.click(screen.getByRole("button", { name: "Usar tema escuro" }));
+  expect(document.querySelector(".dashboard")).toHaveAttribute(
+    "data-theme",
+    "dark",
+  );
+  expect(localStorage.getItem("crmf-demo-theme")).toBe("dark");
   fireEvent.click(
     screen.getByRole("button", { name: "Recolher menu lateral" }),
   );

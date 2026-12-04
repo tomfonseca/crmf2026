@@ -187,7 +187,7 @@ test("Planos matches reference composition, dialogs and draft protection", async
   await page.getByRole("button", { name: "Tema escuro", exact: true }).click();
   await expect(page.locator(".plans-form-card").first()).toHaveCSS(
     "background-color",
-    "rgb(28, 28, 28)",
+    "rgb(38, 38, 38)",
   );
   await page.screenshot({
     path: "test-results/plans-reference-create-dark.png",
