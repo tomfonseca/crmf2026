@@ -232,8 +232,8 @@ func TestHQNetworkQueueProvisionRetryAndAuthorization(t *testing.T) {
 		t.Fatal("stale retry accepted")
 	}
 	ready := wait(appcontract.Ready)
-	if ready.Id != id || ready.Generation != 2 || ready.SchemaVersion != 4 {
-		t.Fatal("retry created a different network")
+	if ready.Id != id || ready.Generation != 2 || ready.SchemaVersion != 5 {
+		t.Fatalf("retry identity/version: got ID=%s generation=%d version=%d; want ID=%s generation=2 version=5", ready.Id, ready.Generation, ready.SchemaVersion, id)
 	}
 	var actor uuid.UUID
 	if err := f.admin.QueryRow(ctx, "SELECT actor_user_id FROM core.audit_log WHERE tenant_id=$1 AND action='tenant.provision_ready' ORDER BY id DESC LIMIT 1", id).Scan(&actor); err != nil || actor != f.user {

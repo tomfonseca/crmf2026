@@ -168,8 +168,8 @@ func TestTenantProvisioningAndDatabaseIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal("provision B", err)
 	}
-	if a.ID == b.ID || a.SchemaVersion != 4 || b.SchemaVersion != 4 {
-		t.Fatal("incorrect provisioned identity/version")
+	if a.ID == b.ID || a.SchemaVersion != 5 || b.SchemaVersion != 5 {
+		t.Fatalf("incorrect provisioned identity/version: A=%s version=%d, B=%s version=%d; want distinct IDs at version 5", a.ID, a.SchemaVersion, b.ID, b.SchemaVersion)
 	}
 	secret, err := files.Get(ctx, a.ID, aIn.Slug, "")
 	if err != nil {
