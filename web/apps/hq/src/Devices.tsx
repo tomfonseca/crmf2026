@@ -1,313 +1,421 @@
 import { useEffect, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Heading, NetworkCard } from "./NetworkPresentation";
-import { deviceMessage, type DeviceClient } from "./device-client";
-import { StoreFailure, type HQStore, type StoreClient } from "./stores-client";
+import { NetworkFailure, type NetworkClient } from "./networks-client";
+import { StoreFailure } from "./stores-client";
+import {
+  type DeviceSyncClient,
+  type DeviceFilter,
+  syncLabels,
+  duration,
+  relative,
+} from "./device-sync-client";
+import { useDevicePolling } from "./useDevicePolling";
 import "./devices.css";
-import { DeviceSetupPanel } from "./DeviceSetupPanel";
 
-// Initial release: registration lookup only, one store and one bounded page.
+export const deviceNetworkKey = "crmf.device.network";
 export function Devices({
-  stores,
+  networks,
   client,
-  initialStore,
   navigate,
   onExpired,
   canWrite = false,
 }: {
-  stores?: StoreClient;
-  client?: DeviceClient;
-  initialStore?: HQStore;
+  networks?: NetworkClient;
+  client?: DeviceSyncClient;
   navigate: (path: string) => void;
   onExpired: () => void;
   canWrite?: boolean;
 }) {
-  const cache = useQueryClient();
-  const [selected, setSelected] = useState(initialStore?.id ?? "");
-  const [storeAfter, setStoreAfter] = useState("");
-  const [storeHistory, setStoreHistory] = useState<string[]>([]);
-  const [after, setAfter] = useState("");
-  const [history, setHistory] = useState<string[]>([]);
-  const [hidden, setHidden] = useState(false);
-  const storePage = useQuery({
-    queryKey: ["device-store-options", storeAfter],
-    enabled: !initialStore && !!stores && !hidden,
-    queryFn: ({ signal }) => stores!.list(storeAfter, signal),
+  const [selected, setSelected] = useState(() => {
+    try {
+      return localStorage.getItem(deviceNetworkKey) ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const [q, setQ] = useState(""),
+    [status, setStatus] = useState<DeviceFilter>("all"),
+    [cursor, setCursor] = useState(""),
+    [back, setBack] = useState<string[]>([]),
+    [counter, setCounter] = useState("");
+  const interval = useDevicePolling();
+  const nets = useInfiniteQuery({
+    queryKey: ["device-networks"],
+    enabled: !!networks,
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) => networks!.list(pageParam, signal),
+    getNextPageParam: (p) => p.next_cursor,
     retry: false,
   });
-  const options = initialStore
-    ? [initialStore]
-    : !storePage.isFetching && !storePage.isError
-      ? (storePage.data?.items ?? [])
-      : [];
-  const store = options.find((s) => s.id === selected);
-  const devices = useQuery({
-    queryKey: ["devices-registration", store?.id, after],
-    enabled: !!store && !!client && !hidden && !client.setup,
-    queryFn: ({ signal }) => client!.list(store!.id, after, signal),
+  const options = nets.data?.pages.flatMap((p) => p.items) ?? [];
+  const tenant = options.some((n) => n.id === selected)
+    ? selected
+    : selected && nets.hasNextPage
+      ? ""
+      : (options[0]?.id ?? "");
+  useEffect(() => {
+    if (
+      selected &&
+      !options.some((n) => n.id === selected) &&
+      nets.hasNextPage &&
+      !nets.isFetchingNextPage
+    )
+      void nets.fetchNextPage();
+  }, [
+    selected,
+    options,
+    nets.hasNextPage,
+    nets.isFetchingNextPage,
+    nets.fetchNextPage,
+  ]);
+  const network = options.find((n) => n.id === tenant);
+  const query = useQuery({
+    queryKey: ["device-overview", tenant, q, status, cursor],
+    enabled: !!tenant && !!client,
+    queryFn: ({ signal }) =>
+      client!.overview({ tenant_id: tenant, q, status, cursor }, signal),
+    refetchInterval: interval,
+    refetchIntervalInBackground: false,
     retry: false,
   });
   useEffect(() => {
+    if (tenant) {
+      try {
+        localStorage.setItem(deviceNetworkKey, tenant);
+      } catch {
+        /* private browsing */
+      }
+    }
+  }, [tenant]);
+  useEffect(() => {
     if (
-      [storePage.error, devices.error].some(
-        (e) => e instanceof StoreFailure && e.status === 401,
+      [nets.error, query.error].some(
+        (e) =>
+          (e instanceof StoreFailure || e instanceof NetworkFailure) &&
+          e.status === 401,
       )
     )
       onExpired();
-  }, [storePage.error, devices.error, onExpired]);
-  useEffect(() => {
-    const hide = () => {
-      setHidden(true);
-      void cache.cancelQueries({ queryKey: ["devices-registration"] });
-      cache.removeQueries({ queryKey: ["devices-registration"] });
-      void cache.cancelQueries({ queryKey: ["device-store-options"] });
-      cache.removeQueries({ queryKey: ["device-store-options"] });
-      void cache.cancelQueries({ queryKey: ["device-enrollments"] });
-      cache.removeQueries({ queryKey: ["device-enrollments"] });
-    };
-    const visibility = () => {
-      if (document.visibilityState !== "visible") hide();
-    };
-    window.addEventListener("pagehide", hide);
-    document.addEventListener("visibilitychange", visibility);
-    return () => {
-      window.removeEventListener("pagehide", hide);
-      document.removeEventListener("visibilitychange", visibility);
-    };
-  }, [cache]);
-  function choose(id: string) {
-    setSelected(id);
-    setAfter("");
-    setHistory([]);
+  }, [nets.error, query.error, onExpired]);
+  function filter(next: DeviceFilter, pick = "") {
+    setStatus(next);
+    setCounter(pick);
+    setCursor("");
+    setBack([]);
   }
-  function changeStores(cursor: string) {
-    choose("");
-    setStoreAfter(cursor);
-  }
-  const time = (raw: string) =>
-    new Date(raw).toLocaleString("pt-BR", {
-      timeZone: store?.timezone ?? "UTC",
-    });
-  const busy = storePage.isFetching || devices.isFetching;
-  const page =
-    !hidden && !devices.isFetching && !devices.isError
-      ? devices.data
-      : undefined;
+  const page = query.data;
+  const rows =
+    page?.items.map((r) => ({
+      ...r,
+      device: r.device.status === "none" ? undefined : r.device,
+    })) ?? [];
+  const newPath = `/devices/new?tenant_id=${tenant}`;
   return (
     <section className="devices-page plans-page" aria-label="Dispositivos">
       <Heading
         title="Dispositivos"
         trail="OPERAÇÃO"
-        subtitle={
-          client?.setup
-            ? "Cadastro e pareamento por loja"
-            : "Consulta de cadastro por loja"
-        }
+        subtitle="Um dispositivo ativo por loja"
         action={
-          initialStore && (
-            <button onClick={() => navigate(`/stores/${initialStore.id}`)}>
-              Voltar à loja
+          canWrite &&
+          tenant && (
+            <button className="qg-primary" onClick={() => navigate(newPath)}>
+              + Novo dispositivo
             </button>
           )
         }
       />
-      <NetworkCard title="Loja">
-        {hidden ? (
-          <p role="status">
-            Tela inativa. Atualize para consultar o cadastro novamente.
-          </p>
+      <label className="devices-store-filter">
+        Rede
+        {options.length === 1 && !nets.hasNextPage ? (
+          <strong>
+            {network?.profile?.data.display_name || network?.legal_name}
+          </strong>
         ) : (
-          <>
-            <label className="devices-store-filter">
-              Loja
-              <select
-                aria-label="Loja dos dispositivos"
-                value={selected}
-                disabled={!!initialStore || storePage.isFetching || !stores}
-                onChange={(e) => choose(e.target.value)}
-              >
-                <option value="">Selecione uma loja</option>
-                {options.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.network_name} · {s.code} · {s.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {storePage.isError && (
-              <p role="alert">Não foi possível consultar as lojas.</p>
-            )}
-            {!initialStore &&
-              storePage.isSuccess &&
-              !storePage.isFetching &&
-              options.length === 0 && (
-                <p>Nenhuma loja cadastrada nesta página.</p>
-              )}
-            {!initialStore &&
-              (storeHistory.length > 0 || storePage.data?.next_cursor) && (
-                <nav
-                  className="pairing-actions"
-                  aria-label="Paginação de lojas"
-                >
-                  <button
-                    disabled={busy || !storeHistory.length}
-                    onClick={() => {
-                      const previous = storeHistory.at(-1) ?? "";
-                      setStoreHistory((h) => h.slice(0, -1));
-                      changeStores(previous);
-                    }}
-                  >
-                    Lojas anteriores
-                  </button>
-                  <button
-                    disabled={busy || !storePage.data?.next_cursor}
-                    onClick={() => {
-                      if (storePage.data?.next_cursor) {
-                        setStoreHistory((h) => [...h, storeAfter]);
-                        changeStores(storePage.data.next_cursor);
-                      }
-                    }}
-                  >
-                    Mais lojas
-                  </button>
-                </nav>
-              )}
-          </>
+          <select
+            value={tenant}
+            onChange={(e) => {
+              setSelected(e.target.value);
+              filter("all");
+            }}
+            aria-label="Rede dos dispositivos"
+          >
+            {options.map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.profile?.data.display_name || n.legal_name}
+              </option>
+            ))}
+          </select>
         )}
+      </label>
+      {nets.hasNextPage && (
         <button
-          disabled={busy || !client || (!stores && !initialStore)}
-          onClick={() => {
-            if (hidden) {
-              setHidden(false);
-            } else if (store && client?.setup) {
-              void cache.invalidateQueries({
-                queryKey: ["device-enrollments", store.id],
-              });
-            } else if (store) {
-              void devices.refetch();
-            } else {
-              void storePage.refetch();
-            }
-          }}
+          disabled={nets.isFetchingNextPage}
+          onClick={() => void nets.fetchNextPage()}
         >
-          Atualizar dispositivos
+          Mais redes
         </button>
-      </NetworkCard>
-      {!hidden && store && client?.setup ? (
-        <DeviceSetupPanel
-          key={store.id}
-          store={store}
-          client={client.setup}
-          canWrite={canWrite}
-          onExpired={onExpired}
-          navigate={navigate}
-        />
+      )}
+      {nets.isError || query.isError || !client ? (
+        <NetworkCard title="Não foi possível carregar">
+          <p role="alert">
+            {!client
+              ? "Resumo de sincronização indisponível. Aguarde a integração da API F5B."
+              : "Não foi possível carregar os dispositivos."}
+          </p>
+          <button
+            onClick={() => {
+              void nets.refetch();
+              void query.refetch();
+            }}
+          >
+            Tentar de novo
+          </button>
+        </NetworkCard>
+      ) : nets.isPending ? (
+        <p role="status">Carregando dispositivos…</p>
+      ) : !tenant ? (
+        <p>Nenhuma rede disponível.</p>
       ) : (
-        !hidden && (
-          <NetworkCard title="Dispositivos cadastrados">
-            {
+        <>
+          <div className="device-counters">
+            {(
+              [
+                ["ok", "Em dia", "all"],
+                ["late", "Atrasados", "attention"],
+                ["no_contact", "Sem contato", "attention"],
+                ["pending", "Aguardando pareamento", "pending"],
+                ["inspection", "Lotes em inspeção", "attention"],
+              ] as const
+            ).map(([key, label, next]) => (
+              <button
+                key={key}
+                aria-pressed={counter === key}
+                title={key === "ok" ? "Inclui carga inicial" : label}
+                onClick={() => filter(next, key)}
+              >
+                <small>{label}</small>
+                <strong>{page?.counters[key] ?? "—"}</strong>
+              </button>
+            ))}
+          </div>
+          <div className="device-filters">
+            <input
+              aria-label="Buscar loja, filial ou dispositivo"
+              maxLength={200}
+              placeholder="Buscar loja, filial ou dispositivo"
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setCursor("");
+                setBack([]);
+              }}
+            />
+            <div className="pairing-actions" role="group" aria-label="Situação">
+              {(
+                [
+                  ["all", "Todos"],
+                  ["attention", "Precisa de atenção"],
+                  ["pending", "Aguardando"],
+                  ["revoked", "Revogados"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  aria-pressed={status === key && !counter}
+                  onClick={() => filter(key)}
+                >
+                  {label} · {page?.counters[key] ?? "—"}
+                </button>
+              ))}
+            </div>
+          </div>
+          <NetworkCard title="Lojas da rede">
+            {query.isPending ? (
+              <p role="status">Carregando dispositivos…</p>
+            ) : !page?.counters.all ? (
+              <div className="device-empty">
+                <strong>Esta rede ainda não tem lojas</strong>
+                <p>Cadastre as lojas antes de configurar os dispositivos.</p>
+              </div>
+            ) : !rows.length ? (
+              <p>Nenhum resultado para estes filtros.</p>
+            ) : (
               <>
-                <p>
-                  Somente consulta nesta etapa. A situação do cadastro não
-                  comprova que o dispositivo esteja online ou coletando.
-                </p>
-                {!client && (
-                  <p role="alert">Serviço de dispositivos não configurado.</p>
-                )}
-                {!store && (
-                  <p>Selecione uma loja para consultar os dispositivos.</p>
-                )}
-                {busy && <p role="status">Consultando cadastro…</p>}
-                {devices.isError && (
-                  <p role="alert">{deviceMessage(devices.error)}</p>
-                )}
-                {store && page?.items.length === 0 && (
-                  <p>Nenhum dispositivo cadastrado nesta loja.</p>
-                )}
-                {store && page && page.items.length > 0 && (
-                  <div
-                    className="hq-table-wrap"
-                    tabIndex={0}
-                    role="region"
-                    aria-label="Tabela com rolagem horizontal"
-                  >
-                    <table aria-label="Dispositivos cadastrados">
-                      <thead>
-                        <tr>
-                          {[
-                            "Dispositivo",
-                            "Situação do cadastro",
-                            "Pareado em",
-                            "Versão",
-                            "Último contato",
-                          ].map((s) => (
-                            <th scope="col" key={s}>
-                              {s}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {page.items.map((d) => (
-                          <tr key={d.id}>
+                {page.items.every((r) => r.device.status === "none") &&
+                  !q &&
+                  status === "all" && (
+                    <p className="qg-banner">
+                      Nenhuma loja com dispositivo.{" "}
+                      {canWrite && (
+                        <button onClick={() => navigate(newPath)}>
+                          Cadastrar o primeiro dispositivo
+                        </button>
+                      )}
+                    </p>
+                  )}
+                <div
+                  className="devices-table-scroll"
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Lojas e sincronização"
+                >
+                  <table className="devices-table device-overview-table">
+                    <thead>
+                      <tr>
+                        {[
+                          "Loja",
+                          "Filial no ERP",
+                          "Dispositivo",
+                          "Situação",
+                          "Sincronização",
+                          "Intervalo",
+                          "Último contato",
+                          "Acesso",
+                        ].map((c) => (
+                          <th key={c} scope="col">
+                            {c}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((r) => {
+                        const [label, tone] = syncLabels[r.sync_state];
+                        const target = r.device
+                          ? r.device.status === "pending"
+                            ? `${newPath}&store=${r.store.id}`
+                            : `/devices/${r.store.id}/${r.device.id}`
+                          : `${newPath}&store=${r.store.id}`;
+                        return (
+                          <tr key={r.store.id}>
                             <th scope="row">
-                              <code className="devices-id">{d.id}</code>
+                              {r.store.name}
+                              {r.revoked_count > 0 && (
+                                <small className="device-note">
+                                  {r.revoked_count} dispositivo(s) anterior(es)
+                                  revogado(s)
+                                </small>
+                              )}
                             </th>
-                            <td>
-                              {d.status === "active"
-                                ? "Ativo no cadastro"
-                                : "Revogado"}
-                              {d.revoked_at && (
-                                <small> · {time(d.revoked_at)}</small>
+                            <td data-label="Filial no ERP">
+                              {r.source_store ?? "—"}
+                            </td>
+                            <td data-label="Dispositivo">
+                              <span
+                                className="device-name"
+                                title={r.device?.name}
+                              >
+                                {r.device?.name ?? "—"}
+                              </span>
+                              <small className="device-note">
+                                {r.device
+                                  ? [r.device.agent_version, r.device.os]
+                                      .filter(Boolean)
+                                      .join(" · ") || "Não informado"
+                                  : ""}
+                              </small>
+                            </td>
+                            <td data-label="Situação">
+                              <span
+                                className={`qg-pill ${r.device?.status === "active" ? "ok" : "neutral"}`}
+                              >
+                                {r.device
+                                  ? r.device.status === "active"
+                                    ? "Ativo"
+                                    : "Aguardando pareamento"
+                                  : "Sem dispositivo"}
+                              </span>
+                            </td>
+                            <td data-label="Sincronização">
+                              <span className={`qg-pill ${tone}`}>{label}</span>
+                              <small className="device-note">
+                                {r.sync_state === "initial"
+                                  ? `histórico ${r.history_percent ?? "—"}%`
+                                  : r.sync_state === "inspection"
+                                    ? `${r.inspection_count} lote(s) em inspeção`
+                                    : r.data_age_seconds === undefined
+                                      ? "—"
+                                      : `dados de há ${duration(r.data_age_seconds)}`}
+                              </small>
+                            </td>
+                            <td data-label="Intervalo">
+                              {duration(r.interval_seconds)}
+                              {r.realtime && (
+                                <small className="device-note">
+                                  tempo real
+                                </small>
                               )}
                             </td>
-                            <td>
-                              <time dateTime={d.paired_at}>
-                                {time(d.paired_at)}
-                              </time>
+                            <td data-label="Último contato">
+                              {r.device
+                                ? relative(r.device.last_contact_at)
+                                : "—"}
                             </td>
-                            <td>Não informado</td>
-                            <td>Não informado</td>
+                            <td data-label="Acesso">
+                              {(r.device?.status === "active" || canWrite) && (
+                                <a
+                                  href={target}
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    navigate(target);
+                                  }}
+                                >
+                                  {r.device ? "Abrir" : "Cadastrar"}
+                                </a>
+                              )}
+                              {!r.device && r.revoked_count > 0 && (
+                                <button
+                                  onClick={() =>
+                                    navigate(`/devices/history/${r.store.id}`)
+                                  }
+                                >
+                                  Histórico
+                                </button>
+                              )}
+                            </td>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-                <p className="hq-muted">
-                  Versão e último contato ainda não são informados pelo agente.
-                </p>
-                {store && (history.length > 0 || page?.next_cursor) && (
-                  <nav
-                    className="pairing-actions"
-                    aria-label="Paginação de dispositivos"
-                  >
-                    <button
-                      disabled={busy || !page || !history.length}
-                      onClick={() => {
-                        setAfter(history.at(-1) ?? "");
-                        setHistory((h) => h.slice(0, -1));
-                      }}
-                    >
-                      Página anterior
-                    </button>
-                    <button
-                      disabled={busy || !page?.next_cursor}
-                      onClick={() => {
-                        if (page?.next_cursor) {
-                          setHistory((h) => [...h, after]);
-                          setAfter(page.next_cursor);
-                        }
-                      }}
-                    >
-                      Próxima página
-                    </button>
-                  </nav>
-                )}
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </>
-            }
+            )}
+            <footer className="device-list-footer">
+              <span>{page?.counters.all ?? 0} lojas</span>
+              <span>
+                Atualiza sozinho a cada 15 s · horários no fuso da loja
+              </span>
+            </footer>
+            {(back.length > 0 || page?.next_cursor) && (
+              <nav
+                className="pairing-actions"
+                aria-label="Paginação de dispositivos"
+              >
+                <button
+                  disabled={!back.length || query.isFetching}
+                  onClick={() => {
+                    setCursor(back.at(-1) ?? "");
+                    setBack((h) => h.slice(0, -1));
+                  }}
+                >
+                  Página anterior
+                </button>
+                <button
+                  disabled={!page?.next_cursor || query.isFetching}
+                  onClick={() => {
+                    setBack((h) => [...h, cursor]);
+                    setCursor(page?.next_cursor ?? "");
+                  }}
+                >
+                  Próxima página
+                </button>
+              </nav>
+            )}
           </NetworkCard>
-        )
+        </>
       )}
     </section>
   );

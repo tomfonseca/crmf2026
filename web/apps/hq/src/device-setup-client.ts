@@ -228,7 +228,7 @@ export function createDeviceSetupClient(
           p.device.id !== device ||
           p.device.status !== "pending" ||
           !p.device.pairing_expires_at ||
-          !/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/.test(p.code) ||
+          !/^[A-Za-z0-9]{8}$/.test(p.code) ||
           p.delivery_status !== "not_requested"
         )
           throw new StoreFailure(502);
@@ -281,7 +281,7 @@ export function createDeviceSetupClient(
           !p ||
           !registration(p.device, store) ||
           p.device.status !== "pending" ||
-          !/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/.test(p.code) ||
+          !/^[A-Za-z0-9]{8}$/.test(p.code) ||
           !["not_requested", "accepted", "unconfirmed"].includes(
             p.delivery_status,
           )

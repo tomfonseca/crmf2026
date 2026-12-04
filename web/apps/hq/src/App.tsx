@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
 import {
   AuthPortal,
   AuthDesignPreview,
@@ -12,6 +12,11 @@ import { createStoreClient } from "./stores-client";
 import { createDeviceClient } from "./device-client";
 import { createBatchClient } from "./batches-client";
 import { QGPreview } from "./QGPreview";
+import { createDeviceSyncClient } from "./device-sync-client";
+
+const DeviceDevelopmentPreview = import.meta.env.DEV
+  ? lazy(() => import("./DeviceDevelopmentPreview"))
+  : null;
 
 function configuredClients() {
   try {
@@ -23,6 +28,7 @@ function configuredClients() {
       stores: createStoreClient(base, import.meta.env.DEV),
       devices: createDeviceClient(base, import.meta.env.DEV),
       batches: createBatchClient(base, import.meta.env.DEV),
+      deviceSync: createDeviceSyncClient(base, import.meta.env.DEV),
     };
   } catch {
     return null;
@@ -33,6 +39,15 @@ export function App() {
   const [epoch, setEpoch] = useState(0);
   const [theme, toggleTheme] = useAuthTheme();
   const expire = useCallback(() => setEpoch((value) => value + 1), []);
+  if (
+    DeviceDevelopmentPreview &&
+    window.location.pathname === "/__devices-design"
+  )
+    return (
+      <Suspense fallback={<p>Carregando…</p>}>
+        <DeviceDevelopmentPreview />
+      </Suspense>
+    );
   if (import.meta.env.DEV && window.location.pathname === "/__auth-design")
     return <AuthDesignPreview />;
   if (import.meta.env.DEV && window.location.pathname === "/__qg-design")
@@ -51,6 +66,7 @@ export function App() {
           networks={clients.networks}
           stores={clients.stores}
           devices={clients.devices}
+          deviceSync={clients.deviceSync}
           batches={clients.batches}
           onExpired={expire}
           theme={theme}

@@ -1,3 +1,158 @@
+.device-counters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+.devices-page .device-counters button {
+  display: grid;
+  text-align: left;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--ds-border);
+  border-radius: 6px;
+  background: var(--ds-surface);
+}
+.device-counters strong {
+  font-size: 24px;
+}
+.devices-page button[aria-pressed="true"] {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 1px;
+}
+.device-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.device-filters input {
+  flex: 1;
+  min-width: 200px;
+}
+.device-list-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  color: var(--ds-muted);
+  font-size: 12px;
+}
+.device-name {
+  display: block;
+  max-width: 22ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.device-overview-table {
+  min-width: 980px;
+}
+.device-wizard-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  list-style: none;
+  padding: 0;
+}
+.device-wizard-steps [aria-current] {
+  font-weight: 600;
+}
+.device-store-options {
+  display: grid;
+  gap: 4px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+.devices-page .device-store-options button {
+  text-align: left;
+  padding: 12px;
+}
+.device-cycles {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.device-cycle {
+  display: inline-block;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--ds-muted);
+}
+.cycle-p {
+  background: var(--ds-ok);
+}
+.cycle-r {
+  background: var(--ds-warn);
+}
+.cycle-f {
+  background: var(--ds-danger);
+}
+.device-cycle-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--ds-muted);
+}
+.device-cycle-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.device-enrollment-page > .networks-card,
+.device-enrollment-page > .device-setup-panel {
+  max-width: 900px;
+}
+.device-setup-panel form > button {
+  justify-self: end;
+}
+@media (max-width: 700px) {
+  .devices-page .device-overview-table {
+    min-width: 0;
+    display: block;
+  }
+  .device-overview-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .devices-page .device-overview-table tbody {
+    display: grid;
+    gap: 16px;
+  }
+  .devices-page .device-overview-table tr {
+    display: block;
+    padding: 12px;
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius);
+  }
+  .devices-page .device-overview-table th[scope="row"] {
+    display: block;
+    font-size: 14px;
+  }
+  .devices-page .device-overview-table td {
+    display: grid;
+    grid-template-columns: 108px minmax(0, 1fr);
+    gap: 4px 8px;
+    border: 0;
+    padding: 6px 8px;
+  }
+  .device-overview-table td::before {
+    content: attr(data-label);
+    color: var(--ds-muted);
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  .device-overview-table td > * {
+    grid-column: 2;
+  }
+  .device-overview-table .device-name {
+    max-width: 100%;
+  }
+}
 .devices-store-filter {
   display: grid;
   gap: 6px;
@@ -177,8 +332,8 @@
 }
 .qg-shell button.device-danger {
   background: transparent;
-  border-color: #f1c0c0;
-  color: #b02a2a;
+  border-color: var(--ds-danger-border);
+  color: var(--ds-danger);
 }
 .device-detail label {
   display: grid;

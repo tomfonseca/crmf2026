@@ -1,80 +1,55 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  act,
+} from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { expect, test, vi } from "vitest";
-import { DeviceDetail, ago, deviceHealth } from "./DeviceDetail";
-import type { HQStore } from "./stores-client";
-import type {
-  DeviceRegistration,
-  DeviceSetupClient,
-} from "./device-setup-client";
-import type { DeviceClient } from "./device-client";
-
-const store: HQStore = {
-  id: "00000000-0000-7000-8000-000000000001",
-  tenant_id: "00000000-0000-7000-8000-000000000002",
-  code: "331",
-  name: "HIPER 331",
-  network_name: "Rede Farma Exemplo",
-  network_slug: "farma-exemplo",
-  cnpj: "00000000000191",
-  city: "",
-  uf: "",
-  timezone: "America/Sao_Paulo",
-  erp: "linx_big",
-  status: "active",
-  version: 1,
-};
-const now = Date.parse("2026-12-03T12:00:00Z");
-const device: DeviceRegistration = {
-  id: "00000000-0000-7000-8000-000000000003",
-  store_id: store.id,
-  name: "Servidor da loja",
-  source_store: 12,
-  status: "active",
-  created_at: "2026-11-29T12:00:00Z",
-  paired_at: "2026-11-29T12:30:00Z",
-  agent_version: "0.2.1",
-  last_contact_at: new Date(Date.now() - 60_000).toISOString(),
-};
-
-test("health follows heartbeat age and registration status", () => {
-  expect(deviceHealth({ ...device, status: "pending" }, now).tone).toBe("warn");
-  expect(deviceHealth({ ...device, status: "revoked" }, now).tone).toBe(
-    "danger",
-  );
-  expect(
-    deviceHealth({ ...device, last_contact_at: undefined }, now).text,
-  ).toMatch(/sem heartbeat/);
-  expect(
-    deviceHealth(
-      { ...device, last_contact_at: new Date(now - 4 * 60_000).toISOString() },
-      now,
-    ),
-  ).toEqual({ tone: "ok", text: "Saudável. Último heartbeat há 4 min." });
-  expect(
-    deviceHealth(
-      {
-        ...device,
-        last_contact_at: new Date(now - 2 * 3600_000).toISOString(),
-      },
-      now,
-    ),
-  ).toEqual({ tone: "danger", text: "Offline. Último heartbeat há 2 h." });
-  expect(ago(new Date(now - 10_000).toISOString(), now)).toBe("agora");
+import { afterEach, expect, test, vi } from "vitest";
+import { DeviceDetail } from "./DeviceDetail";
+import {
+  createDevelopmentDevices,
+  developmentDevice,
+  developmentStore,
+  developmentSync,
+} from "./device-development";
+import type { DeviceSync } from "./device-sync-client";
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
-
-function setup(writable = true) {
-  const setupClient: DeviceSetupClient = {
-    list: vi.fn(async () => ({ items: [device], email_available: false })),
-    create: vi.fn(),
-    profile: vi.fn(),
-    pairing: vi.fn(),
-    renewPairing: vi.fn(),
+function setup({
+  writable = true,
+  data = developmentSync(),
+  hardware = true,
+  contact = true,
+  revoked = false,
+}: {
+  writable?: boolean;
+  data?: DeviceSync;
+  hardware?: boolean;
+  contact?: boolean;
+  revoked?: boolean;
+} = {}) {
+  const clients = createDevelopmentDevices();
+  const device = {
+    ...developmentDevice,
+    inventory: hardware ? developmentDevice.inventory : undefined,
+    last_contact_at: contact ? developmentDevice.last_contact_at : undefined,
+    status: revoked ? ("revoked" as const) : ("active" as const),
   };
-  const devices: DeviceClient = {
-    list: vi.fn(),
-    revoke: vi.fn(async () => undefined),
-  };
+  const sync = vi.spyOn(clients.syncClient, "sync").mockResolvedValue(data);
+  const history = vi
+    .spyOn(clients.syncClient, "history")
+    .mockResolvedValue([device]);
+  const revoke = vi
+    .spyOn(clients.devices, "revoke")
+    .mockImplementation(async () => {
+      history.mockResolvedValue([{ ...device, status: "revoked" }]);
+      sync.mockResolvedValue({ ...data, revoked_at: new Date().toISOString() });
+    });
+  const navigate = vi.fn();
   render(
     <QueryClientProvider
       client={
@@ -84,51 +59,106 @@ function setup(writable = true) {
       }
     >
       <DeviceDetail
-        store={store}
+        store={developmentStore}
         deviceId={device.id}
-        setup={setupClient}
-        devices={devices}
+        setup={clients.devices.setup!}
+        devices={clients.devices}
+        syncClient={clients.syncClient}
         canWrite={writable}
-        navigate={vi.fn()}
+        navigate={navigate}
         onExpired={vi.fn()}
       />
     </QueryClientProvider>,
   );
-  return devices;
+  return { revoke, history, sync, navigate };
 }
-
-test("shows the registered device with health, ERP store and agent version", async () => {
-  setup();
+test.each(["ok", "late", "no_contact", "initial", "inspection"] as const)(
+  "renders server synchronization state %s",
+  async (state) => {
+    const data = developmentSync();
+    data.sync_state = state;
+    if (state === "initial")
+      data.history = { months_done: 7, months_target: 12, percent: 62 };
+    if (state === "inspection") data.inspection_count = 1;
+    setup({ data });
+    await screen.findByRole("heading", {
+      name: developmentDevice.name,
+      level: 1,
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Sincronização" }),
+    ).toBeVisible();
+    expect(screen.getByText("Somente leitura")).toBeVisible();
+    expect(screen.getByText("Resumo não informado")).toBeVisible();
+    expect(screen.getAllByLabelText(/^Ciclo /)).toHaveLength(
+      data.cycles!.length,
+    );
+  },
+);
+test("revocation requires exact name and only calls the API once", async () => {
+  const { revoke, navigate } = setup();
+  fireEvent.click(await screen.findByRole("button", { name: "Revogar" }));
+  const button = screen.getByRole("button", { name: "Revogar dispositivo" });
+  expect(button).toBeDisabled();
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: developmentDevice.name },
+  });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  await waitFor(() => expect(revoke).toHaveBeenCalledTimes(1));
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "Cadastrar o novo servidor agora",
+    }),
+  );
+  expect(navigate).toHaveBeenCalledWith(expect.stringContaining("?replace="));
+});
+test("support cannot mutate", async () => {
+  setup({ writable: false });
+  await screen.findByRole("heading", { level: 1 });
   expect(
-    await screen.findByRole("heading", { level: 1, name: "Servidor da loja" }),
+    screen.queryByRole("button", { name: /Revogar|Trocar servidor/ }),
+  ).toBeNull();
+});
+test("missing heartbeat and hardware remain unknown", async () => {
+  setup({
+    hardware: false,
+    contact: false,
+    data: { sync_state: "ok", inspection_count: 0, batches: [] },
+  });
+  await screen.findByRole("heading", { level: 1 });
+  expect(screen.getByText(/ainda sem heartbeat/)).toBeVisible();
+  expect(
+    screen.getByText("Inventário do servidor ainda não informado."),
   ).toBeVisible();
-  expect(screen.getByText(/^Saudável\./)).toBeVisible();
-  expect(screen.getByText("12")).toBeVisible();
-  expect(screen.getByText("agente 0.2.1")).toBeVisible();
   expect(
     screen.getByText("Nenhum lote de vendas recebido ainda."),
   ).toBeVisible();
 });
-
-test("revocation requires typing the device name and calls the API once", async () => {
-  const devices = setup();
-  fireEvent.click(await screen.findByRole("button", { name: "Revogar" }));
-  const confirm = screen.getByRole("button", { name: "Revogar dispositivo" });
-  expect(confirm).toBeDisabled();
-  fireEvent.change(screen.getByRole("textbox"), {
-    target: { value: device.name },
+test("revoked snapshot does not poll or advertise automatic updates", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const data = { ...developmentSync(), revoked_at: new Date().toISOString() };
+  const { sync, history } = setup({ revoked: true, data });
+  await screen.findByRole("heading", { name: "Sincronização" });
+  expect(screen.queryByText("Atualiza sozinho a cada 15 s")).toBeNull();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(45000);
   });
-  fireEvent.click(confirm);
-  await waitFor(() => expect(devices.revoke).toHaveBeenCalledTimes(1));
-  expect(devices.revoke).toHaveBeenCalledWith(
-    store.id,
-    device.id,
-    expect.any(AbortSignal),
-  );
+  expect(sync).toHaveBeenCalledTimes(1);
+  expect(history).toHaveBeenCalledTimes(1);
 });
-
-test("support cannot revoke", async () => {
-  setup(false);
-  await screen.findByRole("heading", { level: 1, name: "Servidor da loja" });
-  expect(screen.queryByRole("button", { name: "Revogar" })).toBeNull();
+test("active detail pauses polling with a hidden tab", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { sync } = setup();
+  await screen.findByRole("heading", { name: "Sincronização" });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(15000);
+  });
+  expect(sync).toHaveBeenCalledTimes(2);
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  act(() => document.dispatchEvent(new Event("visibilitychange")));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(30000);
+  });
+  expect(sync).toHaveBeenCalledTimes(2);
 });

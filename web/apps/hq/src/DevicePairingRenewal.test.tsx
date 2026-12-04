@@ -43,7 +43,7 @@ function setup(writable = true) {
       expires_at: "2026-12-02T12:00:00Z",
     })),
     renewPairing: vi.fn(async () => ({
-      device: { ...device, pairing_expires_at: "2026-12-03T12:00:00Z" },
+      device: { ...device, pairing_expires_at: "2099-12-03T12:00:00Z" },
       code: "LLLLLLLL",
       delivery_status: "not_requested" as const,
     })),
@@ -77,7 +77,7 @@ test("renews the observed invitation once without creating a device", async () =
   const submit = await openRenewal();
   fireEvent.click(submit);
   fireEvent.click(submit);
-  await screen.findByText("LLLL-LLLL");
+  await screen.findByText("LLLL LLLL");
   expect(client.renewPairing).toHaveBeenCalledTimes(1);
   expect(client.renewPairing).toHaveBeenCalledWith(
     store.id,
@@ -91,7 +91,7 @@ test("an unconfirmed renewal cannot be resubmitted", async () => {
   const client = setup();
   vi.mocked(client.renewPairing).mockRejectedValue(new StoreFailure(0));
   fireEvent.click(await openRenewal());
-  await screen.findByText(/Não deu para confirmar o novo código/);
+  await screen.findByText(/Não deu para confirmar se o dispositivo/);
   expect(
     screen.getByRole("button", { name: "Confirmar novo código" }),
   ).toBeDisabled();
@@ -100,7 +100,9 @@ test("an unconfirmed renewal cannot be resubmitted", async () => {
 });
 test("support cannot renew", async () => {
   setup(false);
-  await screen.findByRole("table", { name: "Dispositivos da loja" });
+  await screen.findByText(
+    "Perfil só consulta. Nenhuma ação de cadastro está disponível.",
+  );
   expect(
     screen.queryByRole("button", { name: "Gerar novo código" }),
   ).toBeNull();
