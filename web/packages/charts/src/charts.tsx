@@ -101,7 +101,13 @@ export function LineChart({
     />
   );
 }
-export function BarChart({ data, label, currency = true, theme }: Props) {
+export function BarChart({
+  data,
+  label,
+  currency = true,
+  theme,
+  formattedValues,
+}: Props) {
   return (
     <Chart
       label={label}
@@ -109,18 +115,53 @@ export function BarChart({ data, label, currency = true, theme }: Props) {
         ...base(theme),
         tooltip: {
           trigger: "axis",
-          valueFormatter: (v) =>
-            typeof v === "number" ? format(v, currency) : "Sem base",
+          valueFormatter: (v, index) =>
+            formattedValues?.[index] ??
+            (typeof v === "number" ? format(v, currency) : "Sem dados"),
         },
-        xAxis: { type: "category", data: data.map((p) => p.label) },
-        yAxis: { type: "value" },
+        xAxis: {
+          type: "category",
+          data: data.map((p) => p.label),
+          axisTick: { show: false },
+          axisLabel: { fontSize: 11 },
+        },
+        yAxis: {
+          type: "value",
+          axisLabel: {
+            fontSize: 11,
+            formatter: (v: number) =>
+              currency
+                ? `R$ ${Math.abs(v) >= 1000 ? (v / 1000).toLocaleString("pt-BR") + " mil" : v.toLocaleString("pt-BR")}`
+                : v.toLocaleString("pt-BR"),
+          },
+          splitLine: {
+            lineStyle: { color: theme === "dark" ? "#333333" : "#f0f0f0" },
+          },
+        },
         series: [
           {
             type: "bar",
-            data: data.map((p) => ({
-              value: p.value,
-              itemStyle: { color: "#066fd1" },
-            })),
+            barMaxWidth: 48,
+            itemStyle: { color: "#066fd1", borderRadius: [2, 2, 0, 0] },
+            data: data.map((p) => p.value),
+            // Annotation at the baseline, not a zero-valued bar.
+            markPoint: {
+              silent: true,
+              symbol: "rect",
+              symbolSize: [14, 5],
+              label: { show: false },
+              itemStyle: {
+                color: "transparent",
+                borderColor: theme === "dark" ? "#a3a3a3" : "#737373",
+                borderType: "dashed",
+                borderWidth: 1,
+              },
+              data: data.flatMap((p, index) =>
+                p.value === null
+                  ? [{ name: `${p.label}: Sem dados`, coord: [index, 0] }]
+                  : [],
+              ),
+            },
           },
         ],
       }}

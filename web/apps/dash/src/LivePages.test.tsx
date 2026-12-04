@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { LiveGoals, LivePerformance } from "./LivePages";
 import { dashReport } from "../../../test/dash-fixtures";
-vi.mock("@crmf/charts", () => ({ LineChart: () => null, Donut: () => null }));
+vi.mock("@crmf/charts", () => ({ BarChart: () => null, Donut: () => null }));
 describe("API-backed Dash pages", () => {
   it("feeds the existing KPI cards in store mode without adding a received-data board", () => {
     const report = dashReport("2026-04-01", "2026-04-30");

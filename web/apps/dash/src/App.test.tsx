@@ -20,7 +20,7 @@ import {
   validDate,
 } from "./demo/data";
 vi.mock("@crmf/charts", () => ({
-  LineChart: ({ label }: { label: string }) => (
+  BarChart: ({ label }: { label: string }) => (
     <div role="img" aria-label={label} />
   ),
   Donut: ({ label }: { label: string }) => (

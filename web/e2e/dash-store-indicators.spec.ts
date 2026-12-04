@@ -67,7 +67,11 @@ test("received store data feed the native cards, annual series and period filter
   await expect(card("Venda líquida")).toHaveText(/R\$\s90,00/);
   await expect(card("Clientes atendidos")).toHaveText("4");
   await expect(card("Ticket médio")).toHaveText(/R\$\s22,50/);
-  await expect(card("CMV")).toHaveText("Indisponível");
+  await expect(card("Hoje na loja")).toHaveText("Indisponível");
+  await expect(card("Itens por cupom")).toHaveText("Indisponível");
+  await expect(
+    page.locator(".kpi-label").getByText("CMV", { exact: true }),
+  ).toHaveCount(0);
   await expect(card("Participação na loja")).toHaveText("Indisponível");
   await expect(page.locator(".received-sales")).toHaveCount(0);
   await expect(

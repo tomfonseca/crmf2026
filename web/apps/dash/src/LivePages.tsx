@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Badge, EmptyState, Icon, KpiCard, Panel, Progress } from "@crmf/ui";
-import { Donut, LineChart } from "@crmf/charts";
+import { BarChart } from "@crmf/charts";
 import type { DashGoal, DashMonth, DashReport } from "./live-client";
 import {
   compareDecimal,
@@ -10,7 +10,6 @@ import {
   moneyText,
   numberText,
   percentText,
-  scaled,
 } from "./live-data";
 
 type Theme = "dark" | "light";
@@ -81,16 +80,10 @@ export function LivePerformance({
           icon="cart"
         />
         <KpiCard
-          label="CMV"
-          value={percentText(m.cmv)}
-          hint="Somente custo e cobertura completos"
+          label="Itens por cupom"
+          value={numberText(m.units_per_coupon, 1)}
+          hint="Quantidade ÷ cupons da mesma base"
           icon="box"
-        />
-        <KpiCard
-          label="Fidelidade"
-          value="Indisponível"
-          hint="Origem e regra ainda não homologadas"
-          icon="heart"
         />
         <KpiCard
           label="Participação na loja"
@@ -100,7 +93,13 @@ export function LivePerformance({
               ? "Exige vínculo individual de vendedor"
               : `Cupons: ${percentText(m.coupon_share)} · ${hint}`
           }
-          icon="pie"
+          icon="store"
+        />
+        <KpiCard
+          label="Hoje na loja"
+          value="Indisponível"
+          hint="Total do dia não disponibilizado pela API"
+          icon="dashboard"
         />
       </div>
       <div className="two-columns">
@@ -109,12 +108,15 @@ export function LivePerformance({
           subtitle="Ritmo e tendência no mesmo período"
         >
           <div className="reading">
-            <div>
-              <span className="muted small">
-                Em relação ao mesmo intervalo do mês anterior
-              </span>
-              <strong className="reading-value muted">Indisponível</strong>
-            </div>
+            <Progress
+              label="Vendido até hoje"
+              value={m.attainment === null ? null : Number(m.attainment)}
+            />
+            <Progress
+              label="Esperado até hoje (ritmo linear)"
+              value={null}
+              muted
+            />
             <p>
               Venda líquida recebida: <b>{moneyText(m.net)}</b>, com ticket
               médio de <b>{moneyText(m.ticket)}</b>.
@@ -187,19 +189,30 @@ export function LivePerformance({
               </div>
             </div>
             {points.some((p) => p.value !== null) ? (
-              <LineChart
-                data={points}
-                formattedValues={annual.series.map((s) =>
-                  valueText(s[metric], metric),
-                )}
-                currency={metric !== "coupons"}
-                theme={theme}
-                label={
-                  storeBasis
-                    ? "Desempenho mensal da loja. Valores exatos na tabela alternativa."
-                    : "Desempenho pessoal mensal. Valores exatos na tabela alternativa."
-                }
-              />
+              <div className="annual-bars">
+                <p className="chart-legend">
+                  <span aria-hidden="true" />
+                  {metric === "net"
+                    ? "Sua venda líquida"
+                    : metric === "coupons"
+                      ? "Seus cupons"
+                      : "Seu ticket médio"}{" "}
+                  · Contorno tracejado: sem dados recebidos
+                </p>
+                <BarChart
+                  data={points}
+                  formattedValues={annual.series.map((s) =>
+                    valueText(s[metric], metric),
+                  )}
+                  currency={metric !== "coupons"}
+                  theme={theme}
+                  label={
+                    storeBasis
+                      ? "Desempenho mensal da loja. Valores exatos na tabela alternativa."
+                      : "Desempenho pessoal mensal. Valores exatos na tabela alternativa."
+                  }
+                />
+              </div>
             ) : (
               <EmptyState title="Série anual sem dados confirmados">
                 Nenhum mês foi preenchido com zero ou valores de demonstração.
@@ -243,6 +256,7 @@ export function LivePerformance({
       </Panel>
       <Panel
         title="Eu × Loja"
+        className="comparison-panel"
         subtitle="Totais autorizados da mesma base recebida; não expõe colegas"
       >
         <div className="table-scroll">
@@ -283,13 +297,7 @@ export function LivePerformance({
     </>
   );
 }
-export function LiveGoals({
-  report,
-  theme,
-}: {
-  report: DashReport;
-  theme: Theme;
-}) {
+export function LiveGoals({ report }: { report: DashReport; theme: Theme }) {
   const m = report.metrics;
   const [search, setSearch] = useState(""),
     [page, setPage] = useState(0),
@@ -322,15 +330,6 @@ export function LiveGoals({
   const pages = Math.max(1, Math.ceil(rows.length / 6)),
     currentPage = Math.min(page, pages - 1),
     visible = rows.slice(currentPage * 6, (currentPage + 1) * 6);
-  const pieValid =
-    report.goals.length > 0 &&
-    report.goals.length <= 6 &&
-    report.goals.every((g) => g.net !== null && scaled(g.net) >= 0n) &&
-    report.goals.some((g) => g.net !== null && scaled(g.net) > 0n);
-  const pie = report.goals.map((g, i) => ({
-    label: `${g.label ?? "Grupo sem descrição"} · ${g.store_name} (${i + 1})`,
-    value: g.net === null ? null : Number(g.net),
-  }));
   function changeSort(key: typeof sort.key) {
     setSort({ key, descending: sort.key === key ? !sort.descending : false });
     setPage(0);
@@ -383,12 +382,14 @@ export function LiveGoals({
       </section>
       <div className="kpi-grid goals-kpis">
         <KpiCard
-          label="Meta fixa"
+          label="Meta do mês"
+          icon="target"
           value={moneyText(m.target)}
           hint="Ciclo exato e validado"
         />
         <KpiCard
-          label="Total vendas"
+          label="Total vendido"
+          icon="cash"
           value={moneyText(m.net)}
           hint={
             m.status === "partial"
@@ -398,23 +399,21 @@ export function LiveGoals({
         />
         <KpiCard
           label="Meta atingida"
+          icon="check"
           value={percentText(m.attainment)}
           hint="Sobre o realizado recebido"
         />
         <KpiCard
           label="Falta"
+          icon="box"
           value={moneyText(m.remaining)}
           hint="Exige base completa do período"
         />
         <KpiCard
-          label="Projeção líquida"
+          label="Projeção do mês"
+          icon="dashboard"
           value="Indisponível"
           hint="Calendário não homologado"
-        />
-        <KpiCard
-          label="Projeção percentual"
-          value="Indisponível"
-          hint="Sem extrapolação implícita"
         />
       </div>
       <div className="two-columns">
@@ -451,26 +450,7 @@ export function LiveGoals({
         </Panel>
       </div>
       <Panel
-        title="Distribuição de vendas"
-        subtitle="Participação dos grupos na base recebida e conciliada"
-      >
-        {pieValid ? (
-          <Donut
-            data={pie}
-            formattedValues={report.goals.map((g) => moneyText(g.net))}
-            theme={theme}
-            label="Distribuição das vendas recebidas por grupo. Consulte os valores exatos na tabela."
-          />
-        ) : (
-          <EmptyState title="Distribuição visual indisponível">
-            A visualização exige de um a seis grupos conciliados, com valores
-            não negativos e alguma venda positiva. A tabela preserva os valores
-            recebidos.
-          </EmptyState>
-        )}
-      </Panel>
-      <Panel
-        title="Vendedor"
+        title="Por grupo"
         subtitle="Minha base autorizada · por loja e grupo"
         className="goals-table-panel"
         action={
@@ -518,7 +498,7 @@ export function LiveGoals({
           role="region"
           aria-label="Tabela de metas, role horizontalmente para mais colunas"
         >
-          <table className="goals-table">
+          <table className="goals-table goals-table--compact">
             <caption className="sr-only">
               Minhas metas por loja e grupo · valores da API
             </caption>
@@ -548,15 +528,7 @@ export function LiveGoals({
                     </button>
                   </th>
                 ))}
-                {[
-                  "Participação",
-                  "Meta a atingir",
-                  "Realizado",
-                  "Projeção líq.",
-                  "Projeção %",
-                  "R$/dia necessário",
-                  "Status",
-                ].map((c) => (
+                {["Atingido", "R$/dia necessário", "Situação"].map((c) => (
                   <th scope="col" key={c}>
                     {c}
                   </th>
@@ -570,11 +542,7 @@ export function LiveGoals({
                 </th>
                 <td>{moneyText(m.target)}</td>
                 <td>{moneyText(m.net)}</td>
-                <td>—</td>
-                <td>{moneyText(m.remaining)}</td>
                 <td>{percentText(m.attainment)}</td>
-                <td>Indisponível</td>
-                <td>Indisponível</td>
                 <td>Indisponível</td>
                 <td>
                   {m.status === "complete"
@@ -642,11 +610,7 @@ function GoalRow({ row: g }: { row: DashGoal }) {
       </th>
       <td>{moneyText(g.target)}</td>
       <td>{moneyText(g.net)}</td>
-      <td>{percentText(g.share)}</td>
-      <td>{moneyText(g.remaining)}</td>
       <td>{percentText(g.attainment)}</td>
-      <td>Indisponível</td>
-      <td>Indisponível</td>
       <td>Indisponível</td>
       <td>
         <Badge tone={g.status === "partial" ? "warning" : "neutral"}>

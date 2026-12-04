@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Badge, EmptyState, Icon, KpiCard, Panel } from "@crmf/ui";
-import { LineChart } from "@crmf/charts";
+import { BarChart } from "@crmf/charts";
 import { useFilters } from "./filters";
 import { useTheme } from "./DashboardShell";
 import { PageState, useDemoRefresh } from "./PageState";
@@ -178,32 +178,22 @@ export function PerformancePage() {
               icon="cart"
             />
             <KpiCard
-              label="CMV"
-              value={money(data.cost)}
-              hint={
-                data.cost === null
-                  ? "Custo histórico sem cobertura"
-                  : `${percent(ratio(data.cost, data.net))} da venda líquida`
-              }
+              label="Itens por cupom"
+              value="Indisponível"
+              hint="Não incluído nesta fixture de demonstração"
               icon="box"
-            />
-            <KpiCard
-              label="Fidelidade"
-              value={percent(
-                data.loyalty === null ? null : ratio(data.loyalty, data.net),
-              )}
-              hint={
-                data.loyalty === null
-                  ? "Cobertura não disponível"
-                  : money(data.loyalty)
-              }
-              icon="heart"
             />
             <KpiCard
               label="Participação na loja"
               value={percent(ratio(data.net, data.storeNet))}
               hint={`Cupons: ${percent(ratio(data.coupons, data.storeCoupons))}`}
-              icon="pie"
+              icon="store"
+            />
+            <KpiCard
+              label="Hoje na loja"
+              value="Indisponível"
+              hint="Total do dia não incluído nesta fixture"
+              icon="dashboard"
             />
           </div>
           <div className="two-columns">
@@ -327,7 +317,7 @@ export function PerformancePage() {
                 </strong>
               </div>
             </div>
-            <LineChart
+            <BarChart
               data={points}
               label={`${indicator} por mês em ${filters.year}. Tabela alternativa a seguir.`}
               theme={theme}

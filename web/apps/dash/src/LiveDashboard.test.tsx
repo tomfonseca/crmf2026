@@ -4,7 +4,7 @@ import { AuthFailure, AuthPortal, type AuthClient } from "@crmf/auth";
 import { LiveDashboard } from "./LiveDashboard";
 import { type DashClient, type DashReport } from "./live-client";
 import { dashIdentity, dashReport } from "../../../test/dash-fixtures";
-vi.mock("@crmf/charts", () => ({ LineChart: () => null, Donut: () => null }));
+vi.mock("@crmf/charts", () => ({ BarChart: () => null, Donut: () => null }));
 const authClient: AuthClient = {
   realm: "tenant",
   identity: async () => dashIdentity,

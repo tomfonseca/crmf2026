@@ -46,40 +46,91 @@
   gap: 16px;
   min-width: 0;
 }
-.network-user-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  gap: 12px;
+.page-actions {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
 }
-.network-user-card {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
+.users-table {
+  min-width: 900px;
+}
+.dashboard .users-table :is(th, td) {
+  text-align: left;
   padding: 16px;
-  min-width: 0;
+}
+.dashboard thead th {
+  text-transform: uppercase;
+}
+.user-email {
+  display: block;
+  margin-top: 4px;
   overflow-wrap: anywhere;
 }
-.network-user-card > div {
-  min-width: 0;
+.users-table code {
+  font-size: 11px;
+  overflow-wrap: anywhere;
 }
-.network-user-card h3,
-.network-user-card h4 {
-  margin: 0 0 8px;
+.users-table td > div + div {
+  margin-top: 8px;
 }
-.network-user-card p {
-  margin: 6px 0;
+.comparison-panel .panel-body {
+  padding: 0;
 }
-.network-user-card ul {
-  padding-left: 20px;
+.comparison-panel :is(th, td) {
+  padding-inline: 16px;
 }
-.network-user-card code {
-  white-space: normal;
+.goals-table--compact {
+  min-width: 860px;
 }
-@media (max-width: 767px) {
-  .network-user-card {
+.goals-table--compact thead th {
+  font-size: 12px;
+}
+.chart-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ds-muted);
+  font-size: 12px;
+}
+.chart-legend > span {
+  width: 12px;
+  height: 12px;
+  background: var(--ds-accent);
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+.annual-bars .chart {
+  height: 250px;
+}
+.today-plan {
+  border-top-width: 1px;
+  border-top-color: var(--ds-border);
+  border-left: 3px solid var(--ds-accent);
+}
+.plan-stat {
+  border-left: 0;
+}
+.goals-kpis .kpi-value.is-unavailable {
+  font-size: 20px;
+}
+@media (max-width: 759px) {
+  .page-actions {
+    width: 100%;
+  }
+  .page-actions > .filters-row {
+    flex: 1;
+    width: auto;
+  }
+  .annual-stats {
     grid-template-columns: 1fr;
+  }
+  .chart-legend {
+    align-items: flex-start;
+  }
+  .users-table th:first-child {
+    min-width: 170px;
+    max-width: 200px;
   }
 }
 @media (max-width: 767px) {
