@@ -19,7 +19,8 @@ import "./plans.css";
 import { PlanFields, PlanIcon, PlanDialog } from "./PlanPresentation";
 import { Networks } from "./Networks";
 import { Stores } from "./Stores";
-import { Devices } from "./Devices";
+import { DeviceWorkspace } from "./DeviceWorkspace";
+import type { DeviceSyncClient } from "./device-sync-client";
 import type { DeviceClient } from "./device-client";
 import type { BatchClient } from "./batches-client";
 import { SalesBatchDetail, SalesMonitor } from "./Batches";
@@ -49,6 +50,7 @@ export function CatalogHost(props: {
   networks?: NetworkClient;
   stores?: StoreClient;
   devices?: DeviceClient;
+  deviceSync?: DeviceSyncClient;
   batches?: BatchClient;
   client: PlanClient;
   onExpired: () => void;
@@ -101,11 +103,16 @@ export function CatalogHost(props: {
             theme={props.theme}
             toggleTheme={props.toggleTheme}
           />
-        ) : path.split("?")[0] === "/devices" ? (
-          <Devices
+        ) : path.split("?")[0] === "/devices" ||
+          path.startsWith("/devices/") ||
+          /^\/stores\/[^/?]+\/(devices|pairing)/.test(path) ? (
+          <DeviceWorkspace
+            route={path}
+            networks={props.networks}
             canWrite={!support}
             stores={props.stores}
-            client={props.devices}
+            devices={props.devices}
+            syncClient={props.deviceSync}
             navigate={navigate}
             onExpired={props.onExpired}
           />
@@ -130,7 +137,6 @@ export function CatalogHost(props: {
           ) ? (
           <Stores
             client={props.stores}
-            devices={props.devices}
             route={path}
             navigate={navigate}
             networks={props.networks}

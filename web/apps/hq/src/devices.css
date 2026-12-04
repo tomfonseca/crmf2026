@@ -1,3 +1,337 @@
+/* D1: network overview, enrollment and synchronization. */
+.device-counters {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+.devices-page .device-counters button {
+  display: grid;
+  text-align: left;
+  justify-items: start;
+  justify-content: stretch;
+  align-content: start;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--ds-border);
+  border-radius: 6px;
+  background: var(--ds-surface);
+}
+.device-counters small {
+  color: var(--ds-muted);
+  text-transform: uppercase;
+  font-size: 12px;
+}
+.device-counters strong {
+  font-size: 24px;
+  line-height: 30px;
+}
+.device-counters .device-counter-caption {
+  text-transform: none;
+}
+.devices-page .device-counters .has-alert.warn {
+  border-color: var(--ds-warn);
+}
+.devices-page .device-counters .has-alert.danger {
+  border-color: var(--ds-danger);
+}
+.device-counters .warn strong {
+  color: var(--ds-warn);
+}
+.device-counters .danger strong {
+  color: var(--ds-danger);
+}
+.devices-page .device-counters button[aria-pressed="true"] {
+  outline: 2px solid var(--ds-accent);
+  background: var(--ds-accent-bg);
+}
+.device-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.device-filters input {
+  flex: 1;
+  min-width: 200px;
+}
+.device-segments {
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid var(--ds-border);
+  border-radius: 8px;
+  gap: 2px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.qg-shell .device-segments button {
+  border: 0;
+  background: transparent;
+  white-space: nowrap;
+  color: var(--ds-muted);
+  min-height: 28px;
+  padding: 4px 12px;
+}
+.qg-shell .device-segments button[aria-pressed="true"] {
+  background: var(--ds-accent);
+  color: white;
+}
+.device-list-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  color: var(--ds-muted);
+  font-size: 12px;
+}
+.device-name {
+  display: block;
+  max-width: 22ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.device-overview-table {
+  min-width: 980px;
+}
+.device-overview-table :is(th, td) {
+  padding: 10px 16px;
+}
+.devices-page.plans-page
+  > .networks-card:has(.device-list-footer)
+  > .networks-card-body {
+  padding: 0;
+}
+.device-list-footer {
+  padding: 12px 16px;
+  margin-top: 0;
+}
+.device-mobile-source,
+.device-mobile-only {
+  display: none;
+}
+.device-open {
+  font-size: 24px;
+  padding: 6px;
+}
+.device-register {
+  display: inline-block;
+  border: 1px solid var(--ds-border);
+  border-radius: 6px;
+  padding: 6px 12px;
+}
+.device-wizard-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 0;
+  color: var(--ds-muted);
+}
+.device-wizard-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.device-wizard-steps li > span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ds-page);
+  font-size: 12px;
+}
+.device-wizard-steps [aria-current] {
+  font-weight: 600;
+  color: var(--ds-text);
+}
+.device-wizard-steps [aria-current] > span {
+  background: var(--ds-accent);
+  color: white;
+}
+.device-wizard-steps .is-complete > span {
+  background: var(--ds-ok-bg);
+  color: var(--ds-ok);
+}
+.device-enrollment-page > .networks-card,
+.device-enrollment-page > .device-setup-panel {
+  max-width: 760px;
+  width: 100%;
+}
+.device-enrollment-fields {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 20px;
+}
+.device-enrollment-fields label {
+  display: grid;
+  gap: 6px;
+  font-weight: 500;
+}
+.device-enrollment-fields input {
+  width: 100%;
+  min-width: 0;
+}
+.device-enrollment-fields small,
+.device-setup-panel form small,
+.device-store-picker > small {
+  color: var(--ds-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.device-store-picker {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  min-width: 0;
+}
+.device-store-dropdown {
+  border: 1px solid var(--ds-border);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px #0001;
+  overflow: hidden;
+}
+.device-store-dropdown [role="listbox"] {
+  max-height: 300px;
+  overflow-y: auto;
+}
+.device-store-dropdown [role="option"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ds-border);
+  text-align: left;
+  cursor: pointer;
+}
+.device-store-dropdown [role="option"] > div {
+  min-width: 0;
+}
+.device-store-dropdown [role="option"] small {
+  display: block;
+}
+.device-store-dropdown [aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.device-store-dropdown .is-highlighted,
+.device-store-dropdown [aria-selected="true"] {
+  background: var(--ds-accent-bg);
+}
+.device-store-search-note {
+  padding: 8px 12px;
+  color: var(--ds-muted);
+  font-size: 12px;
+}
+.qg-shell .device-field-error {
+  color: var(--ds-danger);
+  font-size: 12px;
+  margin: 0;
+}
+.device-setup-panel input[aria-invalid="true"] {
+  border-color: var(--ds-danger);
+}
+.device-enrollment-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+.device-pairing-wait {
+  border: 1px dashed var(--ds-border);
+  padding: 12px 16px;
+  border-radius: 6px;
+  color: var(--ds-muted);
+}
+.device-back-list {
+  justify-self: end;
+}
+.device-sync-values {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px 16px;
+  margin: 0 0 20px;
+}
+.device-sync-values dt {
+  color: var(--ds-muted);
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.device-sync-values dd {
+  font-weight: 600;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.device-cycles {
+  display: grid;
+  grid-template-columns: repeat(40, minmax(0, 1fr));
+  align-items: end;
+  gap: 3px;
+  height: 26px;
+  width: 100%;
+  margin: 16px 0 8px;
+}
+.device-cycle {
+  display: inline-block;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--ds-border);
+}
+.cycle-p {
+  background: var(--ds-ok);
+  height: 16px;
+}
+.cycle-r {
+  background: var(--ds-warn);
+  height: 24px;
+}
+.cycle-f {
+  background: var(--ds-danger);
+  height: 20px;
+}
+.device-cycle-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--ds-muted);
+}
+.device-cycle-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.device-cycle-legend .device-cycle {
+  flex: none;
+  width: 10px;
+  height: 14px;
+}
+.device-detail .device-store-grid {
+  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+}
+.device-identifier {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ds-muted);
+  margin: 4px 0 12px;
+  font-size: 12px;
+}
+.qg-shell .device-identifier button {
+  display: grid;
+  place-items: center;
+  min-height: 24px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ds-muted);
+}
 .devices-store-filter {
   display: grid;
   gap: 6px;
@@ -86,7 +420,7 @@
 .device-setup-panel form input:not([type="checkbox"]) {
   display: block;
   width: 100%;
-  max-width: 420px;
+  max-width: 100%;
 }
 @media (max-width: 480px) {
   .devices-page .device-record {
@@ -177,8 +511,209 @@
 }
 .qg-shell button.device-danger {
   background: transparent;
-  border-color: #f1c0c0;
-  color: #b02a2a;
+  border-color: var(--ds-danger-border);
+  color: var(--ds-danger);
+}
+.device-enrollment-page input,
+.device-setup-panel input:not([type="checkbox"]) {
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid var(--ds-input-border);
+  border-radius: 6px;
+  background: var(--ds-surface);
+  color: var(--ds-text);
+}
+.device-enrollment-page input:disabled,
+.device-setup-panel input:disabled {
+  background: var(--ds-page);
+  color: var(--ds-muted);
+}
+.device-enrollment-page input[aria-invalid="true"],
+.device-setup-panel input[aria-invalid="true"] {
+  border-color: var(--ds-danger);
+}
+@media (max-width: 1000px) {
+  .device-counters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .device-detail .device-store-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .devices-page.plans-page > * {
+    order: 3;
+  }
+  .devices-page.plans-page > .plans-heading {
+    display: contents;
+  }
+  .devices-page.plans-page > .plans-heading > div {
+    order: 0;
+  }
+  .devices-page.plans-page > .devices-store-filter {
+    order: 1;
+    margin-bottom: 0;
+  }
+  .devices-page.plans-page > .plans-heading > button {
+    order: 2;
+    width: 100%;
+  }
+  .device-counters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .device-counters small {
+    font-size: 11px;
+  }
+  .device-filters {
+    display: grid;
+    min-width: 0;
+  }
+  .device-segments {
+    border: 0;
+    border-radius: 0;
+    padding: 2px 0;
+    gap: 8px;
+  }
+  .qg-shell .device-segments button {
+    border: 1px solid var(--ds-border);
+    border-radius: 24px;
+    min-height: 36px;
+  }
+  .device-wizard-steps {
+    gap: 12px;
+    font-size: 12px;
+  }
+  .device-wizard-steps li {
+    gap: 4px;
+  }
+  .device-store-dropdown [role="option"] {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .device-sync-values {
+    display: block;
+    margin-bottom: 20px;
+  }
+  .device-sync-values > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--ds-border);
+  }
+  .device-sync-values dt {
+    font-size: 14px;
+    margin: 0;
+  }
+  .device-sync-values dd {
+    font-weight: 400;
+    text-align: right;
+  }
+  .device-cycle-legend {
+    gap: 8px;
+  }
+  .device-overview-table {
+    min-width: 0;
+    display: block;
+  }
+  .device-overview-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .device-overview-table tbody {
+    display: block;
+  }
+  .devices-page .device-overview-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+    border-bottom: 1px solid var(--ds-border);
+    padding: 16px;
+  }
+  .devices-page .device-overview-table :is(td, th) {
+    border: 0;
+    padding: 0;
+  }
+  .device-overview-table th[scope="row"] {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .device-overview-table [data-label="Situação"] {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+  }
+  .device-overview-table [data-label="Filial no ERP"],
+  .device-overview-table [data-label="Último contato"] {
+    display: none;
+  }
+  .device-overview-table [data-label="Dispositivo"] {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    color: var(--ds-muted);
+    font-size: 12px;
+  }
+  .device-mobile-source,
+  .device-mobile-only {
+    display: inline;
+  }
+  .device-overview-table .device-name {
+    display: inline;
+    white-space: normal;
+  }
+  .device-overview-table [data-label="Dispositivo"] > .device-note {
+    display: none;
+  }
+  .device-overview-table [data-label="Sincronização"] {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    margin-top: 6px;
+  }
+  .device-overview-table [data-label="Intervalo"] {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    font-size: 12px;
+    color: var(--ds-muted);
+    margin-top: 6px;
+  }
+  .device-overview-table [data-label="Intervalo"] .device-note {
+    display: none;
+  }
+  .device-overview-table [data-label="Acesso"] {
+    grid-column: 1 / -1;
+  }
+  .device-overview-table .device-open {
+    display: none;
+  }
+  .device-overview-table tr:has(.device-register) [data-label="Sincronização"],
+  .device-overview-table tr:has(.device-register) [data-label="Intervalo"] {
+    display: none;
+  }
+  .device-overview-table .device-register {
+    margin-top: 6px;
+  }
+}
+.devices-page > .plans-heading {
+  margin-bottom: 0;
+}
+.device-cycles .device-cycle {
+  width: 100%;
+}
+.devices-page.plans-page > .networks-card:has(.device-list-footer) > header {
+  display: none;
+}
+@media (max-width: 700px) {
+  .device-desktop-only {
+    display: none;
+  }
+  .device-overview-table th .device-note {
+    font-weight: 400;
+  }
 }
 .device-detail label {
   display: grid;

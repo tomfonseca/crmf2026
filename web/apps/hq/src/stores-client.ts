@@ -25,6 +25,7 @@ export class StoreFailure extends Error {
   constructor(
     readonly status: number,
     readonly kind = "",
+    readonly conflict?: AppComponents["schemas"]["SourceStoreConflict"],
   ) {
     super("Store request failed");
   }

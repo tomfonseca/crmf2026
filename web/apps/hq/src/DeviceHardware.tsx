@@ -14,11 +14,16 @@ function capacity(bytes: number | null | undefined) {
 export function DeviceHardware({
   device,
   timezone,
+  expanded = false,
+  spoolVolume,
 }: {
   device: DeviceRegistration;
   timezone: string;
+  expanded?: boolean;
+  spoolVolume?: string;
 }) {
   const inventory = device.inventory;
+  const spool = inventory?.volumes?.find((v) => v.unit === spoolVolume);
   return (
     <section
       className="device-hardware"
@@ -40,10 +45,22 @@ export function DeviceHardware({
         Contato e inventário são informações operacionais; não confirmam coleta
         nem processamento de vendas.
       </p>
+      <p>
+        Disco do spool:{" "}
+        {spool
+          ? `${spool.unit} · ${capacity(spool.free_bytes)} livres de ${capacity(spool.total_bytes)}`
+          : "Não informado"}
+      </p>
+      {spool && spool.free_bytes / spool.total_bytes < 0.1 && (
+        <p className="qg-banner warn" role="alert">
+          {Math.floor((100 * spool.free_bytes) / spool.total_bytes)}% livre no
+          disco do spool.
+        </p>
+      )}
       {!inventory ? (
         <p>Inventário do servidor ainda não informado.</p>
       ) : (
-        <details>
+        <details open={expanded}>
           <summary>Inventário do servidor</summary>
           <dl>
             <dt>Sistema operacional</dt>

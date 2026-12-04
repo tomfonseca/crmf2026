@@ -59,6 +59,9 @@ func NewAuthenticated(probes []Probe, logger *slog.Logger, options AuthOptions) 
 	return newRouter(probes, logger, &options), nil
 }
 func authRoute(path string) (auth.Realm, string, bool) {
+	if path == "/v1/hq/devices/overview" {
+		return auth.Platform, "GET", true
+	}
 	if path == "/v1/hq/stores" {
 		return auth.Platform, "GET, POST", true
 	}
@@ -78,6 +81,9 @@ func authRoute(path string) (auth.Realm, string, bool) {
 		}
 		if len(parts) == 4 && parts[0] != "" && parts[1] == "enrollments" && parts[2] != "" && parts[3] == "pairing" {
 			return auth.Platform, "GET, POST", true
+		}
+		if len(parts) == 4 && parts[0] != "" && parts[1] == "devices" && parts[2] != "" && parts[3] == "sync" {
+			return auth.Platform, "GET", true
 		}
 		if len(parts) == 2 && parts[0] != "" && parts[1] == "devices" {
 			return auth.Platform, "GET", true

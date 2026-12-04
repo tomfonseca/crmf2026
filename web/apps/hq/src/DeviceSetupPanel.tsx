@@ -1,31 +1,31 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { NetworkCard } from "./NetworkPresentation";
 import type { HQStore } from "./stores-client";
 import { StoreFailure } from "./stores-client";
 import type {
   DeviceEnrollmentReceipt,
-  DevicePairingMetadata,
   DeviceRegistration,
   DeviceSetupClient,
 } from "./device-setup-client";
+import { useDevicePolling } from "./useDevicePolling";
+import type { DeviceSyncClient } from "./device-sync-client";
+import { DeviceHardware } from "./DeviceHardware";
+import { DeviceWizardSteps } from "./DeviceStorePicker";
+import type { ReactNode } from "react";
 
 export const deviceStatus: Record<
   DeviceRegistration["status"],
   [string, string]
 > = {
-  pending: ["Aguardando instalação", "warn"],
-  paired: ["Pareado", "ok"],
-  active: ["Pareado", "ok"],
-  cancelled: ["Cancelado", "neutral"],
+  pending: ["Aguardando pareamento", "warn"],
+  paired: ["Ativo", "ok"],
+  active: ["Ativo", "ok"],
   revoked: ["Revogado", "danger"],
+  cancelled: ["Cancelado", "neutral"],
 };
-
-function validERPStore(value: string) {
-  return /^[1-9][0-9]*$/.test(value) && Number(value) <= 2147483647;
-}
 export function formatPairCode(code: string) {
-  return code.length === 8 ? code.slice(0, 4) + "-" + code.slice(4) : code;
+  return code.length === 8 ? code.slice(0, 4) + " " + code.slice(4) : code;
 }
 export function dateTime(value: string | undefined, timezone: string) {
   return value
@@ -36,40 +36,61 @@ export function dateTime(value: string | undefined, timezone: string) {
       })
     : "—";
 }
-
 export function DeviceSetupPanel({
   store,
   client,
   canWrite,
   onExpired,
   navigate,
+  sourceStore,
+  replaceName,
+  syncClient,
+  storeSelection,
 }: {
+  storeSelection?: ReactNode;
   store: HQStore;
   client: DeviceSetupClient;
   canWrite: boolean;
   onExpired: () => void;
   navigate?: (path: string) => void;
+  sourceStore?: number;
+  replaceName?: string;
+  syncClient?: DeviceSyncClient;
 }) {
-  const [after, setAfter] = useState(""),
-    [history, setHistory] = useState<string[]>([]),
-    [renewal, setRenewal] = useState<{
-      device: DeviceRegistration;
-      invitation: DevicePairingMetadata;
-    }>(),
-    [renewed, setRenewed] = useState(false),
-    [name, setName] = useState(""),
-    [sourceStore, setSourceStore] = useState(""),
+  const cache = useQueryClient();
+  const [name, setName] = useState(() => `Servidor da loja ${store.name}`),
+    [source, setSource] = useState(sourceStore?.toString() ?? ""),
     [busy, setBusy] = useState(false),
     [uncertain, setUncertain] = useState(false),
     [message, setMessage] = useState(""),
+    [conflict, setConflict] = useState(false),
+    [receipt, setReceipt] = useState<DeviceEnrollmentReceipt>(),
     [copied, setCopied] = useState(false),
-    [receipt, setReceipt] = useState<DeviceEnrollmentReceipt>();
-  const pending = useRef<AbortController | null>(null),
+    [confirm, setConfirm] = useState(false),
+    [confirmCancel, setConfirmCancel] = useState(false),
+    [cancelled, setCancelled] = useState(false),
+    [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (cancelled && !busy) navigate?.("/devices");
+  }, [cancelled, busy, navigate]);
+  const pending = useRef<AbortController>(),
     mounted = useRef(false);
+  const interval = useDevicePolling();
   const query = useQuery({
-    queryKey: ["device-enrollments", store.id, after],
-    queryFn: ({ signal }) => client.list(store.id, after, signal),
+    queryKey: ["device-enrollments", store.id, ""],
+    queryFn: async ({ signal }) => {
+      const items: DeviceRegistration[] = [];
+      let cursor = "";
+      do {
+        const page = await client.list(store.id, cursor, signal);
+        items.push(...page.items);
+        if (page.next_cursor === cursor && cursor) throw new StoreFailure(502);
+        cursor = page.next_cursor ?? "";
+      } while (cursor);
+      return { items, email_available: false };
+    },
     retry: false,
+    refetchInterval: interval,
     refetchOnWindowFocus: false,
     gcTime: 0,
   });
@@ -84,431 +105,441 @@ export function DeviceSetupPanel({
     if (query.error instanceof StoreFailure && query.error.status === 401)
       onExpired();
   }, [query.error, onExpired]);
-  const page = !query.isFetching && !query.isError ? query.data : undefined;
-  const current = page?.items.find((d) =>
-    ["pending", "paired", "active"].includes(d.status),
+  useEffect(() => {
+    if (!interval) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [interval]);
+  const current = query.data?.items.find((d) =>
+    ["active", "paired", "pending"].includes(d.status),
   );
-  const blocked = !canWrite || busy || uncertain || !page || !!current;
-  const validSource = validERPStore(sourceStore);
-
-  async function run<T>(
-    action: (signal: AbortSignal) => Promise<T>,
-    done: (value: T) => void,
-    onFailure: (e: unknown) => void,
+  const tracked = receipt
+    ? (query.data?.items.find((d) => d.id === receipt.device.id) ??
+      receipt.device)
+    : current;
+  const paired = !!tracked && ["paired", "active"].includes(tracked.status);
+  const firstSync = useQuery({
+    queryKey: ["enrollment-first-sync", store.id, tracked?.id],
+    enabled: paired && !!syncClient,
+    queryFn: ({ signal }) => syncClient!.sync(store.id, tracked!.id, signal),
+    refetchInterval: interval,
+    retry: false,
+  });
+  const expiry =
+    receipt?.device.pairing_expires_at ?? current?.pairing_expires_at;
+  const expired = !!expiry && Date.parse(expiry) <= now;
+  const lockedSource =
+    sourceStore ??
+    query.data?.items.find((d) => d.source_store !== undefined)?.source_store;
+  const sourceValue = lockedSource?.toString() ?? source;
+  const valid =
+    /^[1-9][0-9]*$/.test(sourceValue) && Number(sourceValue) <= 2147483647;
+  async function run(
+    action: (signal: AbortSignal) => Promise<DeviceEnrollmentReceipt>,
   ) {
-    if (pending.current) return;
+    if (!canWrite || pending.current || uncertain) return;
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
     setMessage("");
     try {
-      const value = await action(controller.signal);
-      if (mounted.current && !controller.signal.aborted) done(value);
+      const r = await action(controller.signal);
+      if (mounted.current) {
+        setReceipt(r);
+        setCopied(false);
+        setConfirm(false);
+        void query.refetch();
+      }
     } catch (e) {
       if (mounted.current && !controller.signal.aborted) {
         if (e instanceof StoreFailure && e.status === 401) onExpired();
-        onFailure(e);
+        if (e instanceof StoreFailure && e.status === 409) {
+          setConflict(true);
+          setMessage(
+            e.conflict
+              ? `A filial ${sourceValue} já pertence à loja ${e.conflict.store_name} (${e.conflict.store_code}).`
+              : "Conflito de filial ou cadastro: a filial já pertence a uma loja, ou esta loja já tem dispositivo. Confira o cadastro antes de continuar.",
+          );
+        } else {
+          setUncertain(true);
+          setMessage(
+            "Não deu para confirmar se o dispositivo foi criado ou o código foi renovado.",
+          );
+        }
       }
     } finally {
-      if (pending.current === controller) {
-        pending.current = null;
-        if (mounted.current) setBusy(false);
-      }
+      pending.current = undefined;
+      if (mounted.current) setBusy(false);
     }
   }
-
-  function create() {
-    if (blocked || !name.trim() || !validSource) return;
-    void run(
-      (signal) =>
-        client.create(
-          store.id,
-          {
-            name: name.trim(),
-            store_version: store.version,
-            send_email: false,
-            copy_network: false,
-            source_store: Number(sourceStore),
-          },
-          signal,
-        ),
-      (r) => {
-        setReceipt(r);
-        setRenewed(false);
-        setCopied(false);
-        setName("");
-        setSourceStore("");
-        void query.refetch();
-      },
-      (e) => {
-        if (e instanceof StoreFailure && e.status === 409) {
-          setMessage(
-            "Esta loja já tem um dispositivo, ou a filial já está em uso. Atualize a lista.",
-          );
-          return;
-        }
-        // The device may have been created; checking the list avoids a duplicate.
-        setUncertain(true);
-        setMessage(
-          "Não deu para confirmar se o dispositivo foi criado. Clique em Atualizar lista antes de tentar de novo.",
-        );
-      },
-    );
-  }
-
-  function prepareRenewal(device: DeviceRegistration) {
-    if (!canWrite || uncertain || receipt || device.status !== "pending")
+  async function cancel() {
+    if (
+      !tracked ||
+      tracked.status !== "pending" ||
+      pending.current ||
+      busy ||
+      uncertain ||
+      !canWrite ||
+      !confirmCancel
+    )
       return;
-    void run(
-      (signal) => client.pairing(store.id, device.id, signal),
-      (invitation) => setRenewal({ device, invitation }),
-      () => setMessage("Não deu para gerar um novo código. Tente de novo."),
-    );
-  }
-
-  function renewPairing() {
-    if (!canWrite || !renewal || uncertain) return;
-    const original = renewal;
-    void run(
-      (signal) =>
-        client.renewPairing(
-          store.id,
-          original.device.id,
-          {
-            previous_pairing_id: original.invitation.pairing_id,
-            store_version: store.version,
-          },
-          signal,
-        ),
-      (r) => {
-        setReceipt(r);
-        setRenewed(true);
-        setCopied(false);
-        setRenewal(undefined);
-        void query.refetch();
-      },
-      () => {
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    setMessage("");
+    try {
+      await client.cancel(store.id, tracked.id, controller.signal);
+      if (!mounted.current) return;
+      setReceipt(undefined);
+      setConfirmCancel(false);
+      setCancelled(true);
+      await query.refetch();
+      await cache.invalidateQueries({ queryKey: ["device-overview"] });
+      await cache.invalidateQueries({ queryKey: ["device-store-search"] });
+      setMessage("Cadastro cancelado. Loja sem dispositivo.");
+    } catch (e) {
+      if (!mounted.current || controller.signal.aborted) return;
+      if (e instanceof StoreFailure && e.status === 401) onExpired();
+      if (e instanceof StoreFailure && e.status === 409) {
+        setReceipt(undefined);
+        setConfirmCancel(false);
+        await query.refetch();
+        await cache.invalidateQueries({ queryKey: ["device-overview"] });
+        await cache.invalidateQueries({ queryKey: ["device-store-search"] });
+        if (mounted.current)
+          setMessage("O dispositivo já pareou. Cadastro recarregado.");
+      } else {
         setUncertain(true);
         setMessage(
-          "Não deu para confirmar o novo código. Clique em Atualizar lista antes de tentar de novo.",
+          "Não deu para confirmar o cancelamento. Confira o cadastro antes de continuar.",
         );
-      },
-    );
+      }
+    } finally {
+      pending.current = undefined;
+      if (mounted.current) setBusy(false);
+    }
   }
-
-  function refresh() {
-    setRenewal(undefined);
-    setUncertain(false);
-    setMessage("");
-    void query.refetch();
+  function renew() {
+    if (!tracked || !confirm || busy) return;
+    void run(async (signal) => {
+      const p = await client.pairing(store.id, tracked.id, signal);
+      return client.renewPairing(
+        store.id,
+        tracked.id,
+        { previous_pairing_id: p.pairing_id, store_version: store.version },
+        signal,
+      );
+    });
   }
-
-  const left = receipt ? (
-    <NetworkCard
-      title="Código de pareamento"
-      subtitle="8 caracteres · válido por 72 horas · uso único"
-    >
-      <div className="device-code-box">
-        <small>
-          {renewed ? "Novo código" : "Código de pareamento"} ·{" "}
-          {receipt.device.name}
-        </small>
-        <strong className="device-pairing-code">
-          {formatPairCode(receipt.code)}
-        </strong>
-        <button
-          className="qg-primary"
-          onClick={() => {
-            void navigator.clipboard
-              ?.writeText(receipt.code)
-              .then(() => mounted.current && setCopied(true))
-              .catch(() => undefined);
-          }}
+  return (
+    <div className="device-setup-panel device-column">
+      <DeviceWizardSteps
+        step={paired ? 2 : tracked?.status === "pending" ? 1 : 0}
+      />
+      {message && !(conflict && !tracked && !uncertain) && (
+        <p
+          id="device-registration-error"
+          role="alert"
+          className={uncertain ? "qg-banner danger" : "device-note"}
         >
-          {copied ? "Código copiado" : "Copiar código"}
-        </button>
-        {receipt.device.pairing_expires_at && (
-          <span className="qg-pill warn">
-            Válido até{" "}
-            {dateTime(receipt.device.pairing_expires_at, store.timezone)} · uso
-            único
-          </span>
-        )}
-      </div>
-      <p className="qg-banner">
-        O código fica nesta tela até você clicar em Concluir. Ele não some ao
-        trocar de aba.
-      </p>
-      <div className="pairing-actions device-actions-end">
+          {message}
+        </p>
+      )}
+      {uncertain && (
         <button
-          disabled={busy}
+          disabled={query.isFetching}
           onClick={() => {
-            setReceipt(undefined);
-            setAfter("");
-            setHistory([]);
             void query.refetch();
           }}
         >
-          Concluir
+          Conferir agora
         </button>
-      </div>
-    </NetworkCard>
-  ) : renewal ? (
-    <NetworkCard title="Gerar novo código" subtitle={renewal.device.name}>
-      <p>
-        O código atual deixa de valer. Use quando o código expirou ou se perdeu
-        antes da instalação.
-      </p>
-      <div className="pairing-actions">
-        <button disabled={busy} onClick={() => setRenewal(undefined)}>
-          Cancelar
-        </button>
-        <button
-          className="qg-primary"
-          disabled={busy || uncertain}
-          onClick={() => renewPairing()}
-        >
-          {busy ? "Gerando…" : "Confirmar novo código"}
-        </button>
-      </div>
-    </NetworkCard>
-  ) : current ? (
-    <NetworkCard
-      title="Dispositivo da loja"
-      subtitle="Uma loja tem um único dispositivo"
-    >
-      <p>
-        Esta loja já tem o dispositivo <strong>{current.name}</strong>.
-        {current.status === "pending"
-          ? " Ele está aguardando a instalação do agente. Se o código se perdeu ou expirou, gere um novo na lista."
-          : " Para trocar de computador, use Reinstalar agente na página da loja."}
-      </p>
-    </NetworkCard>
-  ) : canWrite ? (
-    <NetworkCard title="Novo dispositivo" subtitle="Um dispositivo por loja">
-      <form
-        data-dirty={name.trim() || sourceStore ? "true" : "false"}
-        data-saving={busy ? "true" : "false"}
-        onSubmit={(e) => {
-          e.preventDefault();
-          create();
-        }}
-      >
-        <label>
-          Nome do dispositivo
-          <input
-            maxLength={100}
-            placeholder="Servidor da loja"
-            value={name}
-            disabled={busy || uncertain}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        <label>
-          Filial no ERP
-          <input
-            inputMode="numeric"
-            maxLength={10}
-            placeholder="12"
-            value={sourceStore}
-            disabled={busy || uncertain}
-            aria-invalid={sourceStore !== "" && !validSource}
-            onChange={(e) => setSourceStore(e.target.value)}
-          />
-        </label>
-        <p className="hq-muted">
-          Número da filial desta loja no Linx Big (filial_id), não o código da
-          loja no CRMF. Não pode ser alterado depois.
+      )}
+      {query.isPending ? (
+        <p role="status">Carregando cadastro…</p>
+      ) : query.isError ? (
+        <p role="alert">
+          Não foi possível conferir o cadastro.{" "}
+          <button onClick={() => void query.refetch()}>Conferir agora</button>
         </p>
-        <div className="pairing-actions device-actions-end">
-          <button
-            className="qg-primary"
-            disabled={blocked || !name.trim() || !validSource}
-            type="submit"
-          >
-            {busy ? "Criando…" : "Criar dispositivo"}
-          </button>
-        </div>
-      </form>
-    </NetworkCard>
-  ) : (
-    <NetworkCard title="Novo dispositivo" subtitle="Um dispositivo por loja">
-      <p>Somente administradores da plataforma podem criar dispositivos.</p>
-    </NetworkCard>
-  );
-
-  return (
-    <div className="device-setup-panel device-store-grid">
-      <div className="device-column">
-        {message && (
-          <p role="alert" className="qg-banner danger">
-            {message}
+      ) : !canWrite ? (
+        <p>Perfil só consulta. Nenhuma ação de cadastro está disponível.</p>
+      ) : cancelled ? (
+        <NetworkCard title="Cadastro cancelado">
+          <p>Loja sem dispositivo.</p>
+        </NetworkCard>
+      ) : paired ? (
+        <NetworkCard title="Pareado">
+          <p>
+            {tracked?.name} ·{" "}
+            {tracked?.agent_version ?? "Máquina ainda não informada"}
           </p>
-        )}
-        {left}
-      </div>
-      <div className="device-column">
-        {receipt && (
-          <NetworkCard
-            title="Instruções de instalação"
-            subtitle="Copiáveis; não contêm senhas nem chaves"
-          >
-            <ol className="device-steps">
-              <li>
-                No computador onde roda o ERP, execute{" "}
-                <strong>CRMF-Agente-x64.msi</strong> como administrador. Use o
-                instalador fornecido pela equipe CRMF.
-              </li>
-              <li>
-                Na tela <strong>Conectar à loja</strong>, digite este código e a
-                senha do usuário de leitura do ERP. Porta 3306 e usuário{" "}
-                <code>crmf_leitura</code> já vêm preenchidos.
-              </li>
-              <li>
-                Ao final aparece <strong>Loja conectada</strong>, e o
-                dispositivo fica <strong>Pareado</strong> aqui.
-              </li>
-              <li>
-                Se algo falhar: menu Iniciar → CRMF →{" "}
-                <strong>Configurar CRMF</strong> para tentar de novo.
-              </li>
-            </ol>
-            <p className="hq-muted">
-              A senha do ERP é digitada só no instalador e fica protegida no
-              computador da loja. Ela nunca é enviada ao QG.
+          <p>
+            Aguardando a primeira sincronização confirmada. O pareamento não
+            confirma o envio de vendas.
+          </p>
+          <DeviceHardware device={tracked!} timezone={store.timezone} />
+          {firstSync.data?.history && (
+            <p>
+              Histórico: {firstSync.data.history.months_done} de{" "}
+              {firstSync.data.history.months_target} meses ·{" "}
+              {firstSync.data.history.percent}%
             </p>
-          </NetworkCard>
-        )}
+          )}
+          {firstSync.data?.batches.find((b) => b.status === "applied") && (
+            <p>Primeiro lote aplicado confirmado pela central.</p>
+          )}
+          {firstSync.isError && (
+            <p role="alert">
+              Não foi possível conferir a primeira sincronização.
+            </p>
+          )}
+          <button
+            onClick={() => navigate?.(`/devices/${store.id}/${tracked!.id}`)}
+          >
+            Ver dispositivo
+          </button>
+        </NetworkCard>
+      ) : tracked?.status === "pending" ? (
         <NetworkCard
-          title="Dispositivos da loja"
-          subtitle="Uma loja tem um único dispositivo"
-          action={
-            <button
-              disabled={busy || query.isFetching || !!receipt}
-              onClick={refresh}
-            >
-              Atualizar lista
-            </button>
-          }
+          title={expired ? "Código expirado" : "Passo 2 · Código de pareamento"}
         >
-          {query.isFetching && <p role="status">Carregando dispositivos…</p>}
-          {query.isError && (
-            <p role="alert">Não foi possível carregar os dispositivos.</p>
+          {receipt && !expired ? (
+            <>
+              <div className="device-code-box">
+                <small>Código de pareamento · {tracked.name}</small>
+                <strong className="device-pairing-code">
+                  {formatPairCode(receipt.code)}
+                </strong>
+                <button
+                  className="qg-primary"
+                  onClick={() => {
+                    void navigator.clipboard
+                      ?.writeText(receipt.code)
+                      .then(() => mounted.current && setCopied(true))
+                      .catch(() =>
+                        setMessage(
+                          "Não foi possível copiar. Selecione o código.",
+                        ),
+                      );
+                  }}
+                >
+                  {copied ? "Código copiado" : "Copiar código"}
+                </button>
+              </div>
+              <p>
+                Válido até {dateTime(expiry, store.timezone)} · uso único.
+                Depois que você sair desta tela, o código não aparece mais, mas
+                dá para gerar outro.
+              </p>
+            </>
+          ) : (
+            <p>
+              {expired
+                ? "Este código não pode mais ser usado."
+                : "O código não pode ser recuperado. Gere outro para continuar."}
+            </p>
           )}
-          {page?.items.length === 0 && (
-            <div className="device-empty">
-              <strong>Nenhum dispositivo nesta loja</strong>
-              <p>Crie o dispositivo para gerar o código de pareamento.</p>
-            </div>
+          {!expired && (
+            <p role="status" className="device-pairing-wait">
+              Aguardando o agente parear… Esta tela avança sozinha.
+            </p>
           )}
-          {page && page.items.length > 0 && (
-            <div className="devices-table-scroll">
-              <table
-                className="devices-table"
-                aria-label="Dispositivos da loja"
-              >
-                <thead>
-                  <tr>
-                    {[
-                      "Dispositivo",
-                      "Filial no ERP",
-                      "Situação",
-                      "Pareado em",
-                      "Ações",
-                    ].map((c) => (
-                      <th scope="col" key={c}>
-                        {c}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {page.items.map((d) => {
-                    const [label, tone] = deviceStatus[d.status];
-                    const detail = `/stores/${store.id}/devices/${d.id}`;
-                    return (
-                      <tr key={d.id}>
-                        <th scope="row">
-                          {d.status !== "pending" && navigate ? (
-                            <a
-                              href={detail}
-                              onClick={(e) => {
-                                e.preventDefault();
-                                navigate(detail);
-                              }}
-                            >
-                              {d.name}
-                            </a>
-                          ) : (
-                            d.name
-                          )}
-                          <code className="devices-id">
-                            {d.id.slice(0, 8)}…
-                          </code>
-                        </th>
-                        <td>{d.source_store ?? "—"}</td>
-                        <td>
-                          <span className={`qg-pill ${tone}`}>{label}</span>
-                          {d.status === "pending" && d.pairing_expires_at && (
-                            <small className="hq-muted device-note">
-                              Código vale até{" "}
-                              {dateTime(d.pairing_expires_at, store.timezone)}
-                            </small>
-                          )}
-                        </td>
-                        <td>{dateTime(d.paired_at, store.timezone)}</td>
-                        <td>
-                          {d.status === "pending" && canWrite && (
-                            <button
-                              disabled={
-                                busy ||
-                                uncertain ||
-                                !!renewal ||
-                                !!receipt ||
-                                query.isFetching
-                              }
-                              onClick={() => prepareRenewal(d)}
-                            >
-                              Gerar novo código
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {page && (history.length > 0 || page.next_cursor) && (
-            <nav
-              className="pairing-actions"
-              aria-label="Paginação de dispositivos"
-            >
-              <button
-                disabled={busy || !history.length}
-                onClick={() => {
-                  setAfter(history.at(-1) ?? "");
-                  setHistory((h) => h.slice(0, -1));
-                }}
-              >
-                Página anterior
+          {confirmCancel && (
+            <div role="group" aria-label="Confirmar cancelamento">
+              <p>Cancelar este cadastro e invalidar o código de pareamento?</p>
+              <button disabled={busy} onClick={() => setConfirmCancel(false)}>
+                Manter cadastro
               </button>
               <button
-                disabled={busy || !page.next_cursor}
-                onClick={() => {
-                  if (page.next_cursor) {
-                    setHistory((h) => [...h, after]);
-                    setAfter(page.next_cursor);
-                  }
-                }}
+                disabled={busy || uncertain}
+                onClick={() => void cancel()}
               >
-                Próxima página
+                Confirmar cancelamento
               </button>
-            </nav>
+            </div>
+          )}
+          {confirm && (
+            <div role="group" aria-label="Confirmar novo código">
+              <p>O código atual deixa de valer.</p>
+              <button disabled={busy} onClick={() => setConfirm(false)}>
+                Cancelar
+              </button>
+              <button disabled={busy || uncertain} onClick={renew}>
+                {busy ? "Gerando…" : "Confirmar novo código"}
+              </button>
+            </div>
           )}
         </NetworkCard>
-      </div>
+      ) : (
+        <NetworkCard title="Passo 1 · Loja e filial">
+          {replaceName && (
+            <p className="qg-banner">
+              Troca de servidor: {replaceName} está revogado. O novo continua na
+              filial {lockedSource ?? "—"}, com o mesmo histórico.
+            </p>
+          )}
+          {storeSelection ?? (
+            <p>
+              Rede: {store.network_name} · Loja: {store.name}
+            </p>
+          )}
+          <form
+            id="device-enrollment-form"
+            data-draft-label="neste dispositivo"
+            data-dirty={
+              name !== `Servidor da loja ${store.name}` || source
+                ? "true"
+                : "false"
+            }
+            data-saving={busy ? "true" : "false"}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!current && valid && name.trim() && !busy && !uncertain)
+                void run((signal) =>
+                  client.create(
+                    store.id,
+                    {
+                      name: name.trim(),
+                      source_store: Number(sourceValue),
+                      store_version: store.version,
+                      send_email: false,
+                      copy_network: false,
+                    },
+                    signal,
+                  ),
+                );
+            }}
+          >
+            <label>
+              Nome do dispositivo
+              <input
+                value={name}
+                maxLength={100}
+                disabled={busy || uncertain}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+            <small>Como o servidor aparece na lista.</small>
+            <label>
+              Filial no ERP
+              <input
+                inputMode="numeric"
+                value={sourceValue}
+                disabled={lockedSource !== undefined || busy || uncertain}
+                aria-invalid={conflict || (!!sourceValue && !valid)}
+                aria-describedby={
+                  conflict ? "device-registration-error" : undefined
+                }
+                onChange={(e) => {
+                  setConflict(false);
+                  setMessage("");
+                  setSource(e.target.value);
+                }}
+              />
+            </label>
+            {conflict && !uncertain && (
+              <p
+                id="device-registration-error"
+                role="alert"
+                className="device-field-error"
+              >
+                {message}
+              </p>
+            )}
+            <p className="hq-muted">
+              Número da filial desta loja no Linx Big (filial_id), não o código
+              da loja no CRMF. Não pode ser alterado depois.
+              {lockedSource !== undefined && " Esta filial já é desta loja."}
+            </p>
+          </form>
+        </NetworkCard>
+      )}
+      {query.isSuccess &&
+        canWrite &&
+        tracked?.status === "pending" &&
+        !expired && (
+          <NetworkCard title="Instruções de instalação">
+            <ol className="device-steps">
+              <li>
+                Execute o instalador CRMF-Agente-x64.msi fornecido pela equipe
+                como administrador.
+              </li>
+              <li>
+                Cole o código de pareamento, preservando maiúsculas e
+                minúsculas.
+              </li>
+              <li>
+                Informe o acesso somente leitura ao ERP. O instalador testa a
+                conexão e confere a filial.
+              </li>
+            </ol>
+            <small>
+              A senha do ERP é digitada só no instalador e nunca é enviada ao
+              QG.
+            </small>
+          </NetworkCard>
+        )}
+      {query.isSuccess && canWrite && tracked?.status === "pending" && (
+        <div className="device-enrollment-footer">
+          <button
+            disabled={busy}
+            onClick={() => {
+              setReceipt(undefined);
+              navigate?.("/devices");
+            }}
+          >
+            Voltar à lista
+          </button>
+          <button disabled={busy || uncertain} onClick={() => setConfirm(true)}>
+            Gerar novo código
+          </button>
+          <button
+            className="device-danger"
+            disabled={busy || uncertain}
+            onClick={() => setConfirmCancel(true)}
+          >
+            Cancelar cadastro
+          </button>
+        </div>
+      )}
+      {!tracked && !cancelled && query.isSuccess && canWrite && (
+        <div className="device-enrollment-footer">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setReceipt(undefined);
+              navigate?.("/devices");
+            }}
+          >
+            Voltar à lista
+          </button>
+          <button
+            className="qg-primary"
+            type="submit"
+            form="device-enrollment-form"
+            disabled={
+              !valid || !name.trim() || busy || uncertain || query.isFetching
+            }
+          >
+            {busy ? "Enviando…" : "Continuar"}
+          </button>
+        </div>
+      )}
+      {((!!tracked && (tracked.status !== "pending" || !canWrite)) ||
+        cancelled) && (
+        <button
+          className="device-back-list"
+          disabled={busy}
+          onClick={() => {
+            setReceipt(undefined);
+            navigate?.("/devices");
+          }}
+        >
+          Voltar à lista
+        </button>
+      )}
     </div>
   );
 }
