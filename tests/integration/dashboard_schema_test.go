@@ -60,8 +60,13 @@ func TestDashboardMigrationFromBaseline(t *testing.T) {
 	if _, err = provider.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// Tenant migrations are numbered 00001..N without gaps; expect the latest.
+	sources, err := fs.Glob(files, "*.sql")
+	if err != nil || len(sources) == 0 {
+		t.Fatalf("tenant migrations not found: %v", err)
+	}
 	version, err := provider.GetDBVersion(ctx)
-	if err != nil || version != 4 {
+	if err != nil || version != int64(len(sources)) {
 		t.Fatalf("upgrade version=%d err=%v", version, err)
 	}
 	var value string
