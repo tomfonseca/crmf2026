@@ -674,6 +674,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/hq/stores/{id}/enrollments/{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Platform administrator cancels exactly this pending enrollment, revokes its current pairing code and audits atomically. Idempotent for cancelled enrollments; 409 if paired (even if device revoked). Works during network/store suspension. Preserves identity, history and permanent source-store binding; permits a new enrollment. No body or query parameters. */
+        delete: operations["cancelHQDeviceRegistration"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/hq/stores/{id}/enrollments/{device_id}/pairing": {
         parameters: {
             query?: never;
@@ -1404,6 +1421,17 @@ export interface components {
         Health: {
             /** @enum {string} */
             status: "ok";
+        };
+        SourceStoreConflict: {
+            /** @enum {string} */
+            reason: "source_store_taken";
+            /** Format: uuid */
+            store_id: string;
+            store_code: string;
+            store_name: string;
+        };
+        DeviceEnrollmentProblem: components["schemas"]["Problem"] & {
+            conflict?: components["schemas"]["SourceStoreConflict"];
         };
         Problem: {
             type: string;
@@ -2963,6 +2991,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeviceEnrollmentReceipt"];
+                };
+            };
+            /** @description Enrollment conflict. Only a permanent source binding owned by a different store in this tenant includes conflict metadata, and only for an authenticated platform session. Other conflicts have no conflict property. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["DeviceEnrollmentProblem"];
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    cancelHQDeviceRegistration: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CRMF-Request": components["parameters"]["CRMFRequest"];
+            };
+            path: {
+                id: string;
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending enrollment cancelled */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Enrollment already paired; use explicit device revocation instead */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             default: components["responses"]["CatalogError"];
