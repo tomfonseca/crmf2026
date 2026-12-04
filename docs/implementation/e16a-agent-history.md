@@ -56,11 +56,23 @@ Implementação do contrato compartilhado E16A × E16B, incluindo a revisão loc
   reinício, parte limitada por bytes/linhas, dia vazio, rejeições, telemetria,
   falha de envio independente, prioridade/preempção hot e fonte sintética em
   memória com uma linha por dia durante 12 meses.
-- `agent-portable.sh`: compilou as suítes Linux (incluindo history); execução
-  bloqueada pelo daemon Docker indisponível.
-- `sales-ingestion.sh`: compilou as suítes; execução bloqueada pelo mesmo motivo.
-- `CRMF_AGENT_SOURCE_FIXTURE=1 ... TestDaySnapshotTwelveMonthsMariaDB`: tentativa
-  bloqueada pelo Docker indisponível; não houve acesso ao ERP real.
+- Revalidação posterior com Docker, colocando Git Bash primeiro no `PATH`
+  (`C:\Program Files\Git\usr\bin`, depois `C:\Program Files\Git\bin`):
+  - `bash tests/integration/agent-portable.sh`: passou, incluindo history.
+  - `bash tests/integration/sales-ingestion.sh`: passou integralmente duas vezes
+    seguidas, incluindo archive, processing, reception e administração.
+  - `CRMF_AGENT_SOURCE_FIXTURE=1 MSYS_NO_PATHCONV=1 .tools/go/bin/go.exe test
+    ./internal/agent/source -count=1 -v -timeout=15m`: passou sem skips,
+    incluindo `TestDaySnapshotTwelveMonthsMariaDB`, ciclo, delta e paginação.
+  - `python scripts/tasks.py lint-backend` e `test-backend`: passaram novamente;
+    Go + 99 testes Python, 23 skips previstos nos perfis opt-in.
+- A primeira execução da ingestão encontrou duas falhas de fixture em
+  `TestPrevalidateHTTPProblemsAndThirtySecondPlan` (`expired` e `expired-plan`):
+  a montagem tentava alterar timestamps imutáveis de pareamento (SQLSTATE 23514).
+  O teste passou a inserir uma prova já expirada antes de vincular a matrícula,
+  preservando a verificação HTTP 401 e sua precedência sobre plano inválido.
+  O repro isolado falhou antes e passou depois; nenhuma política, trigger,
+  migração ou código de produção foi alterado.
 - `CRMF_SERVICE_INTEGRATION=1 ... TestVirtualServicePrivateFiles`: tentativa
   bloqueada por ausência de token Windows elevado. Nenhum serviço instalado.
 - Logs locais de execução: `.tools/e16a-*.log` (não versionados).
@@ -77,7 +89,8 @@ Com `python scripts/build_simple_installer.py --version 0.4.0`, repetido com
 
 ## Pendências de aceite e escopo
 
-Reexecutar os harnesses com Docker e o autoteste de serviço em terminal elevado.
+Permanece pendente o autoteste de serviço em terminal elevado; os harnesses
+Docker e a suíte MariaDB descartável foram reexecutados com sucesso.
 Integração efetiva com E16B, conferência SQL independente do laboratório, medição
 real do atraso hot e do custo das consultas ERP continuam pendentes. O contrato
 OpenAPI/recepção/processamento da Central pertence à E16B. Sem alteração web,
@@ -88,4 +101,7 @@ capabilities de `shared/agentcontrol`, `shared/deviceclient`, `shared/rawsales`,
 `shared/rawprotocol`; `agent/runlog`, `agent/privatefs`, `agent/testenv`; fixtures
 adjacentes de source/spool/serviço; scripts de tarefas/MSI e harnesses; README,
 runbook local, contexto arquitetural e de dados; prompt E16B para alinhar o
-contrato. Nenhuma evidência ERP privada foi copiada para o repositório.
+contrato. Na revalidação Docker: GLOSSARY, ADRs 0010/0044, fixtures adjacentes
+prevalidate/setup/enrollment e migração 00014 (somente leitura) para identificar
+a imutabilidade dos timestamps. Nenhuma evidência ERP privada foi copiada para
+o repositório.
