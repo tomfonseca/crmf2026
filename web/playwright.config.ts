@@ -2,6 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: false,
+  // Bound concurrent Chromium/Vite cold starts on local Windows runners.
+  workers: 2,
   reporter: "list",
   use: {
     baseURL: "http://127.0.0.1:5175",

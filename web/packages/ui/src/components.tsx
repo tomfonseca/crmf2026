@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
 
 const icons = {
+  plus: "M12 5v14M5 12h14",
+  lock: "M5 10h14v11H5zM8 10V6a4 4 0 0 1 8 0v4M12 14v3",
+  clock: "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M12 7v5l3 2",
+  check: "M5 12l4 4L19 6",
+  triangle: "M12 3L2 21h20zM12 9v4M12 17h.01",
   dashboard: "M4 4h6v8H4zM14 4h6v4h-6zM4 16h6v4H4zM14 12h6v8h-6z",
   target:
     "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0M11 12h2",
@@ -49,6 +54,14 @@ export function Icon({
     >
       <path d={icons[name]} />
     </svg>
+  );
+}
+export function MobileBrand() {
+  return (
+    <span className="ds-mobile-brand" aria-label="CRM Farma">
+      <b aria-hidden="true">C</b>
+      <strong>CRM Farma</strong>
+    </span>
   );
 }
 export function Badge({
@@ -105,7 +118,9 @@ export function KpiCard({
       </div>
       <strong
         className={
-          value.startsWith("Sem") ? "kpi-value is-unavailable" : "kpi-value"
+          /^(Sem|Indisponível)/.test(value)
+            ? "kpi-value is-unavailable"
+            : "kpi-value"
         }
       >
         {value}
@@ -152,13 +167,15 @@ export function Progress({
 export function EmptyState({
   title,
   children,
+  icon = "dashboard",
 }: {
   title: string;
   children?: ReactNode;
+  icon?: keyof typeof icons;
 }) {
   return (
     <div className="empty-state">
-      <Icon name="dashboard" size={28} />
+      <Icon name={icon} size={28} />
       <strong>{title}</strong>
       {children && <p>{children}</p>}
     </div>

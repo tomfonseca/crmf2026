@@ -47,7 +47,7 @@ test("header and documentation use reference SVGs, not font glyphs", () => {
   const controls = [
     ["Alternar menu", "menu"],
     ["Tema escuro", "moon"],
-    ["Alertas — previsto", "bell"],
+    ["Notificações", "bell"],
     ["Menu do usuário", "chevron"],
   ] as const;
   for (const [label, key] of controls)

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import "./qg-layout.css";
 import { QGIcon } from "./QGIcon";
+import { MobileBrand, Notifications } from "@crmf/ui";
 export type WorkspaceActions = {
   onAccount: () => void;
   onLogout: () => void;
@@ -57,6 +58,14 @@ export function Shell({
     userMenu = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (drawer) sidebar.current?.querySelector<HTMLAnchorElement>("a")?.focus();
+  }, [drawer]);
+  useEffect(() => {
+    if (!drawer) return;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = overflow;
+    };
   }, [drawer]);
   useEffect(() => {
     if (menu)
@@ -185,6 +194,7 @@ export function Shell({
           >
             <QGIcon name="menu" />
           </button>
+          <MobileBrand />
           <label className="qg-global-search">
             <span className="auth-sr-only">Busca global — prevista</span>
             <QGIcon name="search" size={16} />
@@ -202,13 +212,7 @@ export function Shell({
             >
               <QGIcon name={theme === "dark" ? "sun" : "moon"} />
             </button>
-            <button
-              className="qg-icon"
-              aria-label="Alertas — previsto"
-              disabled
-            >
-              <QGIcon name="bell" />
-            </button>
+            <Notifications icon={<QGIcon name="bell" />} />
             <button
               ref={menuButton}
               className="qg-user"
@@ -266,7 +270,7 @@ export function Shell({
           >
             Documentação
           </a>
-          <span>© 2026 CRM Farma · QG · desenvolvimento</span>
+          <span>© 2026 CRM Farma · QG · v0.0.0 · desenvolvimento</span>
         </footer>
       </div>
     </div>

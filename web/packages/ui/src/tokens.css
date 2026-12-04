@@ -1,0 +1,70 @@
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-500.css";
+@import "@fontsource/inter/latin-600.css";
+@import "@fontsource/inter/latin-700.css";
+
+:root,
+.dashboard,
+.auth-app {
+  --ds-page: #fafafa;
+  --ds-surface: #ffffff;
+  --ds-border: #e5e5e5;
+  --ds-row-line: #f0f0f0;
+  --ds-text: #404040;
+  --ds-muted: #737373;
+  --ds-input-border: #d4d4d4;
+  --ds-logo: #171717;
+  --ds-chip: #f5f5f5;
+  --ds-accent: #066fd1;
+  --ds-accent-on: #ffffff;
+  --ds-accent-text: #0559a8;
+  --ds-accent-bg: #e6f0fa;
+  --ds-ok: #1a7a2c;
+  --ds-ok-bg: #e3f4e6;
+  --ds-warn: #8a5a00;
+  --ds-warn-fg: var(--ds-warn);
+  --ds-warn-bg: #fef1dc;
+  --ds-danger: #b02a2a;
+  --ds-danger-fg: var(--ds-danger);
+  --ds-danger-bg: #fbe8e8;
+  --ds-danger-border: #f1c0c0;
+  --ds-danger-solid: #d63939;
+  --ds-focus: #066fd133;
+  --ds-radius-sm: 4px;
+  --ds-radius: 6px;
+  --ds-radius-lg: 8px;
+  --ds-radius-tile: 10px;
+  --ds-radius-pill: 9999px;
+  --ds-sidebar-w: 256px;
+  --ds-sidebar-w-collapsed: 72px;
+  --ds-header-h: 56px;
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-5: 20px;
+  --ds-space-6: 24px;
+  --ds-shadow-popover: 0 4px 6px -2px #1212170d, 0 10px 15px -3px #1212171f;
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --ds-page: #171717;
+  --ds-surface: #262626;
+  --ds-border: #404040;
+  --ds-row-line: #333333;
+  --ds-text: #e5e5e5;
+  --ds-muted: #a3a3a3;
+  --ds-input-border: #525252;
+  --ds-logo: #fafafa;
+  --ds-chip: #333333;
+  --ds-accent-text: #6aa9ec;
+  --ds-accent-bg: #232d37;
+  --ds-ok: #5cc96d;
+  --ds-ok-bg: #273429;
+  --ds-warn: #f5b83d;
+  --ds-warn-bg: #3b3222;
+  --ds-danger: #ec7a7a;
+  --ds-danger-bg: #382828;
+  --ds-danger-border: #6b3535;
+  color-scheme: dark;
+}
