@@ -17,7 +17,7 @@
    }
   }
  }
- @batch_machine path_regexp batch_machine ^/v1/batches(/inline|/by-request/[0-9a-f-]{36}|/[0-9a-f-]{36}(/content|/complete|/processing)?)?$
+ @batch_machine path_regexp batch_machine ^/v1/batches(/inline|/cold|/cold/[0-9]{4}-[0-9]{2}-[0-9]{2}/[0-9a-f-]{36}|/by-request/[0-9a-f-]{36}|/[0-9a-f-]{36}(/content|/complete|/processing)?)?$
  handle @batch_machine {
   request_body {
    max_size 4MB
