@@ -34,7 +34,7 @@ func TestDeviceAdministrationEnrollmentIsNamedScopedAndOneTime(t *testing.T) {
 	if r, _ := f.request(t, "GET", path, nil, false); r.StatusCode != 401 {
 		t.Fatal("anonymous enrollment visible")
 	}
-	catalogPlatform(t, f, "platform_admin", nil)
+	passkey := catalogPlatform(t, f, "platform_admin", nil)
 	plan := uuid.New()
 	for _, s := range []struct {
 		sql  string
@@ -125,7 +125,7 @@ func TestDeviceAdministrationEnrollmentIsNamedScopedAndOneTime(t *testing.T) {
 	if r.StatusCode != 200 || json.Unmarshal(b, &page) != nil || len(page.Items) != 1 || page.Items[0].Inventory == nil || page.Items[0].LastContact == nil || page.Items[0].AgentVersion == nil || *page.Items[0].AgentVersion != "0.1.0" || strings.Contains(string(b), "public_key") {
 		t.Fatal("operational inventory lost binding or leaked keys")
 	}
-	exerciseDeviceReplacement(t, f, input, receipt)
+	exerciseDeviceReplacement(t, f, input, receipt, passkey)
 	foreign := uuid.New()
 	if r, _ := f.request(t, "GET", path+"/"+foreign.String()+"/profile", nil, false); r.StatusCode != 404 {
 		t.Fatal("foreign profile exposed")

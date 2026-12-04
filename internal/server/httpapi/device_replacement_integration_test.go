@@ -7,11 +7,13 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/crmf/crmf/internal/server/app"
 	"github.com/crmf/crmf/internal/server/deviceauth"
 	"github.com/crmf/crmf/internal/shared/deviceproof"
+	"github.com/crmf/crmf/internal/testpasskey"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -47,7 +49,7 @@ func cleanDeviceSourceBindings(t *testing.T, f *httpFixture) {
 	}
 }
 
-func exerciseDeviceReplacement(t *testing.T, f *httpFixture, in app.DeviceEnrollmentInput, first app.DeviceEnrollmentReceipt) {
+func exerciseDeviceReplacement(t *testing.T, f *httpFixture, in app.DeviceEnrollmentInput, first app.DeviceEnrollmentReceipt, passkey *testpasskey.Authenticator) {
 	t.Helper()
 	ctx := context.Background()
 	execSQL := func(q string, args ...any) {
@@ -66,8 +68,8 @@ func exerciseDeviceReplacement(t *testing.T, f *httpFixture, in app.DeviceEnroll
 		}
 		return out
 	}
-	if r, _ := f.request(t, "POST", path, in, true); r.StatusCode != 409 {
-		t.Fatal("active device not protected", r.StatusCode)
+	if r, b := f.request(t, "POST", path, in, true); r.StatusCode != 409 || strings.Contains(string(b), `"conflict"`) {
+		t.Fatal("active device not protected or unrelated conflict disclosed", r.StatusCode)
 	}
 	for _, q := range []string{
 		`UPDATE core.device_source_bindings SET source_store=99 WHERE store_id=$1`,
@@ -87,9 +89,17 @@ func exerciseDeviceReplacement(t *testing.T, f *httpFixture, in app.DeviceEnroll
 		}
 	})
 	// A foreign store must get a business conflict, with the whole transaction rolled back.
-	r, _ := f.request(t, "POST", "/v1/hq/stores/"+other.String()+"/enrollments", app.DeviceEnrollmentInput{Name: in.Name, SourceStore: in.SourceStore, StoreVersion: 1}, true)
-	if r.StatusCode != 409 {
-		t.Fatal("foreign store source conflict status", r.StatusCode)
+	r, body := f.request(t, "POST", "/v1/hq/stores/"+other.String()+"/enrollments", app.DeviceEnrollmentInput{Name: in.Name, SourceStore: in.SourceStore, StoreVersion: 1}, true)
+	var conflict struct {
+		Conflict struct {
+			Reason    string    `json:"reason"`
+			StoreID   uuid.UUID `json:"store_id"`
+			StoreCode string    `json:"store_code"`
+			StoreName string    `json:"store_name"`
+		} `json:"conflict"`
+	}
+	if r.StatusCode != 409 || json.Unmarshal(body, &conflict) != nil || conflict.Conflict.Reason != "source_store_taken" || conflict.Conflict.StoreID != f.store || conflict.Conflict.StoreCode != "fixture" || conflict.Conflict.StoreName != "Synthetic HTTP store" {
+		t.Fatal("foreign store source conflict metadata", r.StatusCode, string(body))
 	}
 	var count int
 	if err := f.admin.QueryRow(ctx, `SELECT (SELECT count(*) FROM core.device_enrollments WHERE store_id=$1)+(SELECT count(*) FROM core.pairing_codes WHERE store_id=$1)+(SELECT count(*) FROM core.audit_log WHERE action='hq.device_enrollment_created' AND detail->>'store_id'=$1::text)`, other).Scan(&count); err != nil || count != 0 {
@@ -130,8 +140,18 @@ func exerciseDeviceReplacement(t *testing.T, f *httpFixture, in app.DeviceEnroll
 	pair(second)
 	execSQL(`UPDATE core.devices SET status='revoked',revoked_at=clock_timestamp() WHERE id=$1`, second.Device.ID)
 	cancelled := create()
-	execSQL(`UPDATE core.device_enrollments SET status='cancelled' WHERE id=$1`, cancelled.Device.ID)
+	exerciseEnrollmentCancellation(t, f, cancelled, service, passkey)
+	if e := f.admin.QueryRow(ctx, `SELECT version FROM core.stores WHERE id=$1`, f.store).Scan(&in.StoreVersion); e != nil {
+		t.Fatal(e)
+	}
+	// Cancellation must not release the permanent ERP branch to another store.
+	if r, b := f.request(t, "POST", "/v1/hq/stores/"+other.String()+"/enrollments", app.DeviceEnrollmentInput{Name: in.Name, SourceStore: in.SourceStore, StoreVersion: 1}, true); r.StatusCode != 409 || !strings.Contains(string(b), `"source_store_taken"`) {
+		t.Fatal("cancellation erased branch binding", r.StatusCode)
+	}
 	fourth := create()
+	if r, _ := f.request(t, "DELETE", path+"/"+cancelled.Device.ID.String(), nil, true); r.StatusCode != 204 {
+		t.Fatal("retry cancelled enrollment after replacement", r.StatusCode)
+	}
 	if fourth.Code == cancelled.Code {
 		t.Fatal("cancelled code reused")
 	}
@@ -139,6 +159,9 @@ func exerciseDeviceReplacement(t *testing.T, f *httpFixture, in app.DeviceEnroll
 	if err = f.admin.QueryRow(ctx, `SELECT count(*) FROM core.device_enrollments WHERE store_id=$1`, f.store).Scan(&count); err != nil || count != 4 {
 		t.Fatal("enrollment history lost", err)
 	}
+
+	execSQL(`UPDATE core.devices SET status='revoked',revoked_at=clock_timestamp() WHERE id=$1`, fourth.Device.ID)
+	exerciseEnrollmentCancelPairRace(t, f, create(), service)
 
 	// The identical ERP number in a different tenant is independent.
 	g := newHTTPFixture(t, false)

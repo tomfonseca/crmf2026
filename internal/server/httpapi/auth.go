@@ -70,6 +70,9 @@ func authRoute(path string) (auth.Realm, string, bool) {
 		if len(parts) == 2 && parts[0] != "" && parts[1] == "enrollments" {
 			return auth.Platform, "GET, POST", true
 		}
+		if len(parts) == 3 && parts[0] != "" && parts[1] == "enrollments" && parts[2] != "" {
+			return auth.Platform, "DELETE", true
+		}
 		if len(parts) == 4 && parts[0] != "" && parts[1] == "enrollments" && parts[2] != "" && parts[3] == "profile" {
 			return auth.Platform, "GET", true
 		}

@@ -949,6 +949,28 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/DeviceEnrollmentReceipt'}
+        '409':
+          description: Enrollment conflict. Only a permanent source binding owned by a different store in this tenant includes conflict metadata, and only for an authenticated platform session. Other conflicts have no conflict property.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/DeviceEnrollmentProblem'}
+        default: {$ref: '#/components/responses/CatalogError'}
+  /v1/hq/stores/{id}/enrollments/{device_id}:
+    delete:
+      operationId: cancelHQDeviceRegistration
+      description: Platform administrator cancels exactly this pending enrollment, revokes its current pairing code and audits atomically. Idempotent for cancelled enrollments; 409 if paired (even if device revoked). Works during network/store suspension. Preserves identity, history and permanent source-store binding; permits a new enrollment. No body or query parameters.
+      security: [{PlatformSession: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: device_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CRMFRequest'}
+      responses:
+        '204': {description: Pending enrollment cancelled, or already cancelled; no response body}
+        '409':
+          description: Enrollment already paired; use explicit device revocation instead
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
         default: {$ref: '#/components/responses/CatalogError'}
   /v1/hq/stores/{id}/enrollments/{device_id}/pairing:
     get:
@@ -1798,6 +1820,21 @@ components:
         status:
           type: string
           enum: [ok]
+    SourceStoreConflict:
+      type: object
+      additionalProperties: false
+      required: [reason, store_id, store_code, store_name]
+      properties:
+        reason: {type: string, enum: [source_store_taken]}
+        store_id: {type: string, format: uuid}
+        store_code: {type: string}
+        store_name: {type: string}
+    DeviceEnrollmentProblem:
+      allOf:
+        - {$ref: '#/components/schemas/Problem'}
+        - type: object
+          properties:
+            conflict: {$ref: '#/components/schemas/SourceStoreConflict'}
     Problem:
       type: object
       required: [type, title, status]

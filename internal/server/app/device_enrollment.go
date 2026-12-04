@@ -260,6 +260,9 @@ func (s *StoreCatalog) CreateDeviceEnrollment(ctx context.Context, store uuid.UU
 	if busy {
 		return zero, ErrDeviceEnrollmentConflict
 	}
+	if e = sourceStoreConflict(ctx, tx, uuid.UUID(st.TenantID.Bytes), store, in.SourceStore); e != nil {
+		return zero, e
+	}
 	if _, e = q.ReservePairingIssuer(ctx, planUUID(actor.UserID())); errors.Is(e, pgx.ErrNoRows) {
 		return zero, ErrPairingRate
 	} else if e != nil {
@@ -287,7 +290,19 @@ func (s *StoreCatalog) CreateDeviceEnrollment(ctx context.Context, store uuid.UU
 	d := DeviceRegistration{ID: device, StoreID: store, Name: in.Name, Status: "pending"}
 	e = tx.QueryRow(ctx, `INSERT INTO core.device_enrollments(id,store_id,tenant_id,name,pairing_id,created_by,source_store) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING created_at`, device, store, uuid.UUID(st.TenantID.Bytes), in.Name, pair, actor.UserID(), in.SourceStore).Scan(&d.CreatedAt)
 	if e != nil {
-		return zero, deviceEnrollmentInsertError(e)
+		mapped := deviceEnrollmentInsertError(e)
+		if errors.Is(mapped, ErrDeviceEnrollmentConflict) {
+			// A trigger can detect a concurrent direct registry insert. PostgreSQL has
+			// aborted this transaction; resolve metadata only AFTER its rollback.
+			if tx.Rollback(ctx) != nil {
+				return zero, ErrStoreUnavailable
+			}
+			if conflict := sourceStoreConflict(ctx, s.pool, uuid.UUID(st.TenantID.Bytes), store, in.SourceStore); conflict != nil {
+				return zero, conflict
+			}
+			return zero, ErrStoreUnavailable
+		}
+		return zero, mapped
 	}
 	var expires time.Time
 	if tx.QueryRow(ctx, `SELECT expires_at FROM core.pairing_codes WHERE id=$1`, pair).Scan(&expires) != nil {

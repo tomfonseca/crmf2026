@@ -88,7 +88,7 @@ func (h *handler) CreateHQDeviceRegistration(w http.ResponseWriter, r *http.Requ
 	}
 	result, e := b.CreateDeviceEnrollment(ctx, id, in)
 	if e != nil {
-		h.enrollmentError(w, e)
+		h.enrollmentCreationError(ctx, w, e)
 		return
 	}
 	writeJSON(w, 201, result)
