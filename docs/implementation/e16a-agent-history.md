@@ -77,22 +77,48 @@ Implementação do contrato compartilhado E16A × E16B, incluindo a revisão loc
   bloqueada por ausência de token Windows elevado. Nenhum serviço instalado.
 - Logs locais de execução: `.tools/e16a-*.log` (não versionados).
 
+## Rebase e integração com a Central canônica
+
+- Trabalho isolado em `../crmf-e16a`, branch `sync/e16a-historico-agente`,
+  rebaseada sobre `main` em `739a67c` (E16B + V0).
+- `internal/batchmeta/announcement.go`, `internal/batchmeta/cold_test.go` e
+  `internal/server/deviceauth/prevalidate_errors_integration_test.go` ficaram
+  idênticos à `main`. Removida a definição local duplicada de `DayChecksum`;
+  o agente usa `batchmeta.Announcement` v3 e `batchmeta.DayChecksum` canônicos.
+- Nova regressão `TestAgentHistoryTransferToCanonicalCentral`, em
+  `internal/server/deviceauth/history_transfer_integration_test.go`: runner
+  E16A → spool SQLite → cliente TLS restrito → receptor/fila/worker E16B →
+  PostgreSQL analítico → recibo `applied`. Cobre dia vazio, duas partes,
+  reinício após `202/received`, ausência de releitura e cobertura SQL completa.
+  Usa somente fontes sintéticas e bancos descartáveis. A primeira execução
+  identificou o conector sintético fixado pelo helper antigo; a nova fixture
+  configura explicitamente o conector real emitido pelo agente.
+- Reexecutados após o rebase, todos com sucesso e Git Bash primeiro no `PATH`:
+  lint, suíte backend completa, build, testes afetados `GOARCH=386`, harness
+  completo de ingestão (incluindo a nova regressão), harness portátil do agente
+  e suíte source com MariaDB descartável. A suíte MariaDB não teve skips e
+  incluiu `TestDaySnapshotTwelveMonthsMariaDB`; os 23 skips Python continuam
+  restritos aos perfis opt-in não solicitados.
+- Logs locais desta rodada: `.tools/e16a-rebase-*-final.log`.
+
 ## MSI gerados — sem instalação
 
-Com `python scripts/build_simple_installer.py --version 0.4.0`, repetido com
+Regenerados neste worktree após o rebase, com
+`python scripts/build_simple_installer.py --version 0.4.0`, repetido com
 `--architecture 386`:
 
 | Arquivo em `dist/` | SHA-256 |
 | --- | --- |
-| `CRMF-Agente-0.4.0-x64.msi` | `222bea253cb70b552d969cdcd508552789dd95bcfe48d19cac41c59eb0d2c645` |
-| `CRMF-Agente-0.4.0-x86.msi` | `7ff99251729de7bddce0797a3e4411816c55ba2210e19a47e33f94b73e5cd767` |
+| `CRMF-Agente-0.4.0-x64.msi` | `2e306ed046d271dfd972030683f8af886888fc1bc37b552feb2bafd075445705` |
+| `CRMF-Agente-0.4.0-x86.msi` | `ba76b3c6f9dd1932331b212ec4f2b6226bd7dbe5ea966d072cadfd7bf6b61914` |
 
 ## Pendências de aceite e escopo
 
 Permanece pendente o autoteste de serviço em terminal elevado; os harnesses
 Docker e a suíte MariaDB descartável foram reexecutados com sucesso.
-Integração efetiva com E16B, conferência SQL independente do laboratório, medição
-real do atraso hot e do custo das consultas ERP continuam pendentes. O contrato
+O teste integrado sintético E16A × E16B passou; aceite em laboratório,
+conferência SQL independente e medição real do atraso hot e do custo das
+consultas ERP continuam pendentes. O contrato
 OpenAPI/recepção/processamento da Central pertence à E16B. Sem alteração web,
 migração de ambiente real, acesso ao ERP real, instalação, VPS ou push.
 
