@@ -12,9 +12,10 @@ Implementado no worktree `sync/f5a-telemetria`, sem deploy/push/migração exter
 - Resumo no JSON singleton existente do spool v5, com janela de até 40 resultados;
   nenhuma tabela/migração nova. Reinício e cancelamento preservam o resumo.
 - `data_through` é o instante da última leitura bem-sucedida do ERP em um ciclo
-  integralmente concluído e aceito (a/p), inclusive sem vendas e antes do primeiro
-  lote. Não é horário de venda, envio ou fim do ciclo. Falha, retomada, reparo,
-  orçamento esgotado, página incompleta ou intenção pendente não avançam o valor.
+  com delta integralmente lido e aceito (F8), inclusive sem vendas e antes do primeiro
+  lote. Não é horário de venda, envio ou fim do ciclo. Reparo/retomada podem manter
+  resultado r e avançar frescor após novo delta completo. Falha, delta incompleto,
+  orçamento insuficiente para o delta ou intenção pendente não avançam o valor.
   O checkpoint de frescor e o resultado do ciclo são salvos no mesmo UPDATE atômico;
   recibos individuais nunca avançam o frescor. Há proteção contra regressão do relógio.
   O campo interno ReadThrough ignora o antigo DataThrough de venda, inclusive ao

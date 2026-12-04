@@ -28,6 +28,16 @@ func (s *Store) PrepareInline(ctx context.Context, id string, target TransferTar
 	}
 	return InlineRecord{TransferRecord: r, MaxAttempts: maxAttempts, InlineState: "pending"}, nil
 }
+
+// PrepareSyncInline atomically binds the local checkpoints to the retryable
+// request. Recovery must never send a repair lot whose patch was not committed.
+func (s *Store) PrepareSyncInline(ctx context.Context, id string, target TransferTarget, a batchmeta.Announcement, patch SyncPatch) (InlineRecord, error) {
+	r, err := s.prepareTransfer(ctx, id, target, a.Track, a.ConnectorVersion, &a, 5, patch)
+	if err != nil {
+		return InlineRecord{}, err
+	}
+	return InlineRecord{TransferRecord: r, MaxAttempts: 5, InlineState: "pending"}, nil
+}
 func (s *Store) inlineRecords(ctx context.Context) ([]InlineRecord, error) {
 	if s.schema < 4 {
 		return nil, nil

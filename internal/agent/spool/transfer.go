@@ -141,7 +141,7 @@ func (s *Store) Transfers(ctx context.Context) ([]TransferRecord, error) {
 func (s *Store) PrepareTransfer(ctx context.Context, id string, target TransferTarget, track, connector string) (TransferRecord, error) {
 	return s.prepareTransfer(ctx, id, target, track, connector, nil, 0)
 }
-func (s *Store) prepareTransfer(ctx context.Context, id string, target TransferTarget, track, connector string, inline *batchmeta.Announcement, maxAttempts int) (TransferRecord, error) {
+func (s *Store) prepareTransfer(ctx context.Context, id string, target TransferTarget, track, connector string, inline *batchmeta.Announcement, maxAttempts int, patches ...SyncPatch) (TransferRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var zero TransferRecord
@@ -151,6 +151,21 @@ func (s *Store) prepareTransfer(ctx context.Context, id string, target TransferT
 	records, e := s.transferRecords(ctx)
 	if e != nil {
 		return zero, ErrState
+	}
+	patchJSON := "{}"
+	if len(patches) > 1 {
+		return zero, ErrState
+	}
+	if len(patches) == 1 {
+		p := patches[0]
+		if inline == nil || s.schema < 5 || !p.validHours() || p.Finish && p.Pass == nil || p.Pass != nil && (!p.Pass.Valid() || p.Hour != nil) {
+			return zero, ErrState
+		}
+		b, err := json.Marshal(p)
+		if err != nil {
+			return zero, ErrState
+		}
+		patchJSON = string(b)
 	}
 	for _, r := range records {
 		if r.LocalID == id || r.Target != target {
@@ -227,7 +242,7 @@ func (s *Store) prepareTransfer(ctx context.Context, id string, target TransferT
 		}
 	}
 	if inline != nil && s.schema >= 5 {
-		if _, e = tx.ExecContext(ctx, "INSERT INTO sync_intents(local_id) VALUES(?)", id); e != nil {
+		if _, e = tx.ExecContext(ctx, "INSERT INTO sync_intents(local_id,patch) VALUES(?,?)", id, patchJSON); e != nil {
 			return zero, ErrState
 		}
 	}

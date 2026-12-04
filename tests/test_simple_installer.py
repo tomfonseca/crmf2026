@@ -29,6 +29,20 @@ class SimpleInstallerRobustnessTests(unittest.TestCase):
             self.assertIn("REMOVE", actions[name].get("Condition"))
         self.assertFalse(self.xml.findall(".//w:ServiceConfigFailureActions", NS))
 
+    def test_setup_owns_start_after_preconditions_and_state_close(self):
+        sequence = self.xml.find(".//w:InstallExecuteSequence", NS)
+        actions = {n.get("Action"): n for n in sequence}
+        self.assertEqual(actions["CrmfSetup"].get("After"), "CrmfPrepareLogs")
+        control = self.xml.find(".//w:ServiceControl", NS)
+        self.assertEqual(control.get("Stop"), "both")
+        self.assertEqual(control.get("Wait"), "yes")
+        self.assertIsNone(control.get("Start"))
+        source = (ROOT / "cmd/agent/setup_windows.go").read_text(encoding="utf-8")
+        self.assertIn("return waitSetupService(ctx", source)
+        self.assertIn("q.State == svc.Running", source)
+        wait = (ROOT / "cmd/agent/setup_service_wait.go").read_text(encoding="utf-8")
+        self.assertIn("90 * time.Second", wait)
+
     def test_application_events_have_registered_source(self):
         key = r"SYSTEM\CurrentControlSet\Services\EventLog\Application\CRMFAgent"
         registry = {

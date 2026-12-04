@@ -93,7 +93,7 @@
     <InstallExecuteSequence>
       <Custom Action="CrmfServiceRecovery" After="InstallServices" Condition="NOT REMOVE~=&quot;ALL&quot;" />
       <Custom Action="CrmfPrepareLogs" After="CrmfServiceRecovery" Condition="NOT REMOVE~=&quot;ALL&quot;" />
-      <Custom Action="CrmfSetup" After="StartServices" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="CrmfSetup" After="CrmfPrepareLogs" Condition="NOT REMOVE~=&quot;ALL&quot;" />
     </InstallExecuteSequence>
 
     <UI Id="CrmfUI">

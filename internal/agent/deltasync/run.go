@@ -69,6 +69,7 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 	r.Source = observed
 	defer func() { r.Source = original }()
 	applied, repeated, repair, complete := false, false, false, false
+	deltaThrough := ""
 	defer func() {
 		if err == nil && ctx.Err() != nil {
 			err = ctx.Err()
@@ -95,8 +96,8 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 			summary.Mode = "blocked"
 			outcome = 'f'
 		}
-		if (outcome == 'a' || outcome == 'p') && observed.readAt != "" {
-			summary.DataThrough = observed.readAt
+		if err == nil {
+			summary.DataThrough = deltaThrough
 		}
 		saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 		defer cancel()
@@ -215,9 +216,12 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 	}
 	seen := map[string]bool{}
 	sendRows := func(rows []rawsales.Row, patch spool.SyncPatch) (bool, error) {
-		batches, e := plan(rows, patch.Pass != nil)
+		batches, e := plan(rows, patch.Pass != nil || len(patch.Hours) > 0)
 		if e != nil {
 			return false, e
+		}
+		if len(patch.Hours) > 0 && len(batches) != 1 {
+			return false, ErrPlan
 		}
 		for i, b := range batches {
 			if st.ColdDays[b.Day] {
@@ -244,10 +248,6 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 				return false, ErrPlan
 			}
 			a := batchmeta.Announcement{Version: 2, Stream: "sales_items", Track: "hot", SHA256: receipt.SHA256, Size: receipt.Bytes, RowCount: receipt.Rows, WindowFrom: b.Day, WindowTo: b.Day, ConnectorVersion: "linxbig-sold-map-v1", Mode: "delta", WatermarkFrom: b.From, WatermarkTo: b.To}
-			record, e := r.Local.PrepareInline(ctx, receipt.ID, r.Target, a, 5)
-			if e != nil {
-				return false, e
-			}
 			p := spool.SyncPatch{}
 			if patch.Pass != nil {
 				next := *patch.Pass
@@ -258,7 +258,8 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 			} else if i == len(batches)-1 {
 				p = patch
 			}
-			if e = r.Local.StageSync(ctx, record.LocalID, p); e != nil {
+			record, e := r.Local.PrepareSyncInline(ctx, receipt.ID, r.Target, a, p)
+			if e != nil {
 				return false, e
 			}
 			sent++
@@ -335,7 +336,57 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 			cursor = source.HourCursor{Time: pass.Time, ID: pass.ID}
 		}
 	}
-	// An active pass takes priority even if the ERP date or checksum changed.
+	readDelta := func() error {
+		if first || resetDelta {
+			return nil
+		} // Earlier history belongs to backfill, not bootstrap.
+		page := cycle.Delta
+		cursor := max(st.Watermark-r.Overlap, int64(0))
+		for {
+			var rows []rawsales.Row
+			for _, row := range page.Rows {
+				if row.LocalTime == nil || row.Movement == nil {
+					return ErrPlan
+				}
+				rowDay := (*row.LocalTime)[:10]
+				if !seen[*row.Movement] && !st.ColdDays[rowDay] && rowDay >= st.StartDay && rowDay <= day {
+					rows = append(rows, row)
+				}
+			}
+			done, e := sendRows(rows, spool.SyncPatch{})
+			if e != nil || !done {
+				return e
+			}
+			if len(rows) == 0 && page.Truncated {
+				emptyPages++
+			}
+			if e = r.Local.SaveSyncCursor(ctx, day, page.MaxID, false); e != nil {
+				return e
+			}
+			if !page.Truncated {
+				deltaThrough = observed.readAt
+				return nil
+			}
+			if !canStart() {
+				return nil
+			}
+			if page.MaxID <= cursor {
+				return ErrPlan
+			}
+			cursor = page.MaxID
+			page, e = r.Source.Delta(ctx, cursor, 1000)
+			if e != nil {
+				return e
+			}
+		}
+	}
+	if e = readDelta(); e != nil {
+		return e
+	}
+	if !first && !resetDelta && deltaThrough == "" {
+		return nil
+	}
+	// Resume legacy 0.4.0 passes without replacing their reference or cursor.
 	if st.Pass != nil {
 		repeated = true
 		done, e := resumePass(*st.Pass)
@@ -362,6 +413,21 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 			}
 			expected[h.Hour] = h.Sum
 		}
+		var grouped []rawsales.Row
+		var checkpoints []spool.HourCheckpoint
+		flush := func() (bool, error) {
+			if len(grouped) == 0 {
+				return true, nil
+			}
+			done, err := sendRows(grouped, spool.SyncPatch{Day: sum.Day, Hours: checkpoints})
+			if done && err == nil {
+				for _, h := range checkpoints {
+					completed[hourKey{sum.Day, h.Hour}] = true
+				}
+				grouped, checkpoints = nil, nil
+			}
+			return done, err
+		}
 		for _, hour := range ChangedHours(current, sum) {
 			if completed[hourKey{sum.Day, hour}] {
 				continue
@@ -372,6 +438,39 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 			if expected[hour].Count > 0 && !first {
 				repair = true
 			}
+			// Only whole bounded hours are coalesced. Large/byte-split hours retain
+			// the legacy receipt-confirmed durable cursor, including after upgrade.
+			if !first && expected[hour].Count > 0 && expected[hour].Count <= rawsales.MaxRows {
+				page, err := r.Source.HourPage(ctx, sum.Day, hour, source.HourCursor{}, rawsales.MaxRows)
+				if err != nil {
+					return false, err
+				}
+				if !page.Truncated && len(page.Rows) > 0 {
+					candidate := append(append([]rawsales.Row(nil), grouped...), page.Rows...)
+					size, err := EncodedSize(candidate)
+					if err != nil {
+						return false, err
+					}
+					if len(candidate) > rawsales.MaxRows || size > MaxInlineBytes {
+						if done, err := flush(); err != nil || !done {
+							return false, err
+						}
+						candidate = page.Rows
+						size, err = EncodedSize(candidate)
+						if err != nil {
+							return false, err
+						}
+					}
+					if size <= MaxInlineBytes {
+						grouped = candidate
+						checkpoints = append(checkpoints, spool.HourCheckpoint{Hour: hour, Sum: expected[hour]})
+						continue
+					}
+				}
+			}
+			if done, err := flush(); err != nil || !done {
+				return false, err
+			}
 			pass, e := r.Local.BeginSyncHour(ctx, spool.HourPass{Day: sum.Day, Hour: hour, Reference: expected[hour]})
 			if e != nil {
 				return false, e
@@ -380,6 +479,9 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 			if e != nil || !done {
 				return false, e
 			}
+		}
+		if done, err := flush(); err != nil || !done {
+			return false, err
 		}
 		for hour, verify := range st.Verify[sum.Day] {
 			if verify && !completed[hourKey{sum.Day, hour}] {
@@ -458,47 +560,9 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 			return e
 		}
 	}
+	complete = true
 	if first || resetDelta {
-		complete = true
-		return nil
-	} // Earlier history belongs to backfill, not bootstrap.
-	page := cycle.Delta
-	cursor := max(st.Watermark-r.Overlap, int64(0))
-	for {
-		var rows []rawsales.Row
-		for _, row := range page.Rows {
-			if row.LocalTime == nil || row.Movement == nil {
-				return ErrPlan
-			}
-			rowDay := (*row.LocalTime)[:10]
-			if !seen[*row.Movement] && !st.ColdDays[rowDay] && rowDay >= st.StartDay && rowDay <= day {
-				rows = append(rows, row)
-			}
-		}
-		done, e := sendRows(rows, spool.SyncPatch{})
-		if e != nil || !done {
-			return e
-		}
-		if len(rows) == 0 {
-			emptyPages++
-		}
-		if e = r.Local.SaveSyncCursor(ctx, day, page.MaxID, false); e != nil {
-			return e
-		}
-		if !page.Truncated {
-			complete = true
-			return nil
-		}
-		if !canStart() {
-			return nil
-		}
-		if page.MaxID <= cursor {
-			return ErrPlan
-		}
-		cursor = page.MaxID
-		page, e = r.Source.Delta(ctx, cursor, 1000)
-		if e != nil {
-			return e
-		}
+		deltaThrough = observed.readAt
 	}
+	return nil
 }

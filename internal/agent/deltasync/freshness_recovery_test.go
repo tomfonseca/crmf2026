@@ -50,8 +50,8 @@ func TestDataThroughRemainsFrozenAfterPartialFailureAndReceiptRecovery(t *testin
 				t.Fatal(e)
 			}
 			s, e = r.Local.SyncTelemetry(t.Context())
-			if e != nil || s.DataThrough != baseline || s.Cycles != "afr" {
-				t.Fatalf("recovery advanced freshness %+v %v", s, e)
+			if e != nil || s.DataThrough != at.Format(time.RFC3339) || s.Cycles != "afr" {
+				t.Fatalf("completed delta after recovery stayed stale %+v %v", s, e)
 			}
 			at = at.Add(time.Minute)
 			if e = r.Run(t.Context(), true, time.Minute); e != nil {

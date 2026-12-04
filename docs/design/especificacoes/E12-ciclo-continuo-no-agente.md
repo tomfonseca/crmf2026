@@ -51,6 +51,13 @@ estado do ERP **efetivamente enviado e confirmado**.
     recomeça a hora (reenvio é idempotente).
 11. Mais linhas que o limite → próximos lotes no **mesmo ciclo**, em série, até um teto de
     tempo (metade do intervalo) ou de lotes (ex.: 20); o resto fica para o próximo ciclo.
+    F8: processar o delta antes do reparo; registrar seu instante de leitura como
+    `data_through` somente após leitura integral e aceitação. Reparo pendente pode
+    conservar `r`/modo Reparo sem congelar frescor. Horas completas do mesmo dia
+    que caibam juntas compartilham lote e patch local com
+    o teto hot vigente de 1.000 linhas/256 KiB (5.000 exige revisão na central). Cada lote tem
+    checksums individuais, aplicado atomicamente com `processed`; passes singulares
+    legados mantêm cursor/referência e continuam sem reenviar prefixos aceitos.
 12. **Single-flight**: nunca dois ciclos ou dois lotes da mesma loja ao mesmo tempo
     (condição exigida pela E08 para a ordem das correções).
 

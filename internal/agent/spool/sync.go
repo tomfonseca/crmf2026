@@ -61,7 +61,14 @@ func (p HourPass) samePass(q HourPass) bool {
 // SyncPatch is attached before sending. Pass advances a durable hour cursor;
 // Finish confirms its original reference only on the last processed batch.
 // Day/Hour/Sum remain readable for pending batches produced before this fix.
+type HourCheckpoint struct {
+	Hour int
+	Sum  rawsales.Checksum
+}
+
 type SyncPatch struct {
+	// Hours confirms complete hours together with this lot's processed receipt.
+	Hours  []HourCheckpoint `json:",omitempty"`
 	Day    string
 	Hour   *int
 	Sum    rawsales.Checksum
@@ -239,6 +246,9 @@ func (s *Store) StageSync(ctx context.Context, id string, patch SyncPatch) error
 			return ErrState
 		}
 	}
+	if !patch.validHours() {
+		return ErrState
+	}
 	b, e := json.Marshal(patch)
 	if e != nil {
 		return ErrState
@@ -291,6 +301,15 @@ func (s *Store) ConfirmSync(ctx context.Context, id string) error {
 	var patch SyncPatch
 	if json.Unmarshal([]byte(patchData), &patch) != nil {
 		return ErrState
+	}
+	if !patch.validHours() || len(patch.Hours) > 0 && (patch.Day != found.Announcement.WindowFrom || patch.Day != found.Announcement.WindowTo) {
+		return ErrState
+	}
+	for _, checkpoint := range patch.Hours {
+		h := st.Hours[patch.Day]
+		h[checkpoint.Hour] = ConfirmedHour{true, checkpoint.Sum}
+		st.Hours[patch.Day] = h
+		markSyncVerification(&st, patch.Day, checkpoint.Hour)
 	}
 	st.Watermark = max(st.Watermark, found.Announcement.WatermarkTo)
 	if patch.Pass != nil {

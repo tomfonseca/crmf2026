@@ -19,9 +19,9 @@ func TestFreshnessCheckpointOnlyAdvancesForCompletedAcceptedCycles(t *testing.T)
 	}{
 		{'a', "2026-04-01T14:00:00Z", "2026-04-01T14:00:00Z"},
 		{'p', "2026-04-01T15:00:00Z", "2026-04-01T15:00:00Z"},
-		{'r', "2026-04-01T16:00:00Z", "2026-04-01T15:00:00Z"},
-		{'f', "2026-04-01T17:00:00Z", "2026-04-01T15:00:00Z"},
-		{'a', "2026-04-01T13:00:00Z", "2026-04-01T15:00:00Z"},
+		{'r', "2026-04-01T16:00:00Z", "2026-04-01T16:00:00Z"},
+		{'f', "2026-04-01T17:00:00Z", "2026-04-01T16:00:00Z"},
+		{'a', "2026-04-01T13:00:00Z", "2026-04-01T16:00:00Z"},
 	} {
 		sample := agentcontrol.SyncTelemetry{IntervalSeconds: 60, Mode: "idle", DataThrough: tc.read, ERPLastReadAt: tc.read}
 		if e := s.SaveSyncTelemetry(ctx, sample, tc.outcome); e != nil {
