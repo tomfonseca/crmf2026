@@ -89,3 +89,6 @@ lista de etapas.
 Escopo cumprido sem extras · testes cobrem caso feliz, limite e falha, nenhum removido ·
 sem credencial, dado real ou migração aplicada · compatibilidade v1 preservada · lint,
 testes e build verdes · documentação da etapa atualizada.
+
+## Validação de telas (regra comum)
+Toda mudança em `web/` roda também `pnpm --dir web test:e2e` (Playwright, Chromium) antes do commit. O CI barra a publicação se esse job falhar.
