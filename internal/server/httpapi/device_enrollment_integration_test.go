@@ -5,14 +5,12 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/crmf/crmf/internal/server/app"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -52,6 +50,7 @@ func TestDeviceAdministrationEnrollmentIsNamedScopedAndOneTime(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() {
+		cleanDeviceSourceBindings(t, f)
 		for _, sql := range []string{"DELETE FROM core.device_observations WHERE device_id IN (SELECT id FROM core.devices WHERE store_id=$1)", "DELETE FROM core.devices WHERE store_id=$1", "DELETE FROM core.device_enrollments WHERE store_id=$1", "DELETE FROM core.pairing_codes WHERE store_id=$1"} {
 			if _, e := f.admin.Exec(ctx, sql, f.store); e != nil {
 				t.Error(e)
@@ -113,15 +112,6 @@ func TestDeviceAdministrationEnrollmentIsNamedScopedAndOneTime(t *testing.T) {
 	if _, err := f.admin.Exec(ctx, `UPDATE core.device_enrollments SET source_store=NULL WHERE id=$1`, receipt.Device.ID); err == nil {
 		t.Fatal("original source binding erased")
 	}
-	otherPair := uuid.New()
-	if _, err := f.admin.Exec(ctx, `INSERT INTO core.pairing_codes(id,code_hash,store_id,expires_at) VALUES($1,$2,$3,clock_timestamp()+interval '5 minutes')`, otherPair, []byte(strings.Repeat("z", 32)), f.store); err != nil {
-		t.Fatal(err)
-	}
-	_, duplicate := f.admin.Exec(ctx, `INSERT INTO core.device_enrollments(id,store_id,tenant_id,name,pairing_id,status,created_by,source_store) SELECT $2,store_id,tenant_id,name,$3,'cancelled',created_by,source_store FROM core.device_enrollments WHERE id=$1`, receipt.Device.ID, uuid.New(), otherPair)
-	var constraint *pgconn.PgError
-	if !errors.As(duplicate, &constraint) || constraint.Code != "23505" || constraint.ConstraintName != "device_source_binding_unique" {
-		t.Fatal("historical binding duplicated", duplicate)
-	}
 	if _, e = f.admin.Exec(ctx, `INSERT INTO core.devices(id,tenant_id,store_id,public_key,status,agent_version,last_heartbeat_at,paired_at)VALUES($1,$2,$3,$4,'active','0.1.0',clock_timestamp(),clock_timestamp())`, receipt.Device.ID, f.tenant, f.store, make([]byte, 32)); e != nil {
 		t.Fatal(e)
 	}
@@ -135,6 +125,7 @@ func TestDeviceAdministrationEnrollmentIsNamedScopedAndOneTime(t *testing.T) {
 	if r.StatusCode != 200 || json.Unmarshal(b, &page) != nil || len(page.Items) != 1 || page.Items[0].Inventory == nil || page.Items[0].LastContact == nil || page.Items[0].AgentVersion == nil || *page.Items[0].AgentVersion != "0.1.0" || strings.Contains(string(b), "public_key") {
 		t.Fatal("operational inventory lost binding or leaked keys")
 	}
+	exerciseDeviceReplacement(t, f, input, receipt)
 	foreign := uuid.New()
 	if r, _ := f.request(t, "GET", path+"/"+foreign.String()+"/profile", nil, false); r.StatusCode != 404 {
 		t.Fatal("foreign profile exposed")
