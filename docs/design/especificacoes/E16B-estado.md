@@ -1,4 +1,4 @@
-# E16B — central cold (implementada; aceite PostgreSQL bloqueado)
+# E16B — central cold (implementada; harness PostgreSQL aprovado)
 
 - Base `main`/`0f6ed03`, ramo `sync/e16b-historico-central`, worktree `../crmf-e16b`; sem push/deploy.
 - Contrato: seção compartilhada da E16, incluindo a revisão local a–d da fronteira do agente; sem sinal de dia fechado na central.
@@ -7,7 +7,7 @@
 - Exemplo: `{"day":"2026-11-12","generation":"01949964-0000-7000-8000-000000000001","part":1,"state":"received"}`.
 - `GET /v1/batches/cold/{day}/{generation}`: somente consulta; exemplo `{"state":"rejected","reason":"day_still_hot"}`.
 - Capacidade `history-cold-v1` anunciada somente com pipeline pronto e tenant >= 5; negociação heartbeat preservada.
-- Migrações aditivas automáticas: control 00040 (fila/partes/tentativas/eventos próprios), tenant 00005 (geração aplicada/arquivo anterior).
+- Migrações aditivas automáticas: control 00040 (fila/partes/tentativas/eventos próprios), 00041 (ACLs mínimas do runtime), tenant 00005 (geração aplicada/arquivo anterior); 00040/00005 preservadas sem edição.
 - Worker independente, prioridade hot com preempção local/rollback e try-lock do mesmo lock transacional da loja; falhas cold têm recuo próprio.
 - Só geração completa, contagem/checksum conferidos e sem hot recebido pendente pode substituir fatos/raw/agregado/cobertura do dia.
 - Fronteira central: data local pelo relógio PostgreSQL e lotes hot recebidos confrontados com o ledger tenant sob lock da loja.
@@ -17,8 +17,9 @@
 - OpenAPI, cliente Go/TS e sqlc regenerados; sem campos comerciais/pessoais ou indicadores inventados.
 - Verdes: `python scripts/tasks.py gen`, `lint-backend`, `test-backend` (Go + 99 Python, 23 skips), build do servidor.
 - Verdes: web lint/typecheck, 258 testes/40 arquivos, build e suíte Chromium completa (49 E2E).
-- Testes novos: exatidão v3, 5.000 linhas sem mudar limite hot, preempção; integração cobre fila/restart, multipart incompleto, replay/conflito, checksum, fronteira, rollback, substituição, vazio, superseded, retenção e visibilidade no Dash.
-- Bloqueio: `tests/integration/sales-ingestion.sh` compila as quatro suítes Linux, mas Docker falha em `docker_engine` ausente; SQL novo NÃO foi executado em PostgreSQL neste ambiente. Reexecutar harness antes de aprovar/publicar.
+- Testes novos: exatidão v3, limite de 5.000 linhas, preempção; integração cobre fila/restart, multipart, replay/conflito, checksum, fronteira, rollback, substituição, vazio, superseded, retenção, Dash, SQL de progresso e ACLs do runtime.
+- Validado: `bash tests/integration/sales-ingestion.sh`, com Git Bash primeiro no PATH; PostgreSQL 16.16 descartável aplicou control 00040/00041 e tenant 00005. Quatro execuções completas verdes: 4 suítes, 112 testes de topo/execução, sem falhas/skips; overview de 300 lojas ~15–25 ms.
+- Correções do harness: 00041 libera apenas os acessos necessários de crmf_core; fixtures inserem códigos já expirados sem violar imutabilidade; teste concorrente usa lock_timeout local de 15 s e deadline de 45 s, drenando os dois escritores antes do cleanup. Nenhum timeout de produção foi alterado.
 - A sonda `.tools/e16a_boundary_probe_test.go` pertence ao runner/spool da E16A; não foi copiada nem alterada neste ramo central. Sua conversão em regressão executável depende da entrega E16A.
 - Leituras extras: F5, E12/plano de etapas; startup devices, rawbatch, telemetry, resumo/Dash/SQL e fixtures/harness existentes, além dos arquivos de ingestão citados no prompt.
-- Sem acesso ao ERP, VPS, bancos existentes, segredos ou aplicação de migrações. Aceite laboratorial/performance e prova integrada A×B continuam pendentes.
+- Sem acesso ao ERP, VPS, bancos existentes ou segredos; migrações aplicadas somente no PostgreSQL descartável. Aceite laboratorial e prova integrada A×B continuam pendentes.

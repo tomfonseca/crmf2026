@@ -6,13 +6,16 @@ import (
 	"context"
 	"github.com/crmf/crmf/internal/batchmeta"
 	"github.com/crmf/crmf/internal/rawbatch"
+	tenantdb "github.com/crmf/crmf/internal/server/db/tenant"
 	"github.com/crmf/crmf/internal/server/rawreceive"
 	"github.com/crmf/crmf/internal/shared/rawsales"
 	"github.com/crmf/crmf/migrations"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"strings"
 	"testing"
+	"time"
 )
 
 func coldParts(t *testing.T, store uuid.UUID, rows ...rawsales.Row) []rawreceive.ColdPart {
@@ -117,6 +120,19 @@ func TestColdAtomicReplacementAndBoundary(t *testing.T) {
 	var status string
 	if e = p.QueryRow(ctx, `SELECT source_row_count,status FROM store_day_coverage WHERE store_id=$1`, store).Scan(&count, &status); e != nil || count != 0 || status != "complete" {
 		t.Fatal(count, status, e)
+	}
+	// The summary query must count an applied empty day as 24 covered hours,
+	// even when there is no sales aggregate. Exercise the generated SQL in PG.
+	progress, e := tenantdb.New(p).ColdHistoryProgress(ctx, tenantdb.ColdHistoryProgressParams{
+		StoreIds:   []pgtype.UUID{{Bytes: store, Valid: true}},
+		PeriodFrom: pgtype.Timestamptz{Time: time.Date(2026, 4, 1, 3, 0, 0, 0, time.UTC), Valid: true},
+		PeriodTo:   pgtype.Timestamptz{Time: time.Date(2026, 5, 1, 3, 0, 0, 0, time.UTC), Valid: true},
+	})
+	if e != nil || len(progress) != 1 {
+		t.Fatal("history coverage query", progress, e)
+	}
+	if progress[0].Percent != 3 || progress[0].MonthsDone != 0 {
+		t.Fatal("empty day coverage lost", progress)
 	}
 	var retained bool
 	if e = p.QueryRow(ctx, `SELECT bool_and(retained_until>statement_timestamp()+interval '6 days 23 hours') FROM cold_day_archives`).Scan(&retained); e != nil || !retained {

@@ -3,18 +3,31 @@
 package deviceauth_test
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/crmf/crmf/internal/server/httpapi"
+	"github.com/crmf/crmf/internal/shared/paircode"
 )
 
 func TestPrevalidateHTTPProblemsAndThirtySecondPlan(t *testing.T) {
 	for _, state := range []string{"thirty-seconds", "unknown", "expired", "expired-plan", "revoked", "store", "plan", "rate"} {
 		t.Run(state, func(t *testing.T) {
 			f := setup(t)
+			if state == "expired" || state == "expired-plan" {
+				// Pairing timestamps are immutable: insert an already expired proof before
+				// binding its pending enrollment, rather than editing a live proof.
+				code, e := paircode.New()
+				if e != nil {
+					t.Fatal(e)
+				}
+				f.code = code
+				hash := sha256.Sum256([]byte(code))
+				f.exec(t, `INSERT INTO core.pairing_codes(code_hash,store_id,store_version,created_at,expires_at) SELECT $1,id,version,clock_timestamp()-interval '73 hours',clock_timestamp()-interval '1 hour' FROM core.stores WHERE id=$2`, hash[:], f.store)
+			}
 			reserveInstaller(t, f, 4)
 			wantStatus, wantType := 200, ""
 			code := f.code
@@ -31,7 +44,6 @@ func TestPrevalidateHTTPProblemsAndThirtySecondPlan(t *testing.T) {
 				if state == "expired-plan" {
 					f.exec(t, `UPDATE core.subscriptions SET overrides='{"sync_interval_seconds":0}' WHERE tenant_id=$1`, f.tenant)
 				}
-				f.exec(t, `UPDATE core.pairing_codes SET created_at=clock_timestamp()-interval '73 hours', expires_at=clock_timestamp()-interval '1 hour' WHERE store_id=$1`, f.store)
 				wantStatus, wantType = 401, "installation_code_rejected"
 			case "store":
 				f.exec(t, `UPDATE core.tenants SET status='suspended' WHERE id=$1`, f.tenant)
