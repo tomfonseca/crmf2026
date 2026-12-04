@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Restricted SSH entrypoint. Install root-owned; config NEVER comes from CI.
 
-Only image replacement is automated. Compose files, custody, migrations, routing,
-projects, networks and persistent volumes remain under the VPS operator's control.
+Image replacement and explicitly enabled additive migrations are automated.
+Compose files, custody, routing, projects, networks and volumes stay operator-owned.
 """
 import hashlib
 import json
@@ -48,11 +48,83 @@ def validate_config(config):
             roles.append(role)
     if "runtime" not in roles or not re.fullmatch(r"[0-9a-f]{64}", config["schema_sha256"]):
         raise ValueError("Runtime services and approved schema fingerprint required")
+    if "migrations" in config:
+        validate_migrations(config)
     if not config["probes"]:
         raise ValueError("Public HTTPS probes required")
     for probe in config["probes"]:
         if not probe["url"].startswith("https://") or not 200 <= probe["status"] <= 499:
             raise ValueError("HTTPS probe with explicit status required")
+
+
+def migration_versions(files):
+    if not isinstance(files, dict) or not files:
+        raise ValueError("Approved migration inventory required")
+    versions = {scope: set() for scope in ("control", "platform", "tenant")}
+    for name, digest in files.items():
+        match = re.fullmatch(r"migrations/(control|platform|tenant)/([0-9]+)_[a-zA-Z0-9_-]+\.sql", name)
+        if not match or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise ValueError("Invalid migration inventory")
+        scope, number = match[1], int(match[2])
+        if number < 1 or number in versions[scope]:
+            raise ValueError("Duplicate/invalid migration version")
+        versions[scope].add(number)
+    if not all(versions.values()):
+        raise ValueError("All migration scopes required")
+    return {scope: max(numbers) for scope, numbers in versions.items()}
+
+
+def inventory_digest(files):
+    digest = hashlib.sha256()
+    for name, checksum in sorted(files.items()):
+        digest.update(name.encode() + b"\0")
+        digest.update(bytes.fromhex(checksum))
+    return digest.hexdigest()
+
+
+def validate_migrations(config):
+    cfg = config["migrations"]
+    migration_versions(config["schema_files"])
+    if inventory_digest(config["schema_files"]) != config["schema_sha256"]:
+        raise ValueError("Approved inventory fingerprint mismatch")
+    for key in ("operator_env_file", "tenant_custody_dir", "backup_recipient", "age_binary", "backup_root"):
+        if not isinstance(cfg[key], str) or not PurePosixPath(cfg[key]).is_absolute():
+            raise ValueError("Migration paths must be absolute")
+    for key in ("operator_compose_files", "custody_hash_files"):
+        if not isinstance(cfg[key], list) or not cfg[key] or any(
+                not isinstance(p, str) or not PurePosixPath(p).is_absolute() for p in cfg[key]):
+            raise ValueError("Nonempty absolute migration path lists required")
+    if not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", cfg["tenant_custody_id"]):
+        raise ValueError("Explicit tenant custody UUID required")
+    if sum(g["services"].get("api") == "runtime" for g in config["groups"]) != 1:
+        raise ValueError("Exactly one API group required for migrations")
+
+
+def schema_changes(manifest, config):
+    if "migrations" not in config:
+        if manifest["schema_sha256"] != config["schema_sha256"]:
+            raise ValueError("Unapplied schema change; operator approval required")
+        return set()
+    old, new = config["schema_files"], manifest["schema_files"]
+    latest = migration_versions(old)
+    migration_versions(new)
+    if inventory_digest(new) != manifest["schema_sha256"]:
+        raise ValueError("Release inventory fingerprint mismatch")
+    if any(new.get(name) != digest for name, digest in old.items()):
+        raise ValueError("Approved migration changed/removed; operator approval required")
+    manual = manifest["schema_manual"]
+    if not isinstance(manual, list) or any(name not in new for name in manual):
+        raise ValueError("Invalid manual migration inventory")
+    added = set(new) - set(old)
+    if added.intersection(manual):
+        raise ValueError("Manual migration requires operator approval")
+    scopes = set()
+    for name in added:
+        _, scope, filename = name.split("/")
+        if int(filename.split("_", 1)[0]) <= latest[scope]:
+            raise ValueError("Migration must append a higher version in its scope")
+        scopes.add(scope)
+    return scopes
 
 
 def compose(group, override=None):
@@ -134,8 +206,9 @@ def sha256_file(source):
 
 
 def verify(manifest, commit, config, release):
-    if manifest["commit"] != commit or manifest["schema_sha256"] != config["schema_sha256"]:
-        raise ValueError("Commit mismatch or unapplied schema change; operator approval required")
+    if manifest["commit"] != commit:
+        raise ValueError("Commit mismatch")
+    schema_changes(manifest, config)
     if set(manifest["images"]) != {"runtime", "edge"}:
         raise ValueError("Unexpected image roles")
     for role, image in manifest["images"].items():
@@ -144,6 +217,167 @@ def verify(manifest, commit, config, release):
         with (release / f"{role}.tar").open("rb") as source:
             if sha256_file(source) != image["sha256"]:
                 raise ValueError("Image archive checksum mismatch")
+
+
+def load_image(manifest, role, release):
+    run("docker", "image", "load", "-i", str(release / f"{role}.tar"),
+        stdout=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+    if output("docker", "image", "inspect", "--format",
+              '{{index .Config.Labels "org.opencontainers.image.revision"}}', manifest["images"][role]["id"]) != manifest["commit"]:
+        raise ValueError("Image revision label mismatch")
+
+
+def postgres_state(container):
+    return output("docker", "inspect", "--format", "{{.Id}} {{.State.StartedAt}}", container)
+
+
+def sql(container, database, query):
+    return output("docker", "exec", "--user", "999:999", container, "psql", "-X", "--no-password",
+                  "-U", "postgres", "-d", database, "-At", "-v", "ON_ERROR_STOP=1", "-c", query)
+
+
+def encrypted_backup(container, database, cfg, work):
+    # Stream plaintext only through a pipe. Check BOTH processes (pipefail),
+    # keep incomplete ciphertext on failure, and never publish a partial dump.
+    partial = work / f"{database}.dump.age.incomplete"
+    with partial.open("xb") as dest:
+        dump = subprocess.Popen(["docker", "exec", "--user", "999:999", container, "pg_dump",
+                                 "--no-password", "--format=custom", "--host=/run/postgresql",
+                                 "--username=postgres", "--dbname=" + database],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        try:
+            run(cfg["age_binary"], "-R", cfg["backup_recipient"], stdin=dump.stdout,
+                stdout=dest, stderr=subprocess.DEVNULL, timeout=180)
+            dump.stdout.close()
+            if dump.wait(timeout=180) != 0:
+                raise RuntimeError("Database backup failed")
+            dest.flush()
+            os.fsync(dest.fileno())
+        finally:
+            dump.stdout.close()
+            if dump.poll() is None:
+                dump.kill()
+            dump.wait()
+    if partial.stat().st_size <= 256:
+        raise ValueError("Encrypted backup too small")
+    partial.chmod(0o400)
+    partial.replace(work / f"{database}.dump.age")
+
+
+def custody_hashes(paths):
+    result = {}
+    for name in paths:
+        with Path(name).open("rb") as source:
+            result[name] = sha256_file(source)
+    return result
+
+
+def approve_schema(config, manifest):
+    updated = dict(config, schema_sha256=manifest["schema_sha256"], schema_files=manifest["schema_files"])
+    # Same filesystem; durable file contents, root ownership and mode precede rename.
+    fd, name = tempfile.mkstemp(prefix=".cd-", dir=CONFIG.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as dest:
+            json.dump(updated, dest, indent=2)
+            dest.write("\n")
+            os.fchmod(dest.fileno(), 0o600)
+            os.fchown(dest.fileno(), 0, 0)
+            dest.flush()
+            os.fsync(dest.fileno())
+        os.replace(name, CONFIG)
+    finally:
+        Path(name).unlink(missing_ok=True)
+    config.update(updated)
+
+
+def ready_tenants(container):
+    # JSON preserves spaces, Unicode, NULL CNPJ and embedded separators exactly.
+    return json.loads(sql(container, "crmf_control", """SELECT COALESCE(json_agg(r ORDER BY r.slug),'[]'::json) FROM (
+ SELECT t.slug,t.legal_name,COALESCE(t.cnpj,'') AS cnpj,s.plan_id,t.schema_name,t.schema_version,t.status
+ FROM core.tenants t JOIN core.tenant_provisioning p ON p.tenant_id=t.id
+ JOIN core.subscriptions s ON s.tenant_id=t.id WHERE p.state='ready') r"""))
+
+
+def apply_migrations(config, manifest, release, scopes):
+    cfg = config["migrations"]
+    api = next(g for g in config["groups"] if g["services"].get("api") == "runtime")
+    container = output(*compose(api), "ps", "-q", "postgres")
+    if not container or "\n" in container:
+        raise ValueError("One existing PostgreSQL container required")
+    before_pg = postgres_state(container)
+    backup_root = Path(cfg["backup_root"])
+    backup_root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    work = backup_root / release.name
+    work.mkdir(mode=0o700)
+    # Private step journal survives all failures. No command argv/env/SQL output.
+    with (work / "migration.log").open("x", encoding="utf-8") as log:
+        def step(name):
+            log.write(name + "\n")
+            log.flush()
+        try:
+            step("a: encrypted backups")
+            for database in ("crmf_control", "crmf_analytics"):
+                encrypted_backup(container, database, cfg, work)
+            step("b: custody hashes")
+            before = custody_hashes(cfg["custody_hash_files"])
+            (work / "custody.before.json").write_text(json.dumps(before), encoding="utf-8")
+            (work / "cd.json.before").write_text(json.dumps(config), encoding="utf-8")
+            step("c: runtime load/revision")
+            load_image(manifest, "runtime", release)
+            override = work / "operator-image.json"
+            override_file(override, {s: manifest["images"]["runtime"]["id"] for s in ("migrate", "operator-root")})
+            # Control uses the API's existing compose/env; provisioning has its
+            # separately bounded operator configuration, exactly as the manual window.
+            migrate = compose(api, override) + ["--profile", "operator", "run", "--rm", "--no-deps", "-T",
+                                                "--pull", "never", "migrate", "migrate", "--scope"]
+            step("d: control")
+            run(*migrate, "control", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if "platform" in scopes:
+                step("e: platform")
+                run(*migrate, "platform", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            latest = migration_versions(manifest["schema_files"])
+            tenants = ready_tenants(container)
+            if len({t["slug"] for t in tenants}) != len(tenants):
+                raise ValueError("Ambiguous tenant subscription")
+            if "tenant" in scopes:
+                step("f: tenants")
+                operator = dict(api, env_file=cfg["operator_env_file"], compose_files=cfg["operator_compose_files"])
+                for tenant in tenants:
+                    if tenant["schema_version"] >= latest["tenant"]:
+                        continue
+                    if tenant["status"] not in ("trial", "active"):
+                        raise ValueError("Ready tenant cannot be identically provisioned")
+                    run(*compose(operator, override), "--profile", "operator", "run", "--rm", "--no-deps", "-T",
+                        "--pull", "never", "--entrypoint", "/crmfctl",
+                        "-e", "TENANT_VPS_CUSTODY_DIR=" + cfg["tenant_custody_dir"],
+                        "-e", "TENANT_VPS_CUSTODY_ID=" + cfg["tenant_custody_id"],
+                        "operator-root", "tenant", "provision", "--slug", tenant["slug"],
+                        "--legal-name", tenant["legal_name"], "--cnpj", tenant["cnpj"], "--plan-id", tenant["plan_id"],
+                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            step("g: versions/custody/PostgreSQL")
+            for scope, database in (("control", "crmf_control"), ("platform", "crmf_analytics")):
+                version = sql(container, database, "SELECT max(version_id) FROM public.goose_db_version WHERE is_applied")
+                if version != str(latest[scope]):
+                    raise ValueError("Database version mismatch")
+            after_tenants = ready_tenants(container)
+            if {t["slug"] for t in after_tenants} != {t["slug"] for t in tenants}:
+                raise ValueError("Ready tenant set changed")
+            for tenant in after_tenants:
+                schema = tenant["schema_name"].replace('"', '""')
+                version = sql(container, "crmf_analytics",
+                              f'SELECT max(version_id) FROM "{schema}".goose_db_version WHERE is_applied')
+                if tenant["schema_version"] != latest["tenant"] or version != str(latest["tenant"]):
+                    raise ValueError("Tenant version mismatch")
+            if (custody_hashes(cfg["custody_hash_files"]) != before
+                    or output(*compose(api), "ps", "-q", "postgres") != container
+                    or postgres_state(container) != before_pg):
+                raise ValueError("Custody changed or PostgreSQL replaced/restarted")
+            step("h: approve schema")
+            approve_schema(config, manifest)
+            step("schema approved; continuing image activation")
+        except Exception as error:
+            step("FAILED: " + type(error).__name__)
+            raise
 
 
 def deploy(config, commit, stream):
@@ -169,10 +403,12 @@ def activate(config, commit, stream, release):
     edge_service = next(s for s, role in groups[edge_index]["services"].items() if role == "edge")
     if previous[edge_index][edge_service] != manifest["edge_base"]:
         raise ValueError("Installed edge changed since build; rebuild from its current configuration")
-    for role, image in manifest["images"].items():
-        run("docker", "image", "load", "-i", str(release / f"{role}.tar"), stdout=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
-        if output("docker", "image", "inspect", "--format", '{{index .Config.Labels "org.opencontainers.image.revision"}}', image["id"]) != commit:
-            raise ValueError("Image revision label mismatch")
+    scopes = schema_changes(manifest, config)
+    if scopes:
+        apply_migrations(config, manifest, release, scopes)
+    for role in manifest["images"]:
+        if role != "runtime" or not scopes:
+            load_image(manifest, role, release)
     for index, images in enumerate(previous):
         override_file(release / f"rollback-{index}.json", images)
     changed = []
@@ -207,11 +443,12 @@ def main():
     metadata = CONFIG.stat()
     if metadata.st_uid != 0 or metadata.st_mode & 0o022:
         raise ValueError("CD configuration must be root-owned and not group/world writable")
-    config = json.loads(CONFIG.read_text(encoding="utf-8"))
-    validate_config(config)
     command = shlex.split(os.environ.get("SSH_ORIGINAL_COMMAND", ""))
     with Path("/run/lock/crmf-cd.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        # A previous lock holder may have approved migrations while we waited.
+        config = json.loads(CONFIG.read_text(encoding="utf-8"))
+        validate_config(config)
         if command == ["export-edge"]:
             group = next(g for g in config["groups"] if "edge" in g["services"].values())
             images = current_images(group)

@@ -1,0 +1,9 @@
+{
+  "migrations/control/00004_login_challenges.sql": "d4d3acb721d1c332582eb21b8a72826c450c186256d61669adadd6728cdc6ceb",
+  "migrations/control/00005_challenge_password_epoch.sql": "af195ed5b5ce9b00ac8863573c2ce9787df5204f720e710a11c186ef4a5b5223",
+  "migrations/control/00007_passkeys.sql": "2e26be0a29769fec045b104f8918fa56896cee164c713138b91887a9f12be33d",
+  "migrations/control/00022_production_key_custody.sql": "46fbb62e4a4efe3082da069c22df40752457a92e31c250da4e1006b47b1139a5",
+  "migrations/control/00027_device_signing_custody.sql": "88feb1e7a8087c9181f830b8f4fc39891c7d5fd7761122d6ca1283c4a255b6bc",
+  "migrations/control/00028_device_state_maintenance.sql": "495efa34a3766cf8c482ea2520615cb6459fabc2f38ca58cd163ad8b73620efe",
+  "migrations/tenant/00004_source_sale_rows.sql": "7d747b97d968297fab4d87e0c091a7b2106a57f93c0ea5cae3e35f3762b8f69c"
+}
