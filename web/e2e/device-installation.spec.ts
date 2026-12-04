@@ -1,176 +1,184 @@
 import { expect, test } from "@playwright/test";
-const origin = "http://localhost:5177";
-const storeId = "00000000-0000-7000-8000-000000000001";
-const deviceId = "00000000-0000-7000-8000-000000000002";
-const store = {
-  id: storeId,
-  tenant_id: storeId,
-  network_slug: "synthetic",
-  network_name: "Rede sintética",
-  cnpj: "00000000000191",
-  code: "S1",
-  name: "Loja sintética",
-  city: "",
-  uf: "",
-  timezone: "America/Sao_Paulo",
-  erp: "linx_big",
-  status: "active",
-  version: 1,
-};
+import {
+  deviceName,
+  deviceOrigin as origin,
+  deviceTime,
+  installDeviceFixture,
+  pairingCode,
+  store,
+  storeId,
+} from "./device-fixture";
+
 for (const width of [1440, 360])
-  test(`store device screen creates, shows the code and opens the device at ${width}px`, async ({
+  test(`network devices register, cancel, pair and open detail at ${width}px`, async ({
     page,
+    context,
   }) => {
     await page.setViewportSize({ width, height: 1000 });
-    let created = false,
-      paired = false,
-      writes = 0;
+    await page.clock.install({ time: deviceTime });
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], {
+      origin,
+    });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    const pending = {
-      id: deviceId,
-      store_id: storeId,
-      name: "Servidor da loja",
-      source_store: 12,
-      status: "pending",
-      created_at: "2026-11-29T12:00:00Z",
-      pairing_expires_at: "2026-12-02T12:00:00Z",
-    };
-    const active = {
-      ...pending,
-      status: "active",
-      paired_at: "2026-11-29T12:01:00Z",
-      agent_version: "0.2.1",
-      last_contact_at: new Date(Date.now() - 60_000).toISOString(),
-      inventory: {
-        schema_version: 1,
-        os: {
-          name: "Windows sintético",
-          version: "10.0.12345",
-          architecture: "amd64",
-        },
-        processor: {
-          model: "CPU sintética",
-          physical_cores: 4,
-          logical_processors: 8,
-        },
-        memory_bytes: 8_000_000_000,
-        volumes: [
-          {
-            unit: "C:",
-            total_bytes: 100_000_000_000,
-            used_bytes: 40_000_000_000,
-            free_bytes: 60_000_000_000,
-          },
-        ],
-      },
-    };
-    await page.route("http://localhost:8080/v1/**", async (route) => {
-      const request = route.request(),
-        path = new URL(request.url()).pathname;
-      const headers = {
-        "Access-Control-Allow-Origin": origin,
-        "Access-Control-Allow-Credentials": "true",
-        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, X-CRMF-Request",
-        "Cache-Control": "no-store",
-      };
-      if (request.method() === "OPTIONS")
-        return route.fulfill({ status: 204, headers });
-      if (path.endsWith("/me"))
-        return route.fulfill({
-          headers,
-          json: {
-            user_id: storeId,
-            realm: "platform",
-            store_ids: [],
-            grants: [{ role: "platform_admin" }],
-          },
-        });
-      if (path === `/v1/hq/stores/${storeId}`)
-        return route.fulfill({ headers, json: store });
-      if (path === `/v1/hq/stores/${storeId}/enrollments`) {
-        if (request.method() === "POST") {
-          writes++;
-          expect(created).toBe(false);
-          expect(request.headers()["x-crmf-request"]).toBe("1");
-          expect(request.postDataJSON()).toEqual({
-            name: pending.name,
-            store_version: 1,
-            send_email: false,
-            copy_network: false,
-            source_store: 12,
-          });
-          created = true;
-          return route.fulfill({
-            status: 201,
-            headers,
-            json: {
-              device: pending,
-              code: "ABCDEFGH",
-              delivery_status: "not_requested",
-            },
-          });
-        }
-        return route.fulfill({
-          headers,
-          json: {
-            items: created ? [paired ? active : pending] : [],
-            email_available: false,
-          },
-        });
-      }
-      throw new Error(
-        "Unexpected synthetic request: " + request.method() + " " + path,
-      );
-    });
-    await page.goto(origin + `/stores/${storeId}/devices`);
+    const model = await installDeviceFixture(page);
+    await page.goto(origin + "/devices");
     await expect(
-      page.getByRole("heading", { name: "Dispositivo da loja", exact: true }),
+      page.getByRole("heading", {
+        level: 1,
+        name: "Dispositivos",
+        exact: true,
+      }),
     ).toBeVisible();
-    await expect(page.getByText("Nenhum dispositivo nesta loja")).toBeVisible();
-    await page.getByLabel("Nome do dispositivo").fill(pending.name);
-    const create = page.getByRole("button", {
-      name: "Criar dispositivo",
-      exact: true,
-    });
-    await expect(create).toBeDisabled();
-    await page.getByLabel("Filial no ERP").fill("12");
-    await create.click();
-    await expect(page.getByText("ABCD-EFGH", { exact: true })).toBeVisible();
-    await expect(page.getByText("CRMF-Agente-x64.msi")).toBeVisible();
-    await expect(page.getByText("Aguardando instalação")).toBeVisible();
-    await expect
-      .poll(() =>
-        page.locator("html").evaluate((e) => e.scrollWidth <= innerWidth),
-      )
-      .toBe(true);
+    const row = page.getByRole("row").filter({ hasText: store.name });
+    await expect(row).toContainText("Sem dispositivo");
+
+    async function register(first: boolean) {
+      if (first)
+        await page
+          .getByRole("button", { name: "+ Novo dispositivo", exact: true })
+          .click();
+      else
+        await row.getByRole("link", { name: "Cadastrar", exact: true }).click();
+      await expect(page).toHaveURL(/\/devices\/new\?/);
+      if (first) {
+        const picker = page.getByRole("combobox", {
+          name: "Buscar loja por nome ou código",
+        });
+        await picker.focus();
+        await page
+          .getByRole("option", { name: /Loja sintética.*Sem dispositivo/ })
+          .click();
+      }
+      await expect(
+        page.getByRole("heading", {
+          name: "Passo 1 · Loja e filial",
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(
+        page.locator('.device-wizard-steps [aria-current="step"]'),
+      ).toHaveText("1Loja e filial");
+      const name = page.getByRole("textbox", { name: "Nome do dispositivo" });
+      await expect(name).toHaveValue(`Servidor da loja ${store.name}`);
+      await name.fill(deviceName);
+      const source = page.getByRole("textbox", { name: "Filial no ERP" });
+      if (first) {
+        await expect(
+          page.getByRole("button", { name: "Continuar", exact: true }),
+        ).toBeDisabled();
+        await source.fill("12");
+      } else {
+        await expect(source).toBeDisabled();
+        await expect(source).toHaveValue("12");
+      }
+      await page
+        .getByRole("button", { name: "Continuar", exact: true })
+        .click();
+      await expect(
+        page.locator('.device-wizard-steps [aria-current="step"]'),
+      ).toHaveText("2Código de pareamento");
+      await expect(page.locator(".device-pairing-code")).toHaveText(
+        "Kq7X m2Dp",
+      );
+      await expect(page.getByText(/Válido até 04\/12\/2026/)).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "Instruções de instalação" }),
+      ).toBeVisible();
+      await expect(
+        page
+          .getByRole("status")
+          .filter({ hasText: "Aguardando o agente parear" }),
+      ).toBeVisible();
+      await page
+        .getByRole("button", { name: "Copiar código", exact: true })
+        .click();
+      await expect(
+        page.getByRole("button", { name: "Código copiado", exact: true }),
+      ).toBeVisible();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+        pairingCode,
+      );
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        )
+        .toBe(true);
+    }
+
+    await register(true);
     await page.screenshot({
-      path: `test-results/store-device-code-${width}.png`,
+      path: `test-results/device-code-${width}.png`,
       fullPage: true,
     });
-    await page.getByRole("button", { name: "Concluir", exact: true }).click();
-    await expect(page.getByText("ABCD-EFGH", { exact: true })).toHaveCount(0);
-    paired = true;
     await page
-      .getByRole("button", { name: "Atualizar lista", exact: true })
+      .getByRole("button", { name: "Cancelar cadastro", exact: true })
       .click();
-    await page.getByRole("link", { name: pending.name, exact: true }).click();
+    // Opening the confirmation must not cancel or invalidate only the code.
+    expect(model.writes.filter((r) => r.startsWith("DELETE"))).toHaveLength(0);
+    await page
+      .getByRole("button", { name: "Confirmar cancelamento", exact: true })
+      .click();
+    await expect(page).toHaveURL(origin + "/devices");
+    await expect(row).toContainText("Sem dispositivo");
+    await expect(page.locator(".device-pairing-code")).toHaveCount(0);
+    expect(model.writes.filter((r) => r.startsWith("DELETE"))).toHaveLength(1);
+
+    await register(false);
+    model.pair(); // Synthetic agent pairs; the UI must learn this from polling.
+    await page.clock.fastForward(15_000);
     await expect(
-      page.getByRole("heading", { level: 1, name: pending.name }),
+      page.getByRole("heading", { name: "Pareado", exact: true }),
     ).toBeVisible();
-    await expect(page.getByText(/^Saudável\./)).toBeVisible();
-    await expect(page.getByText("agente 0.2.1", { exact: true })).toBeVisible();
-    await expect(page.getByText(/C: 60 GB livres de 100 GB/)).toBeVisible();
+    await expect(
+      page.locator('.device-wizard-steps [aria-current="step"]'),
+    ).toHaveText("3Primeira sincronização");
+    await expect(
+      page.getByText("Primeiro lote aplicado confirmado pela central."),
+    ).toBeVisible();
+    await expect(page.locator(".device-pairing-code")).toHaveCount(0);
+    await page
+      .getByRole("button", { name: "Ver dispositivo", exact: true })
+      .click();
+    await expect(page).toHaveURL(
+      new RegExp(`/devices/${storeId}/00000000-0000-7000-8000-000000000003$`),
+    );
+    await expect(
+      page.getByRole("heading", { level: 1, name: deviceName, exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Sincronização", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("1.4.2", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Disco do spool: C:/)).toBeVisible();
+    await expect(
+      page.getByText("Somente leitura", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("columnheader", { name: "Período", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("columnheader", { name: /Resumo/ }),
+    ).toHaveCount(0);
     await expect
       .poll(() =>
-        page.locator("html").evaluate((e) => e.scrollWidth <= innerWidth),
+        page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       )
       .toBe(true);
     await page.screenshot({
       path: `test-results/device-detail-${width}.png`,
       fullPage: true,
     });
-    expect(writes).toBe(1);
+    expect(model.writes.map((r) => r.split(" ")[0])).toEqual([
+      "POST",
+      "DELETE",
+      "POST",
+    ]);
+    expect(model.requests).toContain(
+      `GET /v1/hq/stores/${storeId}/devices/00000000-0000-7000-8000-000000000003/sync`,
+    );
+    expect(model.unexpected).toEqual([]);
     expect(errors).toEqual([]);
   });
