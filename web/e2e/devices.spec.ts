@@ -1,124 +1,118 @@
 import { test, expect } from "@playwright/test";
-const origin = "http://localhost:5177";
-const id = "00000000-0000-7000-8000-000000000001";
-const other = "00000000-0000-7000-8000-000000000002";
-const device = "00000000-0000-7000-8000-000000000003";
-const store = {
-  id,
-  tenant_id: id,
-  network_slug: "synthetic",
-  network_name: "Rede sintética",
-  cnpj: "00000000000191",
-  code: "S1",
-  name: "Loja sintética",
-  city: "",
-  uf: "",
-  timezone: "America/Sao_Paulo",
-  erp: "linx_big",
-  status: "active",
-  version: 1,
-};
+import {
+  deviceName,
+  deviceOrigin as origin,
+  deviceTime,
+  installDeviceFixture,
+  spareNetworkId,
+  store,
+  storeId,
+} from "./device-fixture";
+
 for (const width of [1440, 360])
-  test(`devices page lists the selected store's devices at ${width}px`, async ({
+  test(`network devices support remains readonly through detail, errors and network selection at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 1000 });
+    await page.clock.install({ time: deviceTime });
     const errors: string[] = [];
-    let writes = 0,
-      fail = false;
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.route("http://localhost:8080/v1/**", async (route) => {
-      const request = route.request(),
-        path = new URL(request.url()).pathname;
-      const headers = {
-        "Access-Control-Allow-Origin": origin,
-        "Access-Control-Allow-Credentials": "true",
-        "Cache-Control": "no-store",
-      };
-      if (!["GET", "OPTIONS"].includes(request.method())) writes++;
-      expect(request.method()).toBe("GET");
-      if (path.endsWith("/me"))
-        return route.fulfill({
-          headers,
-          json: {
-            user_id: id,
-            realm: "platform",
-            store_ids: [],
-            grants: [{ role: "platform_support" }],
-          },
-        });
-      if (path === `/v1/hq/stores/${id}/enrollments`)
-        return route.fulfill({
-          headers,
-          status: fail ? 503 : 200,
-          json: fail
-            ? { type: "store_unavailable" }
-            : {
-                items: [
-                  {
-                    id: device,
-                    store_id: id,
-                    name: "Servidor da loja",
-                    source_store: 12,
-                    status: "active",
-                    created_at: "2026-11-27T11:00:00Z",
-                    paired_at: "2026-11-27T12:00:00Z",
-                  },
-                ],
-                email_available: false,
-              },
-        });
-      if (path === `/v1/hq/stores/${other}/enrollments`)
-        return route.fulfill({
-          headers,
-          json: { items: [], email_available: false },
-        });
-      if (path === "/v1/hq/stores")
-        return route.fulfill({
-          headers,
-          json: {
-            items: [
-              store,
-              { ...store, id: other, code: "S2", name: "Outra loja" },
-            ],
-          },
-        });
-      if (path === `/v1/hq/stores/${id}`)
-        return route.fulfill({ headers, json: store });
-      throw new Error("Unexpected API request: " + path);
+    const model = await installDeviceFixture(page, {
+      support: true,
+      active: true,
     });
     await page.goto(origin + "/devices");
     await expect(
-      page.getByRole("heading", { name: "Dispositivos", exact: true }),
+      page.getByRole("heading", {
+        level: 1,
+        name: "Dispositivos",
+        exact: true,
+      }),
     ).toBeVisible();
-    await page.getByLabel("Loja dos dispositivos").selectOption(id);
     await expect(
-      page.getByRole("link", { name: "Servidor da loja", exact: true }),
-    ).toBeVisible();
-    await expect(page.getByText("Pareado", { exact: true })).toBeVisible();
+      page.getByRole("combobox", { name: "Rede dos dispositivos" }),
+    ).toHaveValue(storeId);
+    const row = page.getByRole("row").filter({ hasText: store.name });
+    await expect(row).toContainText(deviceName);
+    await expect(row.getByText("Ativo", { exact: true })).toBeVisible();
+    await expect(row.getByText("Em dia", { exact: true })).toBeVisible();
     await expect(
-      page.getByRole("button", { name: /Criar|Revogar|Gerar/ }),
+      page.getByRole("button", {
+        name: /Novo dispositivo|Revogar|Gerar novo código|Continuar/,
+      }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: "Cadastrar", exact: true }),
     ).toHaveCount(0);
     await expect
       .poll(() =>
-        page.locator("html").evaluate((e) => e.scrollWidth <= innerWidth),
+        page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       )
       .toBe(true);
     await page.screenshot({
       path: `test-results/devices-readonly-${width}.png`,
       fullPage: true,
     });
-    fail = true;
+
+    // The store-name link is also the mobile entry point (the chevron is desktop-only).
+    await row.getByRole("link", { name: store.name, exact: true }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: deviceName, exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Sincronização", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", {
+        name: /Trocar servidor|Revogar|Gerar novo código/,
+      }),
+    ).toHaveCount(0);
+    await page.getByRole("link", { name: "DISPOSITIVOS", exact: true }).click();
+    await expect(page).toHaveURL(origin + "/devices");
+    model.failOverview = true;
+    const search = page.getByRole("textbox", {
+      name: "Buscar loja, filial ou dispositivo",
+    });
+    await search.fill("falha");
+    await expect(page.getByRole("alert")).toHaveText(
+      "Não foi possível carregar os dispositivos.",
+    );
+    await expect(page.getByRole("table")).toHaveCount(0);
+    model.failOverview = false;
     await page
-      .getByRole("button", { name: "Atualizar lista", exact: true })
+      .getByRole("button", { name: "Tentar de novo", exact: true })
       .click();
     await expect(
-      page.getByText("Não foi possível carregar os dispositivos."),
+      page.getByText("Nenhum resultado para estes filtros.", { exact: true }),
     ).toBeVisible();
-    fail = false;
-    await page.getByLabel("Loja dos dispositivos").selectOption(other);
-    await expect(page.getByText("Nenhum dispositivo nesta loja")).toBeVisible();
-    expect(writes).toBe(0);
+    await search.fill("");
+    await expect(row).toContainText(deviceName);
+    await page
+      .getByRole("combobox", { name: "Rede dos dispositivos" })
+      .selectOption(spareNetworkId);
+    await expect(
+      page.getByText("Esta rede ainda não tem lojas", { exact: true }),
+    ).toBeVisible();
+    await page.reload();
+    await expect(
+      page.getByRole("combobox", { name: "Rede dos dispositivos" }),
+    ).toHaveValue(spareNetworkId);
+    await expect(
+      page.getByText("Esta rede ainda não tem lojas", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Cadastrar", exact: true }),
+    ).toHaveCount(0);
+    expect(
+      await page.evaluate(() => localStorage.getItem("crmf.device.network")),
+    ).toBe(spareNetworkId);
+    expect(model.writes).toEqual([]);
+    expect(
+      model.requests.every(
+        (r) => r.startsWith("GET ") || r.startsWith("OPTIONS "),
+      ),
+    ).toBe(true);
+    expect(model.unexpected).toEqual([]);
     expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
     expect(errors).toEqual([]);
   });

@@ -47,6 +47,26 @@ with the own-authentication implementation (passwords, opaque sessions, MFA,
 invites/reset and grants). No business endpoint currently trusts Keycloak or
 exposes data without the pending M1 authentication.
 
+## Frontend validation (QG and Dash)
+
+Every QG or Dash change must pass the complete Chromium browser suite, not just
+Vitest, before commit/delivery. Run the checks sequentially to avoid local worker
+startup timeouts when Chromium and Vitest compete for resources:
+
+```sh
+pnpm --dir web lint
+pnpm --dir web typecheck
+pnpm --dir web test --maxWorkers=1 --pool=threads
+pnpm --dir web build
+pnpm --dir web test:e2e
+```
+
+Install Chromium once with `pnpm --dir web exec playwright install chromium` if
+needed. Playwright starts isolated DEV frontends on ports 5175, 5177 and 5178.
+Browser fixtures must explicitly declare allowed API methods/routes and reject
+unexpected calls; do not enable production fallbacks to satisfy tests.
+CI's `web-e2e` job is a deployment dependency, not an optional visual check.
+
 ## Own-auth HTTP API (explicit opt-in)
 
 Run `python scripts/tasks.py auth-dev`. This builds the backend and applies
