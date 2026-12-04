@@ -93,13 +93,20 @@ class PublicReleaseTests(unittest.TestCase):
 
     def test_bundle_inventories_the_inherited_edge_image(self):
         import tempfile
+        missing_cold = False
         def output(args, **kwargs):
             if args[:3] == ["docker", "image", "inspect"]:
                 return cd.IMAGE
             self.assertIn("--read-only", args)
             self.assertEqual(args[args.index("--network") + 1], "none")
             self.assertIn(cd.IMAGE, args)
-            return json.dumps(adapted("10.224.58.3:8080", "10.224.58.4:8080", "10.224.58.5:8080"))
+            inventory = adapted("10.224.58.3:8080", "10.224.58.4:8080", "10.224.58.5:8080")
+            inventory["apps"]["http"]["servers"]["public"]["routes"][0]["match"] = [
+                {"path": ["/v1/devices/*", "/v1/batches", "/v1/batches/*"]}]
+            if missing_cold:
+                inventory["apps"]["http"]["servers"]["public"]["routes"][0]["match"] = [
+                    {"path": ["/v1/devices/*", "/v1/batches", "/v1/batches/inline"]}]
+            return json.dumps(inventory)
         def save(args, **kwargs):
             Path(args[args.index("-o") + 1]).write_bytes(b"synthetic Docker image")
         with tempfile.TemporaryDirectory() as directory, \
@@ -111,6 +118,9 @@ class PublicReleaseTests(unittest.TestCase):
             self.assertEqual(manifest["public_upstreams"], [f"10.224.58.{i}:8080" for i in (3, 4, 5)])
             self.assertEqual(manifest["commit"], cd.SHA)
             self.assertEqual(set(manifest["images"]), {"runtime", "edge"})
+            missing_cold = True
+            with self.assertRaisesRegex(ValueError, r"POST /v1/batches/cold"):
+                cd.release_tool.bundle(cd.SHA, Path(directory))
 
     def test_isolated_installer_is_runtime_with_exec_healthcheck(self):
         cfg = json.loads((cd.ROOT / "deploy/vps/cd.example.json").read_text())

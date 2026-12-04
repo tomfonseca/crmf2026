@@ -21,6 +21,7 @@ import (
 var ErrCold = errors.New("cold operation unconfirmed")
 var ErrDayHot = errors.New("cold day still hot")
 var ErrChecksum = errors.New("cold day checksum mismatch")
+var ErrInvalid = errors.New("cold generation rejected invalid")
 
 type Sender interface {
 	ColdPart(context.Context, string, uuid.UUID, batchmeta.Announcement, []byte) error
@@ -185,6 +186,8 @@ func (r *Runner) Step(ctx context.Context, today, from string) (bool, error) {
 		switch receipt.Reason {
 		case "superseded":
 			return true, r.Local.SetHistoryState(ctx, day, "confirmed")
+		case "invalid":
+			return false, ErrInvalid
 		case "day_still_hot", "checksum_mismatch":
 			if e = r.Local.SetHistoryState(ctx, day, "reading"); e != nil {
 				return false, e

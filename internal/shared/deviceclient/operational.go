@@ -130,7 +130,7 @@ func (c *OperationalClient) request(ctx context.Context, token string, body []by
 		if identityMismatch {
 			return zero, ErrOperationalIdentity
 		}
-		return zero, ErrUnavailable
+		return zero, e
 	}
 	_, re := io.Copy(io.Discard, response.Body)
 	ce := response.Body.Close()
@@ -144,10 +144,10 @@ func (c *OperationalClient) request(ctx context.Context, token string, body []by
 		c.historyCold.Store(capabilities.HistoryCold)
 		return result, nil
 	case 401, 403:
-		return zero, ErrOperationalDenied
+		return zero, httpFailure{response.StatusCode, ErrOperationalDenied}
 	case 429:
-		return zero, ErrOperationalLimited
+		return zero, httpFailure{response.StatusCode, ErrOperationalLimited}
 	default:
-		return zero, ErrUnavailable
+		return zero, httpFailure{response.StatusCode, ErrUnavailable}
 	}
 }

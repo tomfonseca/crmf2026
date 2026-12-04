@@ -132,7 +132,7 @@ func (c *RawClient) ColdPart(ctx context.Context, token string, key uuid.UUID, a
 	}
 	defer response.Body.Close()
 	if response.StatusCode != 202 {
-		return ErrInlineRejected
+		return httpFailure{response.StatusCode, ErrInlineRejected}
 	}
 	data, e = io.ReadAll(response.Body)
 	var p ColdPartReceipt
@@ -157,7 +157,7 @@ func (c *RawClient) ColdStatus(ctx context.Context, token, day, generation strin
 	}
 	defer response.Body.Close()
 	if response.StatusCode != 200 {
-		return p, ErrInlineRejected
+		return p, httpFailure{response.StatusCode, ErrInlineRejected}
 	}
 	data, e := io.ReadAll(response.Body)
 	if e != nil || json.Unmarshal(data, &p) != nil {
