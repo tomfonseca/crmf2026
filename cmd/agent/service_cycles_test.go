@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmf/crmf/internal/agent/managed"
 	"github.com/crmf/crmf/internal/agent/runlog"
 	"github.com/crmf/crmf/internal/shared/agentcontrol"
 )
@@ -24,7 +25,7 @@ func (o *cycleOps) call(ctx context.Context, name string) error {
 		return ctx.Err()
 	}
 	if o.fail == name {
-		return errors.New("synthetic unavailable")
+		return managed.ErrState
 	}
 	return nil
 }
@@ -44,7 +45,7 @@ func (l *cycleLog) Write(e runlog.Event) error {
 	defer l.mu.Unlock()
 	l.events = append(l.events, e)
 	if e == l.fail {
-		return errors.New("synthetic log unavailable")
+		return runlog.ErrLog
 	}
 	return nil
 }

@@ -14,8 +14,9 @@ import (
 )
 
 var (
-	ErrOperationalDenied  = errors.New("device observation denied; preserve original identity; no automatic enrollment")
-	ErrOperationalLimited = errors.New("device observation limited; wait for a new observation, no write replay")
+	ErrOperationalIdentity = errors.New("device observation identity mismatch; inspect original binding")
+	ErrOperationalDenied   = errors.New("device observation denied; preserve original identity; no automatic enrollment")
+	ErrOperationalLimited  = errors.New("device observation limited; wait for a new observation, no write replay")
 )
 
 // OperationalClient is separate from identity, download and raw capabilities.
@@ -110,6 +111,7 @@ func (c *OperationalClient) request(ctx context.Context, token string, body []by
 		outgoing.Header.Set("Content-Type", "application/json")
 	}
 	var result agentcontrol.Config
+	identityMismatch := false
 	response, e := w.finish(ctx, outgoing, func(status int, data []byte) bool {
 		if status >= 400 {
 			return validResponse(path, status, data)
@@ -119,9 +121,13 @@ func (c *OperationalClient) request(ctx context.Context, token string, body []by
 		}
 		var err error
 		result, err = agentcontrol.DecodeConfig(data)
-		return err == nil && result.Identity == c.identity
+		identityMismatch = err == nil && result.Identity != c.identity
+		return err == nil && !identityMismatch
 	})
 	if e != nil {
+		if identityMismatch {
+			return zero, ErrOperationalIdentity
+		}
 		return zero, ErrUnavailable
 	}
 	_, re := io.Copy(io.Discard, response.Body)

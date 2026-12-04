@@ -192,6 +192,11 @@ def agent():
             "-o", f"bin/windows-{arch}/agent.exe", "./cmd/agent", env=env)
 
 
+def installer():
+    run("python", "scripts/build_simple_installer.py", "--version", "0.3.1")
+    run("python", "scripts/build_simple_installer.py", "--version", "0.3.1", "--architecture", "386")
+
+
 def build_backend():
     run("go", "build", "./...")
 
@@ -238,7 +243,7 @@ if __name__ == "__main__":
                 "build-backend": build_backend, "build-web": build_web,
                 "security-backend": security_backend, "security-web": security_web,
                 "integration": integration, "gen": gen, "lint": lint, "fmt": fmt,
-                "agent": agent, "build": build, "check": check, "security": security}
+                "agent": agent, "installer": installer, "build": build, "check": check, "security": security}
     if len(sys.argv) != 2 or sys.argv[1] not in commands:
         raise SystemExit("Usage: python scripts/tasks.py " + "|".join(commands))
     try:

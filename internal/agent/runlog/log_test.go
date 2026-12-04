@@ -63,9 +63,12 @@ func TestPrivateJSONLClosedEventsAndExclusiveReopen(t *testing.T) {
 				t.Fatal("missing lines")
 			}
 			for _, line := range lines {
-				var row map[string]string
-				if json.Unmarshal(line, &row) != nil || len(row) != 4 || row["component"] != l.component || row["event"] == "" || row["time"] == "" || row["level"] == "" {
+				var row map[string]any
+				if json.Unmarshal(line, &row) != nil || (len(row) != 4 && len(row) != 5) || row["component"] != l.component || row["event"] == "" || row["time"] == "" || row["level"] == "" {
 					t.Fatal("not a bounded structured event")
+				}
+				if duration, ok := row["duration_ms"]; ok && duration != float64(0) {
+					t.Fatal("unexpected duration", duration)
 				}
 			}
 			if l.Close() != nil || l.Write(Ready) == nil {

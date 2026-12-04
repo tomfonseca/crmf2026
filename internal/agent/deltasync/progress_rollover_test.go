@@ -10,7 +10,10 @@ func TestPassRechecksChangedPrefixEvenAfterMultipleDayRollover(t *testing.T) {
 	r, src, facts := runnerFixture(t)
 	oldDay := src.day
 	for i := 1; i <= 3001; i++ {
-		src.rows = append(src.rows, fixtureRow(i, oldDay))
+		row := fixtureRow(i, oldDay)
+		stamp := oldDay + " 00:00:00"
+		row.LocalTime = &stamp
+		src.rows = append(src.rows, row)
 	}
 	initial := rawsales.Sum(src.rows)
 	expireEveryCycle(r, src)
@@ -22,7 +25,7 @@ func TestPassRechecksChangedPrefixEvenAfterMultipleDayRollover(t *testing.T) {
 		runTenSeconds(t, r)
 	}
 	st, _ := r.Local.SyncState(t.Context())
-	if st.Pass != nil || st.Hours[oldDay][10].Sum != initial || !st.Verify[oldDay][10] || *facts["1"].Cancelled != "N" {
+	if st.Pass != nil || st.Hours[oldDay][0].Sum != initial || !st.Verify[oldDay][0] || *facts["1"].Cancelled != "N" {
 		t.Fatal("original pass was not retained for later verification")
 	}
 	if e := r.Local.Close(); e != nil {
@@ -44,12 +47,14 @@ func TestPassRechecksChangedPrefixEvenAfterMultipleDayRollover(t *testing.T) {
 		runTenSeconds(t, r)
 	}
 	st, _ = r.Local.SyncState(t.Context())
-	if st.Pass != nil || st.Hours[oldDay][10].Sum != rawsales.Sum(src.rows) {
+	if st.Pass != nil || st.Hours[oldDay][0].Sum != rawsales.Sum(src.rows) {
 		t.Fatal("rollover repair did not finish")
 	}
-	runTenSeconds(t, r)
+	r.Now = nil
+	r.Source = src
+	run(t, r)
 	st, _ = r.Local.SyncState(t.Context())
-	if st.Verify[oldDay][10] {
+	if st.Verify[oldDay][0] {
 		t.Fatal("stable verification never retired")
 	}
 }

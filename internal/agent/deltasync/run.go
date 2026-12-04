@@ -111,9 +111,9 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 	if limit <= 0 || limit > MaxBatches {
 		limit = MaxBatches
 	}
-	sent := 0
+	sent, emptyPages := 0, 0
 	canStart := func() bool {
-		ok := sent < limit && (sent == 0 || now().Before(deadline))
+		ok := sent < limit && (sent == 0 && emptyPages == 0 || now().Before(deadline))
 		if !ok {
 			repeated = true
 		}
@@ -197,8 +197,15 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 		return e
 	}
 	first := st.StartDay == ""
-	if first {
-		if e = r.Local.SaveSyncObservation(ctx, day, nil); e != nil {
+	initializing := !st.DeltaInitialized
+	resetDelta := initializing && st.Watermark == 0
+	if initializing {
+		baseline := st.Watermark
+		// Preserve existing confirmed cursors; only legacy zero needs a baseline.
+		if resetDelta {
+			baseline = max(cycle.MaxID, cycle.Delta.MaxID)
+		}
+		if e = r.Local.SaveSyncCursor(ctx, day, baseline, true); e != nil {
 			return e
 		}
 		st, e = r.Local.SyncState(ctx)
@@ -298,6 +305,7 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 				if e = r.Local.FinishEmptySyncHour(ctx, pass); e != nil {
 					return false, e
 				}
+				emptyPages++
 				completed[hourKey{pass.Day, pass.Hour}] = true
 				return true, nil
 			}
@@ -419,8 +427,8 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 	if e != nil || !done {
 		return e
 	}
-	if first {
-		complete = !cycle.Delta.Truncated
+	if first || resetDelta {
+		complete = true
 		return nil
 	} // Earlier history belongs to backfill, not bootstrap.
 	page := cycle.Delta
@@ -438,6 +446,12 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 		}
 		done, e := sendRows(rows, spool.SyncPatch{})
 		if e != nil || !done {
+			return e
+		}
+		if len(rows) == 0 {
+			emptyPages++
+		}
+		if e = r.Local.SaveSyncCursor(ctx, day, page.MaxID, false); e != nil {
 			return e
 		}
 		if !page.Truncated {

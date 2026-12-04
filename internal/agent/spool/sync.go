@@ -18,10 +18,12 @@ type SyncState struct {
 	Telemetry *agentcontrol.SyncTelemetry `json:",omitempty"`
 	// ReadThrough deliberately ignores the old DataThrough sale-time checkpoint.
 	ReadThrough string `json:",omitempty"`
-	Watermark   int64
-	Day         string
-	StartDay    string
-	Hours       map[string][24]ConfirmedHour
+	// DeltaInitialized distinguishes a genuinely empty source from legacy zero cursors.
+	DeltaInitialized bool `json:",omitempty"`
+	Watermark        int64
+	Day              string
+	StartDay         string
+	Hours            map[string][24]ConfirmedHour
 	// Pass survives cycle/service boundaries. Its cursor advances only with a receipt.
 	Pass *HourPass `json:",omitempty"`
 	// Verify retains completed passes for a fresh checksum read next cycle,
@@ -188,6 +190,35 @@ func (s *Store) SaveSyncObservation(ctx context.Context, day string, emptyHour *
 			}
 		}
 	}
+	data, _ := json.Marshal(st)
+	_, e = s.db.ExecContext(ctx, "UPDATE sync_state SET state=? WHERE singleton=1", string(data))
+	return e
+}
+
+// SaveSyncCursor persists read-only progress even when no inline lot was needed.
+// Initialization pins the source snapshot and bootstrap day in one atomic write.
+// Hour receipts/checksums remain independent and are never synthesized here.
+func (s *Store) SaveSyncCursor(ctx context.Context, day string, watermark int64, initialize bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.schema < 5 || watermark < 0 {
+		return ErrState
+	}
+	st, e := s.syncState(ctx)
+	if e != nil {
+		return e
+	}
+	if initialize {
+		if _, e = time.Parse(time.DateOnly, day); e != nil {
+			return ErrState
+		}
+		if st.StartDay == "" {
+			st.StartDay = day
+			st.Day = day
+		}
+		st.DeltaInitialized = true
+	}
+	st.Watermark = max(st.Watermark, watermark)
 	data, _ := json.Marshal(st)
 	_, e = s.db.ExecContext(ctx, "UPDATE sync_state SET state=? WHERE singleton=1", string(data))
 	return e
