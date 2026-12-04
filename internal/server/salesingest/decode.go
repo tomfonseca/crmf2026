@@ -15,6 +15,7 @@ import (
 	"github.com/crmf/crmf/internal/salesbatch"
 	"github.com/crmf/crmf/internal/shared/rawsales"
 	"github.com/parquet-go/parquet-go"
+	"github.com/parquet-go/parquet-go/format"
 )
 
 var ErrBatch = errors.New("sales prototype batch invalid; preserve original bytes")
@@ -52,14 +53,18 @@ func Decode(ctx context.Context, filial int32, a batchmeta.Announcement, data []
 			err = ErrBatch
 		}
 	}()
-	if ctx.Err() != nil || int64(len(data)) != a.Size || a.Size > rawsales.MaxFileBytes || a.RowCount > rawsales.MaxRows {
+	limit := rawsales.MaxRows
+	if a.Version == 3 {
+		limit = 5000
+	}
+	if ctx.Err() != nil || int64(len(data)) != a.Size || a.Size > rawsales.MaxFileBytes || a.RowCount > int64(limit) {
 		return out, ErrBatch
 	}
 	encoded, e := json.Marshal(a)
 	if e != nil {
 		return out, ErrBatch
 	}
-	if _, e = batchmeta.Decode(bytes.NewReader(encoded)); e != nil || (a.Version == 1 && a.WindowFrom != a.WindowTo) || (a.Version == 2 && a.Mode != "delta") {
+	if _, e = batchmeta.Decode(bytes.NewReader(encoded)); e != nil || (a.Version == 1 && a.WindowFrom != a.WindowTo) || (a.Version == 2 && a.Mode != "delta") || (a.Version == 3 && (a.Track != "cold" || a.Mode != "snapshot")) {
 		return out, ErrBatch
 	}
 	r := bytes.NewReader(data)
@@ -69,6 +74,15 @@ func Decode(ctx context.Context, filial int32, a batchmeta.Announcement, data []
 	f, e := parquet.OpenFile(r, a.Size)
 	if e != nil || f.NumRows() != a.RowCount || f.Schema().String() != parquet.SchemaOf(rawsales.Row{}).String() {
 		return out, ErrBatch
+	}
+	if a.Version == 3 {
+		for _, group := range f.Metadata().RowGroups {
+			for _, column := range group.Columns {
+				if column.MetaData.Codec != format.Zstd {
+					return out, ErrBatch
+				}
+			}
+		}
 	}
 	mapper, e := newRowMapper(filial)
 	if e != nil {
@@ -98,7 +112,7 @@ func Decode(ctx context.Context, filial int32, a batchmeta.Announcement, data []
 			}
 			break
 		}
-		if len(result.rows) >= rawsales.MaxRows {
+		if len(result.rows) >= limit {
 			return Decoded{}, ErrBatch
 		}
 		row := one[0]

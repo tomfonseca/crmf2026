@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+    "/v1/batches/cold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description history-cold-v1 only. Independent durable cold queue, below hot priority. X-CRMF-Announcement is base64url (unpadded) JSON ColdAnnouncement. Same device/day/generation/part and hash returns the same receipt, even with a different Idempotency-Key. Conflicting metadata/hash returns 409. All parts are verified before one atomic day replacement. Preserve spool until GET returns applied (or rejected/superseded). Previous day retained at least 7 days. No ERP financial validation is implied by coverage. */
+        post: operations["receiveColdPart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/batches/cold/{day}/{generation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read-only, device-bound day receipt. No implicit processing. Rejected reasons are fixed; pending is not permission to discard. */
+        get: operations["inspectColdDay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/devices/install/prevalidate": {
         parameters: {
             query?: never;
@@ -667,6 +701,66 @@ export interface components {
              */
             watermark_to?: number;
         };
+        /** @description Exact v3 cold snapshot only. Equal inclusive dates. UUIDv7 generation is created once per complete day reading. Parts are numbered from 1. Empty day requires one empty valid Parquet and zero checksum. Day checksum is canonical E11 count/sum/xor across every raw row, not only mapped sold rows. */
+        ColdAnnouncement: {
+            /** @enum {integer} */
+            schema_version: 3;
+            /** @enum {string} */
+            stream: "sales_items";
+            /** @enum {string} */
+            track: "cold";
+            /** @enum {string} */
+            mode: "snapshot";
+            /** Format: date */
+            window_from: string;
+            /** Format: date */
+            window_to: string;
+            /** Format: uuid */
+            generation: string;
+            part: number;
+            parts: number;
+            /** Format: int64 */
+            day_rows: number;
+            day_checksum: {
+                /** Format: int64 */
+                count: number;
+                /** Format: uint64 */
+                sum: number;
+                /** Format: uint32 */
+                xor: number;
+            };
+            sha256: string;
+            /** Format: int64 */
+            size_bytes: number;
+            /** Format: int64 */
+            row_count: number;
+            connector_version: string;
+            /**
+             * Format: int64
+             * @enum {integer}
+             */
+            watermark_from: 0;
+            /**
+             * Format: int64
+             * @enum {integer}
+             */
+            watermark_to: 0;
+        };
+        ColdPartReceipt: {
+            /** Format: date */
+            day: string;
+            /** Format: uuid */
+            generation: string;
+            part: number;
+            /** @enum {string} */
+            state: "received";
+        };
+        ColdDayReceipt: {
+            /** @enum {string} */
+            state: "pending" | "applied" | "rejected";
+            /** @enum {string} */
+            reason?: "checksum_mismatch" | "day_still_hot" | "superseded" | "invalid";
+        };
         Health: {
             /** @enum {string} */
             status: "ok";
@@ -712,6 +806,58 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    receiveColdPart: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "X-CRMF-Announcement": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Part durably received; not day coverage or permission to discard spool. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ColdPartReceipt"];
+                };
+            };
+            default: components["responses"]["DeviceProblem"];
+        };
+    };
+    inspectColdDay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                day: string;
+                generation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Day status. day_still_hot checks store-local central date and all received but unapplied hot batches for the day. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ColdDayReceipt"];
+                };
+            };
+            default: components["responses"]["DeviceProblem"];
+        };
+    };
     prevalidateInstallation: {
         parameters: {
             query?: never;

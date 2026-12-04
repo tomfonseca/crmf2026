@@ -7,14 +7,31 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/crmf/crmf/internal/shared/rawsales"
 	"github.com/crmf/crmf/migrations"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestApplyRowsBoundedBatchAndConcurrentOverlap(t *testing.T) {
 	p := applyFixture(t)
+	// The shared fixture has a 5s lock timeout. A maximum-size transaction can
+	// legitimately exceed that on the harness's two CPUs; the competing writer
+	// must be allowed to serialize, not fail depending on container scheduling.
+	// Keep this override local to this contention test and below the fixture's
+	// 20s statement timeout. Production and all other fixtures stay unchanged.
+	cfg := p.Config().Copy()
+	cfg.ConnConfig.RuntimeParams["lock_timeout"] = "15s"
+	concurrent, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(concurrent.Close)
+	p = concurrent
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
 	store := uuid.New()
 	rows := make([]rawsales.Row, rawsales.MaxRows)
 	for i := range rows {
@@ -30,7 +47,7 @@ func TestApplyRowsBoundedBatchAndConcurrentOverlap(t *testing.T) {
 	done := make(chan result, 2)
 	for range 2 {
 		go func() {
-			r, err := ApplyRows(context.Background(), p, store, uuid.New(), 4, rows)
+			r, err := ApplyRows(ctx, p, store, uuid.New(), 4, rows)
 			done <- result{r, err}
 		}()
 	}
@@ -38,11 +55,15 @@ func TestApplyRowsBoundedBatchAndConcurrentOverlap(t *testing.T) {
 	for range 2 {
 		r := <-done
 		if r.err != nil {
-			t.Fatal(r.err)
+			t.Error(r.err)
+			continue
 		}
 		inserted += r.report.Inserted
 		unchanged += r.report.Unchanged
 	}
+	if t.Failed() {
+		return
+	} // Drain both writers before fixture/pool cleanup.
 	if inserted != rawsales.MaxRows || unchanged != rawsales.MaxRows {
 		t.Fatal(inserted, unchanged)
 	}

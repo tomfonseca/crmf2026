@@ -10,13 +10,13 @@ import (
 )
 
 func deltaWindow(a batchmeta.Announcement, historyFrom, today string) bool {
-	return a.Version == 2 && a.Mode == "delta" && a.WindowFrom >= historyFrom && a.WindowTo <= today
+	return a.WindowFrom >= historyFrom && ((a.Version == 2 && a.Mode == "delta" && a.WindowTo <= today) || (a.Version == 3 && a.Mode == "snapshot" && a.Track == "cold"))
 }
 
 // Delta admission deliberately ignores the separately pinned v1 capture window.
 // HistoryFrom and today both use the PostgreSQL clock and Sao Paulo civil days.
 func (s *Service) deltaPolicy(ctx context.Context, tx pgx.Tx, p deviceauth.Principal, a batchmeta.Announcement) error {
-	if a.Mode != "delta" {
+	if a.Mode != "delta" && (a.Version != 3 || a.Mode != "snapshot") {
 		return ErrInvalid
 	}
 	limits, e := app.LockDevicePairingPolicy(ctx, tx, p.TenantID())

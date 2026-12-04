@@ -98,6 +98,8 @@ func TestEmbeddedOpenAPIMatchesAnnouncement(t *testing.T) {
 		"/v1/devices/updater/heartbeats":                  {"POST"},
 		"/v1/devices/updater/heartbeats/{observation_id}": {"GET"},
 		"/v1/batches":                                     {"POST"},
+		"/v1/batches/cold":                                {"POST"},
+		"/v1/batches/cold/{day}/{generation}":             {"GET"},
 		"/v1/batches/inline":                              {"POST"},
 		"/v1/batches/by-request/{id}":                     {"GET"},
 		"/v1/batches/{id}":                                {"GET"},
@@ -138,7 +140,7 @@ func TestEmbeddedOpenAPIMatchesAnnouncement(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"/v1/batches", "/v1/batches/inline", "/v1/batches/by-request/{id}", "/v1/batches/{id}", "/v1/batches/{id}/content", "/v1/batches/{id}/complete", "/v1/batches/{id}/processing"} {
+	for _, path := range []string{"/v1/batches/cold", "/v1/batches/cold/{day}/{generation}", "/v1/batches", "/v1/batches/inline", "/v1/batches/by-request/{id}", "/v1/batches/{id}", "/v1/batches/{id}/content", "/v1/batches/{id}/complete", "/v1/batches/{id}/processing"} {
 		item := doc.Paths.Find(path)
 		if item == nil {
 			t.Fatal("implemented isolated raw reception contract missing")

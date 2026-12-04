@@ -98,6 +98,55 @@ func newSalesReceiverHandler(service *rawreceive.Service, processor *salesingest
 		}
 		writeJSON(w, 200, result)
 	})
+	if processor != nil {
+		router.Post("/v1/batches/cold", func(w http.ResponseWriter, r *http.Request) {
+			if processor.Cold() == nil {
+				fail(w, rawreceive.ErrDenied)
+				return
+			}
+			h := r.Header.Get("X-CRMF-Announcement")
+			if len(r.Header.Values("X-CRMF-Announcement")) != 1 || len(h) > base64.RawURLEncoding.EncodedLen(batchmeta.MaxMetadataBytes) || len(r.Header.Values("Idempotency-Key")) != 1 || deviceID(r.Header.Get("Idempotency-Key")).String() != r.Header.Get("Idempotency-Key") || len(r.Header.Values("Content-Type")) != 1 || r.Header.Get("Content-Type") != "application/octet-stream" || r.ContentLength < 1 || r.ContentLength > rawreceive.MaxInlineBytes {
+				fail(w, rawreceive.ErrInvalid)
+				return
+			}
+			b, e := base64.RawURLEncoding.Strict().DecodeString(h)
+			if e != nil || base64.RawURLEncoding.EncodeToString(b) != h {
+				fail(w, rawreceive.ErrInvalid)
+				return
+			}
+			a, e := batchmeta.Decode(bytes.NewReader(b))
+			if e != nil || a.Version != 3 {
+				fail(w, rawreceive.ErrInvalid)
+				return
+			}
+			result, e := processor.Cold().Receive(r.Context(), token(r), deviceID(r.Header.Get("Idempotency-Key")), a, http.MaxBytesReader(w, r.Body, rawreceive.MaxInlineBytes))
+			if errors.Is(e, rawreceive.ErrConflict) {
+				problem(w, 409, "conflict", "Parte cold conflita com a identidade já recebida")
+				return
+			}
+			if e != nil {
+				fail(w, e)
+				return
+			}
+			writeJSON(w, 202, result)
+		})
+		router.Get("/v1/batches/cold/{day}/{generation}", func(w http.ResponseWriter, r *http.Request) {
+			if processor.Cold() == nil {
+				fail(w, rawreceive.ErrDenied)
+				return
+			}
+			if r.ContentLength != 0 || len(r.Header.Values("Idempotency-Key")) != 0 {
+				fail(w, rawreceive.ErrInvalid)
+				return
+			}
+			result, e := processor.Cold().Receipt(r.Context(), token(r), chi.URLParam(r, "day"), chi.URLParam(r, "generation"))
+			if e != nil {
+				fail(w, e)
+				return
+			}
+			writeJSON(w, 200, result)
+		})
+	}
 	router.Post("/v1/batches/inline", func(w http.ResponseWriter, r *http.Request) {
 		header := r.Header.Get("X-CRMF-Announcement")
 		if len(r.Header.Values("X-CRMF-Announcement")) != 1 || len(header) > base64.RawURLEncoding.EncodedLen(batchmeta.MaxMetadataBytes) || len(r.Header.Values("Idempotency-Key")) != 1 || deviceID(r.Header.Get("Idempotency-Key")).String() != r.Header.Get("Idempotency-Key") || len(r.Header.Values("Content-Type")) != 1 || r.Header.Get("Content-Type") != "application/octet-stream" || r.ContentLength == 0 || r.ContentLength > rawreceive.MaxInlineBytes {

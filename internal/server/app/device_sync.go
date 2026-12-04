@@ -134,12 +134,13 @@ type syncEvidence struct {
 	batches    map[uuid.UUID][]SyncBatch
 	inspection map[uuid.UUID]int
 	applied    map[uuid.UUID]*time.Time
+	history    map[uuid.UUID]agentcontrol.SyncHistory
 }
 
 // One restricted tenant ledger read for the whole network, not one per store.
 // A missing processing reader cannot turn raw receipt into proven application.
 func (s *StoreCatalog) syncEvidence(ctx context.Context, tenant uuid.UUID, stores []pgtype.UUID, now time.Time) (syncEvidence, error) {
-	result := syncEvidence{map[uuid.UUID][]SyncBatch{}, map[uuid.UUID]int{}, map[uuid.UUID]*time.Time{}}
+	result := syncEvidence{batches: map[uuid.UUID][]SyncBatch{}, inspection: map[uuid.UUID]int{}, applied: map[uuid.UUID]*time.Time{}, history: map[uuid.UUID]agentcontrol.SyncHistory{}}
 	raw, e := control.New(s.pool).HQSyncReceptions(ctx, control.HQSyncReceptionsParams{TenantID: planUUID(tenant), AsOf: pgtype.Timestamptz{Time: now, Valid: true}})
 	if e != nil {
 		return result, ErrStoreUnavailable
@@ -193,6 +194,16 @@ func (s *StoreCatalog) syncEvidence(ctx context.Context, tenant uuid.UUID, store
 		if len(result.batches[d]) < 10 {
 			result.batches[d] = append(result.batches[d], b)
 		}
+	}
+	if e = s.addColdEvidence(ctx, tenant, stores, now, &result); e != nil {
+		return result, e
+	}
+	for device, batches := range result.batches {
+		sort.Slice(batches, func(i, j int) bool { return batches[i].ReceivedAt.After(batches[j].ReceivedAt) })
+		if len(batches) > 10 {
+			batches = batches[:10]
+		}
+		result.batches[device] = batches
 	}
 	return result, nil
 }
@@ -278,6 +289,10 @@ func (s *StoreCatalog) DeviceOverview(ctx context.Context, f DeviceOverviewFilte
 		}
 		if t.Sync != nil && t.Sync.History != nil {
 			v.HistoryPercent = &t.Sync.History.Percent
+		}
+		if h, ok := evidence.history[v.Store.ID]; ok && v.Device.Status == "active" {
+			percent := h.Percent
+			v.HistoryPercent = &percent
 		}
 		v.DataAgeSeconds = syncAge(now, t.Sync, evidence.applied[d])
 		n := 0
@@ -373,6 +388,9 @@ func (s *StoreCatalog) DeviceSync(ctx context.Context, store, device uuid.UUID) 
 		return out, e
 	}
 	out.SyncTelemetry = syncTelemetry(r.Telemetry)
+	if h, ok := ev.history[store]; ok && out.SyncTelemetry != nil && out.RevokedAt == nil {
+		out.History = &h
+	}
 	out.InspectionCount = ev.inspection[device]
 	if b := ev.batches[device]; b != nil {
 		out.Batches = b

@@ -5,6 +5,7 @@ import "strings"
 const ConfigCapabilitiesHeader = "X-CRMF-Config-Capabilities"
 const EffectivePolicyCapability = "effective-policy-v1"
 const DeltaSyncCapability = "delta-sync-v1"
+const HistoryColdCapability = "history-cold-v1"
 
 // ConfigCapabilities is declared on EACH config/heartbeat request, not persisted
 // on the device/session. DeltaSync requests extended policy; it is not admission.
@@ -12,6 +13,7 @@ type ConfigCapabilities struct {
 	EffectivePolicy bool
 	DeltaSync       bool
 	HeartbeatSync   bool
+	HistoryCold     bool
 }
 
 // ParseConfigCapabilities accepts one comma-separated list of known tokens.
@@ -33,6 +35,8 @@ func ParseConfigCapabilities(values []string) ConfigCapabilities {
 			result.EffectivePolicy = true
 		case HeartbeatSyncCapability:
 			result.HeartbeatSync = true
+		case HistoryColdCapability:
+			result.HistoryCold = true
 		case DeltaSyncCapability:
 			result.DeltaSync = true
 		default:

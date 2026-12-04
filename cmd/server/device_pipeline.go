@@ -66,7 +66,19 @@ func devicePipeline(ctx context.Context, core *pgxpool.Pool, auth *deviceauth.Se
 	if e != nil {
 		return fail(e)
 	}
-	return handler, manager.Close, nil
+	cold, e := rawreceive.NewCold(receiver, core)
+	if e != nil {
+		return fail(e)
+	}
+	if _, e = core.Exec(ctx, "SELECT device_id FROM core.cold_generations LIMIT 0; SELECT device_id FROM core.cold_parts LIMIT 0"); e != nil {
+		return fail(e)
+	}
+	processor.EnableCold(cold)
+	auth.EnableHistoryCold()
+	worker, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); processor.RunCold(worker) }()
+	return handler, func() { stop(); <-done; manager.Close() }, nil
 }
 func readDeviceWindow(path string) (rawreceive.Window, error) {
 	var w rawreceive.Window
