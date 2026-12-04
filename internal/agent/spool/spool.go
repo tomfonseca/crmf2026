@@ -62,6 +62,7 @@ type Store struct {
 	schema    int
 	active    *Lot
 	uncertain bool
+	newFile   func(string) (*os.File, error) // creation seam; defaults to privatefs.NewFile
 }
 type Receipt struct {
 	ID        string `json:"local_id"`
@@ -105,12 +106,12 @@ func Create(ctx context.Context, root string, store int32) (*Store, error) {
 	if e != nil {
 		return nil, ErrState
 	}
-	if makePrivateDirectory(root) != nil {
-		return nil, ErrPrivate
+	if e := makePrivateDirectory(root); e != nil {
+		return nil, e
 	}
 	f, e := privatefs.NewFile(filepath.Join(root, "lease.lock"))
 	if e != nil {
-		return nil, ErrState
+		return nil, privatefs.Diagnose("spool_criar", ErrState, e)
 	}
 	marker := spoolMarker(store)
 	n, we := f.WriteString(marker)
@@ -129,21 +130,28 @@ func Open(ctx context.Context, root string, store int32) (*Store, error) {
 }
 func open(ctx context.Context, root string, store int32, create, readOnly bool) (*Store, error) {
 	root, e := filepath.Abs(root)
-	if e != nil || store <= 0 || checkPrivate(root) != nil {
+	if e != nil || store <= 0 {
 		return nil, ErrPrivate
 	}
+	if e := checkPrivate(root); e != nil {
+		return nil, e
+	}
 	if !create {
-		if checkPrivate(filepath.Join(root, "state.db")) != nil {
-			return nil, ErrState
+		if e := checkPrivate(filepath.Join(root, "state.db")); e != nil {
+			return nil, privatefs.Diagnose("spool_abrir", ErrState, e)
 		}
 	}
 	lease, e := os.OpenFile(filepath.Join(root, "lease.lock"), os.O_RDWR, 0600)
 	if e != nil {
-		return nil, ErrState
+		return nil, privatefs.Diagnose("spool_abrir", ErrState, e)
 	}
-	if checkPrivate(lease.Name()) != nil || lockFile(lease) != nil {
+	if e := checkPrivate(lease.Name()); e != nil {
 		_ = lease.Close()
-		return nil, ErrState
+		return nil, privatefs.Diagnose("spool_abrir", ErrState, e)
+	}
+	if e := lockFile(lease); e != nil {
+		_ = lease.Close()
+		return nil, privatefs.Diagnose("spool_abrir", ErrState, e)
 	}
 	marker := spoolMarker(store)
 	st, err := lease.Stat()
@@ -193,7 +201,7 @@ func open(ctx context.Context, root string, store int32, create, readOnly bool) 
 		return nil, ErrState
 	}
 	db.SetMaxOpenConns(1)
-	s := &Store{root: root, store: store, db: db, lease: lease}
+	s := &Store{root: root, store: store, db: db, lease: lease, newFile: privatefs.NewFile}
 	ok := false
 	defer func() {
 		if !ok {
@@ -224,8 +232,8 @@ func open(ctx context.Context, root string, store int32, create, readOnly bool) 
 	if !readOnly && s.recoverSyncGC(ctx) != nil {
 		return nil, ErrState
 	}
-	if s.budget(ctx) != nil {
-		return nil, ErrState
+	if e := s.budget(ctx); e != nil {
+		return nil, privatefs.Diagnose("spool_abrir", ErrState, e)
 	}
 	if s.schema >= 5 {
 		if _, e = s.syncState(ctx); e != nil {
@@ -237,6 +245,11 @@ func open(ctx context.Context, root string, store int32, create, readOnly bool) 
 	}
 	if _, e = s.inlineRecords(ctx); e != nil {
 		return nil, ErrState
+	}
+	if !readOnly {
+		if e := s.recoverMissingEmpty(ctx); e != nil {
+			return nil, e
+		}
 	}
 	ok = true
 	return s, nil
@@ -280,8 +293,11 @@ func (s *Store) budget(ctx context.Context, reserve ...int64) error {
 	for _, entry := range entries {
 		path := filepath.Join(s.root, entry.Name())
 		st, e := os.Lstat(path)
-		if e != nil || !st.Mode().IsRegular() || checkPrivate(path) != nil {
-			return ErrPrivate
+		if e != nil || !st.Mode().IsRegular() {
+			return privatefs.Diagnose("spool_verificar", ErrPrivate, e)
+		}
+		if e := checkPrivate(path); e != nil {
+			return e
 		}
 		name := entry.Name()
 		if name != "state.db" && name != "state.db-journal" && name != "lease.lock" && (len(name) != 40 || !strings.HasSuffix(name, ".parquet")) {
@@ -355,8 +371,11 @@ func (s *Store) SourceStore() int32 { return s.store }
 func (s *Store) Begin(ctx context.Context, day string) (*Lot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed || s.uncertain || s.active != nil || s.budget(ctx, MaxFileBytes+(1<<20)) != nil {
+	if s.closed || s.uncertain || s.active != nil {
 		return nil, ErrState
+	}
+	if e := s.budget(ctx, MaxFileBytes+(1<<20)); e != nil {
+		return nil, privatefs.Diagnose("spool_criar_lote", ErrState, e)
 	}
 	d, e := time.Parse("2006-01-02", day)
 	if e != nil || len(day) != 10 || d.Year() < 2000 || d.Year() > 2100 {
@@ -375,7 +394,35 @@ func (s *Store) Begin(ctx context.Context, day string) (*Lot, error) {
 		return nil, ErrState
 	}
 	id := hex.EncodeToString(raw)
-	result, e := s.db.ExecContext(ctx, "INSERT INTO lots(id,day,state) VALUES(?,?,'reading')", id, day)
+	// No catalog identity may survive a failure to create its private artifact.
+	// A crash before catalog commit leaves an orphan, which budget refuses;
+	// it never becomes a ready lot or authorizes reading/retrying source data.
+	f, e := s.newFile(filepath.Join(s.root, id+".parquet"))
+	if e != nil {
+		return nil, privatefs.Diagnose("spool_criar_lote", ErrState, e)
+	}
+	if e := checkPrivate(f.Name()); e != nil {
+		_ = f.Close()
+		return nil, privatefs.Diagnose("spool_criar_lote", ErrPrivate, e)
+	}
+	tx, e := s.db.BeginTx(ctx, nil)
+	if e != nil {
+		_ = f.Close()
+		_ = os.Remove(f.Name())
+		return nil, ErrState
+	}
+	committing := false
+	defer func() {
+		if !committing {
+			_ = f.Close()
+			if tx.Rollback() == nil {
+				_ = os.Remove(f.Name())
+			} else {
+				s.uncertain = true
+			}
+		}
+	}()
+	result, e := tx.ExecContext(ctx, "INSERT INTO lots(id,day,state) VALUES(?,?,'reading')", id, day)
 	if e != nil {
 		return nil, ErrState
 	}
@@ -383,13 +430,11 @@ func (s *Store) Begin(ctx context.Context, day string) (*Lot, error) {
 	if e != nil {
 		return nil, ErrState
 	}
-	f, e := privatefs.NewFile(filepath.Join(s.root, id+".parquet"))
-	if e != nil {
-		return nil, ErrState
-	}
-	if checkPrivate(f.Name()) != nil {
+	committing = true
+	if tx.Commit() != nil {
 		_ = f.Close()
-		return nil, ErrPrivate
+		s.uncertain = true // preserve artifact on uncertain commit
+		return nil, ErrState
 	}
 	writer := parquet.NewGenericWriter[Row](&limiter{w: f}, parquet.Compression(&zstd.Codec{}), parquet.MaxRowsPerRowGroup(200), parquet.KeyValueMetadata("crmf.local.format", Format))
 	lot := &Lot{store: s, id: id, seq: seq, file: f, writer: writer}

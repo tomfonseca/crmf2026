@@ -48,13 +48,64 @@ CRMF** abre a mesma configuração no console (pede o UAC) para tentar de novo.
 ## Gerar o MSI (Windows)
 
 ```
-python scripts/tasks.py installer  # versão 0.3.1, x64 e x86; não instala
+python scripts/tasks.py installer  # versão 0.3.2, x64 e x86; não instala
 # Para outra versão:
-python scripts/build_simple_installer.py --version 0.3.1
-python scripts/build_simple_installer.py --version 0.3.1 --architecture 386
+python scripts/build_simple_installer.py --version 0.3.2
+python scripts/build_simple_installer.py --version 0.3.2 --architecture 386
 ```
 
 Saída em `dist/`. `--origin` troca a central (padrão `https://api.crmfarma.app.br`).
+
+## Arquivos privados sob SCM (F6b)
+
+O descritor anterior usava `Token.IsElevated()` para escolher `BA` como dono.
+Ele confundia token completo de serviço com associação habilitada ao grupo
+Administradores: atribuir `BA` sem essa autoridade pode falhar com
+`ERROR_INVALID_OWNER` (1307), mesmo tendo Full Control no diretório. A correção
+consulta `CheckTokenMembership` no token efetivo: instalador administrador mantém
+`BA`; conta virtual usa seu próprio SID. SYSTEM/BA/serviço continuam sendo os
+únicos principais permitidos; o SID do serviço não é duplicado na DACL.
+**A reprodução SCM local permanece pendente até executar o teste elevado**;
+1307 é a causa prevista por esse caminho, não um código recuperado do campo.
+
+`Begin` cria o Parquet privado antes do INSERT. Falha confirmada da transação
+remove apenas esse arquivo novo; commit incerto preserva-o e bloqueia o handle.
+Na abertura com escrita, somente `reading` sem arquivo, com rows/bytes zero e
+sha vazio é abandonado pelo protocolo existente (migração aditiva v2, sequência
+preservada). Arquivo existente, mesmo vazio, não é recuperado automaticamente.
+Inspeção read-only não altera o catálogo. Evento 103 informa o abandono sem IDs,
+caminhos ou valores de origem; se o Windows Event Log estiver indisponível,
+o marcador durável `abandonment` ainda registra a decisão.
+
+Diagnóstico usa etapas fixas `spool_criar_lote`, `spool_criar`, `spool_abrir`,
+`spool_verificar`, `privatefs_criar_arquivo`, `privatefs_criar_diretorio`,
+`privatefs_trava`, `privatefs_dono`, `privatefs_dacl`, `privatefs_pais`,
+`privatefs_tipo`, `privatefs_local`, `privatefs_token`, `privatefs_seguranca`,
+`privatefs_descritor` e `log_abrir`, com `win32=N` (zero = recusa de política/sem
+código nativo). Não interpola mensagens nativas/SQLite nem caminhos do ERP.
+MSI registra `%SystemRoot%\System32\EventCreate.exe`, REG_EXPAND_SZ, CustomSource=1
+como `eventlog.InstallAsEventCreate`; teste nativo `FormatMessage` verifica todos
+os IDs usados. Isso valida o recurso de mensagens, não uma instalação/consulta
+real do Visualizador nesta sessão.
+
+Autoteste em terminal Windows **administrador**, Go no PATH, sem ERP/rede:
+
+```powershell
+$env:CRMF_SERVICE_INTEGRATION = '1'
+go test ./internal/agent/privatefs/servicetest -run TestVirtualServicePrivateFiles -count=1 -v
+```
+
+Ele gera um executável de teste com SID calculado de `CRMFAgentTest` (override
+somente por linker, nenhum seletor runtime do agente), prepara spool e marcador
+de log elevados em nonce próprio sob Program Files e registra a conta virtual
+real. Confere o SID usuário do token SCM, executa Open/Begin/Append/Seal e grava
+JSONL em dois inícios, verifica recibos/bytes e remove serviço/nonce ao final.
+Não altera `CRMFAgent`, evidência local ou ProgramData. Sem elevação, opt-in falha
+explicitamente; a suíte comum faz skip. O workflow Windows exige ambos os arches.
+
+Leituras auxiliares F6b: pacotes privatefs/spool/runlog/managed, serviço e testes
+vizinhos, testenv, build/MSI/CI, harnesses, glossário e ADR0044 (necessários para
+preservar custódia, formato e instalação).
 
 ## Limites aceitos no piloto
 

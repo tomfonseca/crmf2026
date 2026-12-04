@@ -146,12 +146,12 @@ func Open(root string, authority Authority) (*Log, error) {
 		return nil, ErrLog
 	}
 	if _, e := os.Lstat(root); os.IsNotExist(e) {
-		if create(root) != nil {
-			return nil, ErrLog
+		if e := create(root); e != nil {
+			return nil, privatefs.Diagnose("log_abrir", ErrLog, e)
 		}
 		f, e := l.newFile(filepath.Join(root, "lease.lock"))
 		if e != nil {
-			return nil, ErrLog
+			return nil, privatefs.Diagnose("log_abrir", ErrLog, e)
 		}
 		n, we := f.WriteString(marker)
 		se := f.Sync()
@@ -160,8 +160,8 @@ func Open(root string, authority Authority) (*Log, error) {
 			return nil, ErrLog
 		}
 	}
-	if l.check(root) != nil {
-		return nil, ErrLog
+	if e := l.check(root); e != nil {
+		return nil, privatefs.Diagnose("log_abrir", ErrLog, e)
 	}
 	info, e := os.Lstat(root)
 	if e != nil || !info.IsDir() {
@@ -170,7 +170,7 @@ func Open(root string, authority Authority) (*Log, error) {
 	l.info = info
 	lease, e := os.OpenFile(filepath.Join(root, "lease.lock"), os.O_RDWR, 0600)
 	if e != nil {
-		return nil, ErrLog
+		return nil, privatefs.Diagnose("log_abrir", ErrLog, e)
 	}
 	l.lease = lease
 	l.leaseInfo, e = lease.Stat()
@@ -354,7 +354,7 @@ func (l *Log) Write(event Event) error {
 	}
 	if e != nil {
 		l.poisoned = true
-		return ErrLog
+		return privatefs.Diagnose("log_abrir", ErrLog, e)
 	}
 	if !singleLink(f) {
 		_ = f.Close()

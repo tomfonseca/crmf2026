@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/crmf/crmf/internal/agent/managed"
+	"github.com/crmf/crmf/internal/agent/privatefs"
 	"github.com/crmf/crmf/internal/agent/runlog"
 	"github.com/google/uuid"
 	"golang.org/x/sys/windows"
@@ -65,7 +66,7 @@ func (h *queueService) Execute(_ []string, requests <-chan svc.ChangeRequest, st
 	// agent down. It is reported once in the Windows event log.
 	opened, le := runlog.Open(runlog.Sidecar(h.root), runlog.Agent)
 	if le != nil {
-		serviceWarning("registros locais indisponíveis: " + le.Error())
+		serviceWarning("etapa log_abrir; " + privatefs.Detail(le))
 		opened = nil
 	}
 	logs := &bestEffortLog{l: opened}
@@ -170,7 +171,7 @@ func (h *queueService) Execute(_ []string, requests <-chan svc.ChangeRequest, st
 func serviceStartFailure(code uint32, step string, cause error) uint32 {
 	msg := fmt.Sprintf("Agente CRMF não iniciou (código %d): etapa %s", code, step)
 	if cause != nil {
-		msg += ": " + cause.Error()
+		msg += "; " + privatefs.Detail(cause)
 		if detail := managed.SetupFailureStep(cause); detail != "" {
 			msg += " [" + detail + "]"
 		}
@@ -200,7 +201,7 @@ func (b *bestEffortLog) Write(event runlog.Event) error {
 	}
 	if e := b.l.Write(event); e != nil && !b.warned {
 		b.warned = true
-		serviceWarning("falha ao gravar registros locais: " + e.Error())
+		serviceWarning("etapa log_abrir; " + privatefs.Detail(e))
 	}
 	return nil
 }
@@ -227,7 +228,7 @@ func serviceRuntimeFailure(cause error) uint32 {
 			step = staged.stage
 		}
 	}
-	applicationFailure(102, "Agente CRMF interrompido: etapa "+step+"; estado local exige inspeção. Preserve configuração e spool.")
+	applicationFailure(102, "Agente CRMF interrompido: etapa "+step+"; "+privatefs.Detail(cause)+"; estado local exige inspeção. Preserve configuração e spool.")
 	return 1
 }
 

@@ -8,20 +8,20 @@ import (
 )
 
 func lockFile(f *os.File) error {
-	if privatefs.Lock(f) != nil {
-		return ErrState
+	if e := privatefs.Lock(f); e != nil {
+		return privatefs.Diagnose("spool_abrir", ErrState, e)
 	}
 	return nil
 }
 func makePrivateDirectory(path string) error {
-	if privatefs.Create(path) != nil {
-		return ErrPrivate
+	if e := privatefs.Create(path); e != nil {
+		return privatefs.Diagnose("spool_criar", ErrPrivate, e)
 	}
 	return nil
 }
 func checkPrivate(path string) error {
-	if privatefs.Check(path) != nil {
-		return ErrPrivate
+	if e := privatefs.Check(path); e != nil {
+		return privatefs.Diagnose("spool_verificar", ErrPrivate, e)
 	}
 	return nil
 }

@@ -43,7 +43,9 @@
                           Account="NT SERVICE\CRMFAgent"
                           Arguments="service --state &quot;[CommonAppDataFolder]CRMF&quot;" />
           <RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\CRMFAgent"
-                         Name="EventMessageFile" Type="expandable" Value="[SystemFolder]EventCreate.exe" />
+                         Name="EventMessageFile" Type="expandable" Value="%SystemRoot%\System32\EventCreate.exe" />
+          <RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\CRMFAgent"
+                         Name="CustomSource" Type="integer" Value="1" />
           <RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\CRMFAgent"
                          Name="TypesSupported" Type="integer" Value="7" />
           <!-- Sem Start: quem inicia o serviço é o agent setup, depois de parear. -->

@@ -14,25 +14,33 @@ func descriptorMode(agent bool) (*windows.SECURITY_DESCRIPTOR, error) {
 	if e != nil {
 		return nil, ErrPrivate
 	}
+	// TokenElevation is not administrator membership: SCM virtual accounts
+	// have a full/elevated token but cannot assign BA as a file owner (1307).
+	admin, e := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+	if e != nil {
+		return nil, Diagnose("privatefs_token", ErrPrivate, e)
+	}
+	isAdmin, e := windows.Token(0).IsMember(admin)
+	if e != nil {
+		return nil, Diagnose("privatefs_token", ErrPrivate, e)
+	}
 	owner := u.User.Sid.String()
-	grants := "(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;" + owner + ")"
-	if windows.GetCurrentProcessToken().IsElevated() {
+	grants := "(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
+	if isAdmin {
 		owner = "BA"
-		grants = "(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
+	} else if !u.User.Sid.IsWellKnown(windows.WinLocalSystemSid) {
+		grants += "(A;OICI;FA;;;" + owner + ")"
 	}
 	sid, err := fixedAgentSID()
 	if agent && err != nil {
 		return nil, ErrPrivate
 	}
 	if agent {
-		grants += "(A;OICI;FA;;;" + sid.String() + ")"
-		// Elevated installation must be readable by the virtual service account,
-		// not tied to the administrator's personal SID/ACE. Lab roots created by
-		// ordinary users remain personal and cannot be silently adopted by SCM.
-		if windows.GetCurrentProcessToken().IsElevated() {
-			owner = "BA"
-			grants = "(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;" + sid.String() + ")"
+		if isAdmin || !sid.Equals(u.User.Sid) {
+			grants += "(A;OICI;FA;;;" + sid.String() + ")"
 		}
+		// Administrator-created roots are not tied to a personal SID/ACE.
+		// Ordinary-user lab roots remain personal and cannot be adopted by SCM.
 	}
 	return windows.SecurityDescriptorFromString("O:" + owner + "D:P" + grants)
 }
@@ -42,12 +50,12 @@ func descriptorMode(agent bool) (*windows.SECURITY_DESCRIPTOR, error) {
 func NewFile(path string) (*os.File, error)       { return newFile(path, true) }
 func NewSystemFile(path string) (*os.File, error) { return newFile(path, false) }
 func newFile(path string, agent bool) (*os.File, error) {
-	if check(filepath.Dir(path), agent) != nil {
-		return nil, ErrPrivate
+	if e := check(filepath.Dir(path), agent); e != nil {
+		return nil, e
 	}
 	sd, e := descriptorMode(agent)
 	if e != nil {
-		return nil, ErrPrivate
+		return nil, Diagnose("privatefs_descritor", ErrPrivate, e)
 	}
 	name, e := windows.UTF16PtrFromString(path)
 	if e != nil {
@@ -56,16 +64,16 @@ func newFile(path string, agent bool) (*os.File, error) {
 	attr := windows.SecurityAttributes{Length: uint32(unsafe.Sizeof(windows.SecurityAttributes{})), SecurityDescriptor: sd}
 	h, e := windows.CreateFile(name, windows.GENERIC_READ|windows.GENERIC_WRITE, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, &attr, windows.CREATE_NEW, windows.FILE_ATTRIBUTE_NORMAL, 0)
 	if e != nil {
-		return nil, ErrPrivate
+		return nil, Diagnose("privatefs_criar_arquivo", ErrPrivate, e)
 	}
 	f := os.NewFile(uintptr(h), path)
 	if f == nil {
 		_ = windows.CloseHandle(h)
 		return nil, ErrPrivate
 	}
-	if check(path, agent) != nil {
+	if e := check(path, agent); e != nil {
 		_ = f.Close()
-		return nil, ErrPrivate
+		return nil, e
 	}
 	return f, nil
 }

@@ -38,4 +38,5 @@ class SimpleInstallerRobustnessTests(unittest.TestCase):
         }
         self.assertEqual(registry["TypesSupported"].get("Value"), "7")
         self.assertEqual(registry["EventMessageFile"].get("Type"), "expandable")
-        self.assertEqual(registry["EventMessageFile"].get("Value"), "[SystemFolder]EventCreate.exe")
+        self.assertEqual(registry["EventMessageFile"].get("Value"), r"%SystemRoot%\System32\EventCreate.exe")
+        self.assertEqual(registry["CustomSource"].get("Value"), "1")

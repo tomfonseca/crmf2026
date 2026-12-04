@@ -29,6 +29,16 @@ jobs:
         with:
           python-version: "3.12"
       - run: go test ./...
+      - name: Private files under real virtual service account (x64 and x86)
+        shell: pwsh
+        env:
+          CRMF_SERVICE_INTEGRATION: "1"
+        run: |
+          foreach ($arch in @('amd64', '386')) {
+            $env:GOARCH = $arch
+            go test ./internal/agent/privatefs/servicetest -run TestVirtualServicePrivateFiles -count=1 -v
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - run: python scripts/tasks.py agent
       - shell: pwsh
         run: |

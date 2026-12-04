@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/crmf/crmf/internal/agent/deltasync"
+	"github.com/crmf/crmf/internal/agent/privatefs"
 	"github.com/crmf/crmf/internal/agent/source"
 	"github.com/crmf/crmf/internal/agent/spool"
 	"github.com/crmf/crmf/internal/agent/transfer"
@@ -53,7 +54,7 @@ func (s *Store) continuous(ctx context.Context, roots *x509.CertPool, token stri
 	local, e := spool.Open(ctx, filepath.Join(s.root, "spool"), s.config.Source.SourceStore)
 	if e != nil {
 		s.syncBlocked = "spool_unavailable_or_limit"
-		return spool.ErrState // Unsafe local state requires inspection.
+		return privatefs.Diagnose("spool_abrir", spool.ErrState, e) // Unsafe local state requires inspection.
 	}
 	defer func() {
 		if local.Close() != nil {
