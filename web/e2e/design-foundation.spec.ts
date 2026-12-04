@@ -114,10 +114,10 @@ for (const width of [1440, 1100, 800, 390]) {
         .getByRole("button", { name: "Abrir navegação", exact: true })
         .click();
       await expect(sidebar).toBeVisible();
-      // Wait for the drawer transform to settle before measuring its box.
+      // Visibility precedes the end of the slide transition; measure settled geometry.
       await expect
         .poll(async () => (await sidebar.boundingBox())!.width)
-        .toBeCloseTo(256, 5);
+        .toBe(256);
       await page.keyboard.press("Escape");
       await expect(sidebar).not.toBeVisible();
     }
