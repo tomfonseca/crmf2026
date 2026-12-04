@@ -377,7 +377,14 @@ export function AuthPortal({
   )
     return (
       <ScopeContext.Provider value={state.identity}>
-        <div className="dashboard auth-app" data-theme={theme}>
+        <div
+          className={
+            realm === "tenant"
+              ? "dashboard auth-workspace-host"
+              : "dashboard auth-app"
+          }
+          data-theme={theme}
+        >
           {error && <Banner tone="danger">{error}</Banner>}
           {renderWorkspace({
             onAccount: () => navigate("minha-conta"),

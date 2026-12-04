@@ -3,7 +3,8 @@
 body:has(.auth-app) {
   margin: 0;
 }
-.auth-app {
+.auth-app,
+.auth-workspace-host {
   --auth-chip: #f5f5f5;
   --auth-logo: #171717;
   --auth-cover: #dbe8f7;
@@ -31,7 +32,8 @@ body:has(.auth-app) {
     "Helvetica Neue",
     sans-serif;
 }
-.auth-app[data-theme="dark"] {
+.auth-app[data-theme="dark"],
+.auth-workspace-host[data-theme="dark"] {
   --auth-chip: #333;
   --auth-logo: #fafafa;
   --auth-cover: #10233a;
@@ -453,6 +455,18 @@ body:has(.auth-app) {
   line-height: 18px;
   border-radius: 6px;
   font-weight: 500;
+}
+/* Auth form rules must not cascade into authenticated application shells. */
+.auth-workspace-host {
+  display: flex;
+  min-height: 100dvh;
+  width: 100%;
+  min-width: 0;
+}
+.auth-workspace-host > .dashboard {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
 }
 .auth-workspace {
   padding: 24px 16px;

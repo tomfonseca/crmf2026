@@ -9,7 +9,7 @@ import {
 import { LiveDashboard } from "./LiveDashboard";
 import { type UsersClient, type UserPage } from "./users-client";
 import { dashIdentity } from "../../../test/dash-fixtures";
-vi.mock("@crmf/charts", () => ({ LineChart: () => null, Donut: () => null }));
+vi.mock("@crmf/charts", () => ({ BarChart: () => null, Donut: () => null }));
 const admin: Identity = {
   ...dashIdentity,
   grants: [{ role: "network_admin" }],

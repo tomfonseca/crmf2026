@@ -33,7 +33,7 @@ const pages = [
   {
     path: "/meu-desempenho",
     label: "Meu desempenho",
-    menu: "Dashboard",
+    menu: "Meu desempenho",
     icon: "dashboard",
   },
   {
@@ -331,7 +331,7 @@ function Workspace({
           <span className="brand-mark">C</span>
           <span className="sidebar-label brand-name">CRM Farma</span>
           <span className="sidebar-label">
-            <Badge tone="accent">Loja</Badge>
+            <Badge tone="accent">{canReadUsers(scope) ? "Rede" : "Loja"}</Badge>
           </span>
         </a>
         <button
@@ -342,23 +342,29 @@ function Workspace({
           <Icon name="close" />
         </button>
         <nav className="main-nav" aria-label="Menu principal">
-          <span className="sidebar-label nav-caption">Geral</span>
+          <span className="sidebar-label nav-caption">
+            {canReadUsers(scope) ? "Análises" : "Meu espaço"}
+          </span>
           {visiblePages.map((p) => (
-            <a
-              key={p.path}
-              href={p.path}
-              className={`nav-link ${path === p.path ? "is-active" : ""}`}
-              aria-label={p.menu}
-              title={collapsed ? p.menu : undefined}
-              aria-current={path === p.path ? "page" : undefined}
-              onClick={(e) => {
-                e.preventDefault();
-                navigate(p.path);
-              }}
-            >
-              <Icon name={p.icon} />
-              <span className="sidebar-label">{p.menu}</span>
-            </a>
+            <div key={p.path}>
+              {p.path === "/usuarios" && (
+                <span className="sidebar-label nav-caption">Administração</span>
+              )}
+              <a
+                href={p.path}
+                className={`nav-link ${path === p.path ? "is-active" : ""}`}
+                aria-label={p.menu}
+                title={collapsed ? p.menu : undefined}
+                aria-current={path === p.path ? "page" : undefined}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate(p.path);
+                }}
+              >
+                <Icon name={p.icon} />
+                <span className="sidebar-label">{p.menu}</span>
+              </a>
+            </div>
           ))}
         </nav>
         <div className="sidebar-bottom">
@@ -506,12 +512,11 @@ function Workspace({
         <div className="page-heading">
           <div>
             <nav className="breadcrumb" aria-label="Trilha">
-              CRM Farma ›{" "}
               {isUsers
                 ? "Administração"
-                : path === "/minhas-metas"
-                  ? "Metas"
-                  : "Painel"}
+                : canReadUsers(scope)
+                  ? "Análises"
+                  : "Meu espaço"}
             </nav>
             <h1 id="page-title">
               {data?.metric_basis === "store" && !isUsers
@@ -521,113 +526,117 @@ function Workspace({
                 : pageTitle}
             </h1>
           </div>
-          {isUsers ? null : path === "/meu-desempenho" ? (
-            <div className="filters-row">
-              <label className="sr-only" htmlFor="live-month">
-                Mês
-              </label>
-              <select
-                id="live-month"
-                value={month}
-                onChange={(e) =>
-                  apply(monthRange(year, Number(e.target.value)))
-                }
+          <div className="page-actions">
+            {isUsers ? null : path === "/meu-desempenho" ? (
+              <div className="filters-row">
+                <label className="sr-only" htmlFor="live-month">
+                  Mês
+                </label>
+                <select
+                  id="live-month"
+                  value={month}
+                  onChange={(e) =>
+                    apply(monthRange(year, Number(e.target.value)))
+                  }
+                >
+                  {Array.from({ length: 12 }, (_, i) => (
+                    <option key={i} value={i + 1}>
+                      {new Date(Date.UTC(2000, i, 1)).toLocaleDateString(
+                        "pt-BR",
+                        { month: "long", timeZone: "UTC" },
+                      )}
+                    </option>
+                  ))}
+                </select>
+                <label className="sr-only" htmlFor="live-year">
+                  Ano
+                </label>
+                <select
+                  id="live-year"
+                  value={year}
+                  onChange={(e) =>
+                    apply(monthRange(Number(e.target.value), month))
+                  }
+                >
+                  {Array.from(
+                    {
+                      length:
+                        Number((sourceToday ?? civilTodayUTC()).slice(0, 4)) -
+                        1999,
+                    },
+                    (_, i) =>
+                      Number((sourceToday ?? civilTodayUTC()).slice(0, 4)) - i,
+                  ).map((y) => (
+                    <option key={y}>{y}</option>
+                  ))}
+                </select>
+                <Badge tone="neutral">
+                  {data?.metrics.status === "complete"
+                    ? "Cobertura completa"
+                    : data?.metrics.status === "partial"
+                      ? "Dados parciais"
+                      : "Sem base confirmada"}
+                </Badge>
+              </div>
+            ) : (
+              <form
+                className="filters-row goals-filters"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  apply(draft);
+                }}
               >
-                {Array.from({ length: 12 }, (_, i) => (
-                  <option key={i} value={i + 1}>
-                    {new Date(Date.UTC(2000, i, 1)).toLocaleDateString(
-                      "pt-BR",
-                      { month: "long", timeZone: "UTC" },
-                    )}
-                  </option>
-                ))}
-              </select>
-              <label className="sr-only" htmlFor="live-year">
-                Ano
-              </label>
-              <select
-                id="live-year"
-                value={year}
-                onChange={(e) =>
-                  apply(monthRange(Number(e.target.value), month))
-                }
-              >
-                {Array.from(
-                  {
-                    length:
-                      Number((sourceToday ?? civilTodayUTC()).slice(0, 4)) -
-                      1999,
-                  },
-                  (_, i) =>
-                    Number((sourceToday ?? civilTodayUTC()).slice(0, 4)) - i,
-                ).map((y) => (
-                  <option key={y}>{y}</option>
-                ))}
-              </select>
-              <Badge tone="neutral">
-                {data?.metrics.status === "complete"
-                  ? "Cobertura completa"
-                  : data?.metrics.status === "partial"
-                    ? "Dados parciais"
-                    : "Sem base confirmada"}
-              </Badge>
-            </div>
-          ) : (
-            <form
-              className="filters-row goals-filters"
-              onSubmit={(e) => {
-                e.preventDefault();
-                apply(draft);
-              }}
-            >
-              <label>
-                Data inicial
-                <input
-                  type="date"
-                  min="2000-01-01"
-                  max="2100-12-31"
-                  required
-                  value={draft.from}
-                  onChange={(e) => setDraft({ ...draft, from: e.target.value })}
-                />
-              </label>
-              <label>
-                Data final
-                <input
-                  type="date"
-                  min="2000-01-01"
-                  max="2100-12-31"
-                  required
-                  value={draft.to}
-                  onChange={(e) => setDraft({ ...draft, to: e.target.value })}
-                />
-              </label>
-              <button className="button" type="button" onClick={reset}>
-                Mês atual
-              </button>
+                <label>
+                  Data inicial
+                  <input
+                    type="date"
+                    min="2000-01-01"
+                    max="2100-12-31"
+                    required
+                    value={draft.from}
+                    onChange={(e) =>
+                      setDraft({ ...draft, from: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Data final
+                  <input
+                    type="date"
+                    min="2000-01-01"
+                    max="2100-12-31"
+                    required
+                    value={draft.to}
+                    onChange={(e) => setDraft({ ...draft, to: e.target.value })}
+                  />
+                </label>
+                <button className="button" type="button" onClick={reset}>
+                  Mês atual
+                </button>
+                <button
+                  className="button button--ghost"
+                  type="button"
+                  onClick={reset}
+                >
+                  Limpar filtros
+                </button>
+                <button className="button button--primary" type="submit">
+                  <Icon name="search" size={16} />
+                  Buscar
+                </button>
+              </form>
+            )}
+            {!isUsers && (
               <button
-                className="button button--ghost"
-                type="button"
-                onClick={reset}
+                className="button button--primary"
+                disabled={busy}
+                onClick={refresh}
               >
-                Limpar filtros
+                <Icon name="refresh" size={16} />
+                Atualizar
               </button>
-              <button className="button button--primary" type="submit">
-                <Icon name="search" size={16} />
-                Buscar
-              </button>
-            </form>
-          )}
-          {!isUsers && (
-            <button
-              className="button button--primary"
-              disabled={busy}
-              onClick={refresh}
-            >
-              <Icon name="refresh" size={16} />
-              Atualizar
-            </button>
-          )}
+            )}
+          </div>
         </div>
         <main
           id="main-content"
@@ -691,8 +700,10 @@ function Workspace({
           )}
         </main>
         <footer className="footer">
-          <span>CRM Farma</span>
-          <span>v0.0.0</span>
+          <button className="text-button" onClick={() => setHelp(true)}>
+            Documentação
+          </button>
+          <span>CRM Farma · v0.0.0</span>
         </footer>
       </div>
       {help && (

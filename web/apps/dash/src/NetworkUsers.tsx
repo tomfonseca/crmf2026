@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AuthFailure, useScope } from "@crmf/auth";
+import { Badge } from "@crmf/ui";
 import { type UsersClient, canReadUsers, usersMessage } from "./users-client";
 
 const statuses = {
@@ -92,52 +93,100 @@ export function NetworkUsers({
           {page.items.length === 0 ? (
             <p>Nenhum usuário encontrado nesta página.</p>
           ) : (
-            <ul className="network-user-list">
-              {page.items.map((u) => (
-                <li key={u.id} className="panel network-user-card">
-                  <div>
-                    <h3>{u.name}</h3>
-                    <p>{u.email}</p>
-                    <p>
-                      Situação: <strong>{statuses[u.status]}</strong>
-                    </p>
-                  </div>
-                  <div>
-                    <h4>Permissões cadastradas</h4>
-                    {u.grants.length === 0 ? (
-                      <p>Sem permissões cadastradas.</p>
-                    ) : (
-                      <ul>
-                        {u.grants.map((g, i) => (
-                          <li key={i}>
-                            {roles[g.role]}
-                            {g.store_id ? (
-                              <>
-                                <br />
-                                <span className="muted small">
-                                  ID da loja: <code>{g.store_id}</code>
-                                </span>
-                              </>
-                            ) : (
-                              " — todas as lojas da rede"
-                            )}
-                            {g.seller_code !== undefined && (
-                              <>
-                                <br />
-                                <span className="muted small">
-                                  Referência de vendedor cadastrada:{" "}
-                                  {g.seller_code}
-                                </span>
-                              </>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <div className="panel users-table-panel">
+              <div
+                className="table-scroll"
+                tabIndex={0}
+                role="region"
+                aria-label="Usuários da rede, role horizontalmente para mais colunas"
+              >
+                <table className="users-table">
+                  <caption className="sr-only">
+                    Usuários e permissões cadastradas
+                  </caption>
+                  <thead>
+                    <tr>
+                      {[
+                        "Usuário",
+                        "Papel",
+                        "Lojas",
+                        "Vendedor no ERP",
+                        "Situação",
+                        "Último acesso",
+                      ].map((h) => (
+                        <th scope="col" key={h}>
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {page.items.map((u) => (
+                      <tr key={u.id}>
+                        <th scope="row">
+                          <strong>{u.name}</strong>
+                          <span className="muted small user-email">
+                            {u.email}
+                          </span>
+                        </th>
+                        <td>
+                          {u.grants.length
+                            ? u.grants.map((g, i) => (
+                                <div key={i}>{roles[g.role]}</div>
+                              ))
+                            : "Sem permissões cadastradas."}
+                        </td>
+                        <td>
+                          {u.grants.length
+                            ? u.grants.map((g, i) => (
+                                <div key={i}>
+                                  {g.store_id ? (
+                                    <>
+                                      <span className="muted small">
+                                        ID da loja:{" "}
+                                      </span>
+                                      <code>{g.store_id}</code>
+                                    </>
+                                  ) : (
+                                    "Todas as lojas da rede"
+                                  )}
+                                </div>
+                              ))
+                            : "Sem lojas autorizadas"}
+                        </td>
+                        <td>
+                          {u.grants.length
+                            ? u.grants.map((g, i) => (
+                                <div key={i}>
+                                  {g.seller_code ?? "Sem vínculo"}
+                                </div>
+                              ))
+                            : "Sem vínculo"}
+                        </td>
+                        <td>
+                          <Badge
+                            tone={
+                              u.status === "active"
+                                ? "success"
+                                : u.status === "invited"
+                                  ? "warning"
+                                  : "neutral"
+                            }
+                          >
+                            {statuses[u.status]}
+                          </Badge>
+                        </td>
+                        <td className="muted">Indisponível</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="table-footer">
+                Último acesso, nomes das lojas e limites do plano não são
+                disponibilizados nesta consulta.
+              </p>
+            </div>
           )}
         </>
       )}
