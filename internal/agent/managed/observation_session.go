@@ -165,6 +165,11 @@ func (o *ObservationSession) configuration(ctx context.Context) (agentcontrol.Co
 // the capability. A fresh authenticated config read precedes the immutable
 // prepared-only queue; raw writes themselves are never retried/refreshed.
 func (o *ObservationSession) QueueOnce(ctx context.Context) (err error) {
+	release, e := o.owner.erpGate.Hot(ctx)
+	if e != nil {
+		return e
+	}
+	defer release()
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	started := time.Now()

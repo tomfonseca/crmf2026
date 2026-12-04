@@ -65,6 +65,9 @@ func canonicalUUID(s string) bool {
 	return e == nil && id != uuid.Nil && id.String() == s
 }
 func rawRoute(method, path string) bool {
+	if coldRoute(method, path) {
+		return true
+	}
 	if path == "/v1/devices/capture-authorization" {
 		return method == "GET"
 	}
@@ -188,7 +191,8 @@ func (w *wire) doRaw(req *http.Request) (*http.Response, error) {
 		return nil, ErrUnavailable
 	}
 	reserve := u.Path == "/v1/batches"
-	inline := u.Path == "/v1/batches/inline"
+	cold := u.Path == "/v1/batches/cold"
+	inline := u.Path == "/v1/batches/inline" || cold
 	upload := req.Method == "PUT" || inline
 	for name, values := range req.Header {
 		if len(values) != 1 {
@@ -208,7 +212,7 @@ func (w *wire) doRaw(req *http.Request) (*http.Response, error) {
 				return nil, ErrUnavailable
 			}
 		case "X-Crmf-Announcement":
-			if !inline || !validInlineHeader(values[0]) {
+			if !inline || cold && !validColdHeader(values[0]) || !cold && !validInlineHeader(values[0]) {
 				return nil, ErrUnavailable
 			}
 		default:
@@ -255,6 +259,9 @@ func (w *wire) doRaw(req *http.Request) (*http.Response, error) {
 	return w.finish(ctx, outgoing, func(status int, data []byte) bool {
 		if status >= 400 {
 			return validResponse(u.Path, status, data)
+		}
+		if coldRoute(req.Method, u.Path) {
+			return (cold && status == 202 || !cold && status == 200) && decodeCold(data, cold)
 		}
 		if reserve && status != 201 || !reserve && status != 200 {
 			return false

@@ -26,6 +26,7 @@ type OperationalClient struct {
 	identity      rawprotocol.Identity
 	delta         bool
 	heartbeatSync atomic.Bool
+	historyCold   atomic.Bool
 }
 
 func NewOperational(config Config, identity rawprotocol.Identity) (*OperationalClient, error) {
@@ -49,6 +50,7 @@ func NewDeltaOperational(config Config, identity rawprotocol.Identity) (*Operati
 }
 
 // HeartbeatSync reports the latest successful authenticated response capability.
+func (c *OperationalClient) HistoryCold() bool   { return c != nil && c.historyCold.Load() }
 func (c *OperationalClient) HeartbeatSync() bool { return c != nil && c.heartbeatSync.Load() }
 func (c *OperationalClient) Close() {
 	if c != nil && c.wire != nil {
@@ -137,7 +139,9 @@ func (c *OperationalClient) request(ctx context.Context, token string, body []by
 	}
 	switch response.StatusCode {
 	case 200:
-		c.heartbeatSync.Store(agentcontrol.ParseConfigCapabilities(response.Header.Values(agentcontrol.ConfigCapabilitiesHeader)).HeartbeatSync)
+		capabilities := agentcontrol.ParseConfigCapabilities(response.Header.Values(agentcontrol.ConfigCapabilitiesHeader))
+		c.heartbeatSync.Store(capabilities.HeartbeatSync)
+		c.historyCold.Store(capabilities.HistoryCold)
 		return result, nil
 	case 401, 403:
 		return zero, ErrOperationalDenied

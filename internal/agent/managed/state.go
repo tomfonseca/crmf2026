@@ -18,6 +18,7 @@ import (
 	"sync"
 
 	"github.com/crmf/crmf/internal/agent/custody"
+	"github.com/crmf/crmf/internal/agent/history"
 	"github.com/crmf/crmf/internal/agent/privatefs"
 	"github.com/crmf/crmf/internal/agent/source"
 	"github.com/crmf/crmf/internal/agent/spool"
@@ -51,6 +52,9 @@ type Status struct {
 	SyncBlocked    string               `json:"sync_blocked,omitempty"`
 }
 type Store struct {
+	erpGate           history.Gate
+	historySummary    *agentcontrol.SyncHistory
+	historyInitial    bool
 	lastConfig        agentcontrol.Config
 	syncBlocked       string
 	tokenMu           sync.Mutex
