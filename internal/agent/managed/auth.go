@@ -115,7 +115,10 @@ func (s *Store) access(ctx context.Context, roots *x509.CertPool) (string, rawpr
 	}
 	defer api.Close()
 	challenge, e := api.ChallengeDeviceWithResponse(ctx, ingestcontract.DeviceChallengeInput{DeviceId: state.Identity.DeviceID})
-	if e != nil || challenge == nil || challenge.JSON200 == nil {
+	if e != nil {
+		return "", rawprotocol.Identity{}, e
+	}
+	if challenge == nil || challenge.JSON200 == nil {
 		return "", rawprotocol.Identity{}, ErrState
 	}
 	c := challenge.JSON200
@@ -125,7 +128,10 @@ func (s *Store) access(ctx context.Context, roots *x509.CertPool) (string, rawpr
 	}
 	signature := base64.RawURLEncoding.EncodeToString(ed25519.Sign(key, deviceproof.ChallengeMessage(state.Identity.DeviceID, c.ChallengeId, nonce)))
 	token, e := api.ExchangeDeviceTokenWithResponse(ctx, ingestcontract.DeviceTokenInput{DeviceId: state.Identity.DeviceID, ChallengeId: c.ChallengeId, Nonce: &c.Nonce, Signature: &signature})
-	if e != nil || token == nil || token.JSON200 == nil {
+	if e != nil {
+		return "", rawprotocol.Identity{}, e
+	}
+	if token == nil || token.JSON200 == nil {
 		return "", rawprotocol.Identity{}, ErrState
 	}
 	if !token.JSON200.ExpiresAt.IsZero() && time.Now().Add(10*time.Second).Before(token.JSON200.ExpiresAt) {

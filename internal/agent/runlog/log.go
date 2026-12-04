@@ -116,6 +116,7 @@ type Log struct {
 	check            func(string) error
 	newFile          func(string) (*os.File, error)
 	component        string
+	cycleStarted     time.Time
 	now              func() time.Time
 	maximum          int64
 	closed, poisoned bool
@@ -292,12 +293,21 @@ func (l *Log) Write(event Event) error {
 	if len(files) > 0 && day.Before(files[len(files)-1].day) {
 		return ErrClock
 	}
+	var duration *int64
+	if event == CycleStarted {
+		l.cycleStarted = now
+	}
+	if (event == CycleOK || event == CycleFailed || event == CycleCanceled) && !l.cycleStarted.IsZero() {
+		ms := max(int64(0), now.Sub(l.cycleStarted).Milliseconds())
+		duration = &ms
+	}
 	b, e := json.Marshal(struct {
-		Time      string `json:"time"`
-		Level     string `json:"level"`
-		Component string `json:"component"`
-		Event     string `json:"event"`
-	}{now.Format(time.RFC3339Nano), level, l.component, name})
+		DurationMS *int64 `json:"duration_ms,omitempty"`
+		Time       string `json:"time"`
+		Level      string `json:"level"`
+		Component  string `json:"component"`
+		Event      string `json:"event"`
+	}{duration, now.Format(time.RFC3339Nano), level, l.component, name})
 	if e != nil || len(b) > 255 {
 		return ErrLog
 	}

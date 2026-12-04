@@ -1,0 +1,22 @@
+# F6 — robustez do ciclo contínuo
+
+- Ramo `sync/f6-robustez-ciclo`, worktree `D:\Dev\casa\crmf-f6`, base `e88ad73`; commit local, sem push.
+- Watermark: só recibos o avançavam; bootstrap/filtragem sem lote repetiam histórico. `spool.SaveSyncCursor` grava baseline + marcador + StartDay atomicamente e persiste páginas concluídas, inclusive vazias.
+- `DeltaInitialized` é aditivo ao JSON v5; spool antigo com watermark 0 calcula baseline uma vez; cursor antigo não zero é preservado. Checksums/passadas continuam independentes (K=0).
+- Orçamento: a primeira unidade admitida pode terminar; depois de uma página vazia ou lote, metade do intervalo limita novas admissões, sem desfazer progresso.
+- Regressões: `TestEmptyBootstrapPinsHistoryAcrossRestart` (200 mil linhas antigas, legado, reinício e só IDs novos), `TestFilteredPagesPersistWithoutSending`, `TestEmptyPagesRespectBudget` (reinício na paginação) e `TestLegacyZeroCursorDoesNotResendConfirmedSales` (JSON legado com horas já confirmadas).
+- `TestExpiredBudgetMakesDurableProgressThroughEmptyHours` cobre orçamento sem envios e convergência; testes E12 de referência/reinício/rollover permanecem verdes. Fixtures de primeira venda usam 00h para isolar a garantia da primeira admissão; teste separado cobre prefixo vazio.
+- Serviço: erros de rede eram convertidos em ErrState e o coordenador encerrava; o caminho contínuo também ocultava erros do runner. Erros transitórios agora chegam ao laço e recebem recuo exponencial até 5 min, sem repetir POST de heartbeat.
+- Estado inseguro/quarentena/identidade divergente continuam fatais; eventos fixos de Aplicação 100/101 registram falha, 102 informa etapa fatal. O MSI registra a origem CRMFAgent.
+- `TestTransientCycleFailureDoesNotExitLoop`, `TestCycleRetryBackoffCapAndReset` e `TestRealQueueConfigFailurePersistsFAndLoopRecovers` cobrem retomada, recuo, telemetria f e identidade fatal com TLS/DPAPI/SQLite reais e SCM simulado.
+- Recuperação ausente: ação MSI elevada obrigatória configura API nativa SCM: três reinícios de 60 s, reset de 86400 s, inclusive erro sem crash. Evita tabelas MSI ServiceConfig e aviso WIX1149.
+- `TestInstallerRecoveryIncludesServiceSpecificFailures` verifica ações/flag/falhas por seam nativa; `tests/test_simple_installer.py` verifica elevação, ordem, Return=check e origem de eventos.
+- Logs: a conta virtual não podia criar o irmão em ProgramData. Ação MSI `setup-logs` cria/valida sidecar completo antes do setup, com ACL privada existente; não move logs para o inventário estrito nem adota diretório inseguro.
+- `TestInstallerPreparesCompletePrivateLogSidecar` cobre criação/reabertura; `TestCycleResultIncludesMeasuredDuration` cobre início/resultado/duração, sem texto ERP.
+- `python scripts/tasks.py test-backend`: passou (Go + 92 testes Python, 23 skips opt-in); `lint-backend`: zero issues, SQL privacy e Terraform fmt verdes; `build-backend`: passou.
+- `go test ./cmd/agent -count=3`: passou via binário Go direto (71,8 s). Primeira validação sob seis jobs concorrentes teve timeout SCM; repetição isolada e backend final passaram. Duas chamadas intermediárias do wrapper excederam timeout; não usadas como aceite.
+- `GOARCH=386 GOMAXPROCS=2 go test -p 1 ./cmd/agent ./internal/agent/... ./internal/shared/deviceclient -count=1 -timeout=180s`: passou.
+- `bash tests/integration/sales-ingestion.sh`: passou completo (archive/processing/reception/administration); `agent-portable.sh`: passou, ampliado para deltasync/transfer (11 suítes).
+- `python scripts/tasks.py installer`: gerou `dist/CRMF-Agente-0.3.1-{x64,x86}.msi`, sem avisos; decompilação somente leitura conferiu ações e registro. Nada instalado; efeitos reais SCM/ACL sob conta virtual ainda exigem homologação autorizada.
+- Logs/binários locais ignorados em `.tools/f6-logs`/`dist`; nenhum dado ERP, acesso ao ERP real, Compose, VPS, push ou migração de ambiente. Backfill E16, web e contratos SQL/OpenAPI fora do escopo.
+- Leituras extras: `GLOSSARY.md`, specs/estados E12 e F2; pacotes vizinhos source/spool/managed/runlog/privatefs/transfer/deviceclient e testes; setup/main/serviço, scripts/tasks/build, harness/inspeção MSI e docs do instalador. Sem grafo existente; sem geração de grafo.

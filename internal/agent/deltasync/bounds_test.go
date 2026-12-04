@@ -51,7 +51,8 @@ func TestCallerCancellationPreservesPendingAndResumes(t *testing.T) {
 		t.Fatal("cancelled send did not preserve pending")
 	}
 	st, _ := r.Local.SyncState(t.Context())
-	if st.Watermark != 0 || st.Hours[src.day][10].Known {
+	// The source baseline is durable, but no hour/receipt was confirmed.
+	if st.Watermark != 1 || st.Hours[src.day][10].Known || st.Pass == nil || st.Pass.ID != 0 {
 		t.Fatal("deadline advanced checkpoint")
 	}
 	r.Send = send

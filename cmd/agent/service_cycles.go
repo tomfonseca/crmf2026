@@ -60,7 +60,7 @@ func scheduledAgentCycles(ctx context.Context, ops interface {
 	serviceOperations
 	QueueInterval() time.Duration
 }, h agentcontrol.Heartbeat, logs eventLog, initial agentcontrol.Config) error {
-	beats := time.NewTimer(time.Duration(initial.HeartbeatInterval) * time.Second)
+	beats := time.NewTicker(time.Duration(initial.HeartbeatInterval) * time.Second)
 	defer beats.Stop()
 	interval := ops.QueueInterval()
 	queues := time.NewTicker(interval)
@@ -80,24 +80,44 @@ func scheduledAgentCycles(ctx context.Context, ops interface {
 // Starts only after the initial acknowledged heartbeat/readiness, with an
 // immediate prepared queue pass. Beat has priority if both timers are pending.
 // Long bounded raw I/O can delay presence: its cadence is not a hard realtime SLA.
-// Every unconfirmed cycle stops, preserving old fail-closed queue semantics.
+// Transient failures wait for another tick; unsafe local state still stops.
 func agentCycles(ctx context.Context, ops serviceOperations, h agentcontrol.Heartbeat, logs eventLog, beats, queues <-chan time.Time, afterBeat func(agentcontrol.Config), afterQueue func()) error {
 	if e := ctx.Err(); e != nil {
 		return e
 	}
+	var queueRetry, beatRetry cycleRetry
 	runQueue := func() error {
-		if e := preparedCycle(ctx, ops, logs); e != nil {
-			return e
+		if !queueRetry.ready(time.Now()) {
+			return nil
 		}
+		e := preparedCycle(ctx, ops, logs)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if fatalCycleError(e) {
+			return cycleStageError{"ciclo", e}
+		}
+		queueRetry.result(time.Now(), queueInterval(ops), e)
+
 		if afterQueue != nil {
 			afterQueue()
 		}
 		return nil
 	}
 	runBeat := func() error {
+		if !beatRetry.ready(time.Now()) {
+			return nil
+		}
 		c, e := presenceCycleResult(ctx, ops, h, logs)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if fatalCycleError(e) {
+			return cycleStageError{"heartbeat", e}
+		}
+		beatRetry.result(time.Now(), queueInterval(ops), e)
 		if e != nil {
-			return e
+			return nil
 		}
 		if afterBeat != nil {
 			afterBeat(c)

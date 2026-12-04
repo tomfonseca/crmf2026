@@ -65,6 +65,12 @@ func run(ctx context.Context, args []string, out, errOut io.Writer, deps depende
 	if len(args) > 0 && args[0] == "setup" {
 		return runSetup(ctx, args[1:], out, errOut, os.Stdin, deps)
 	}
+	if len(args) == 1 && args[0] == "setup-service-recovery" {
+		return setupServiceRecovery()
+	}
+	if len(args) > 0 && args[0] == "setup-logs" {
+		return runSetupLogs(args[1:])
+	}
 	if len(args) > 0 && args[0] == "setup-result" {
 		return runSetupResult(args[1:], errOut)
 	}

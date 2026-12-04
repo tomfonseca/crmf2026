@@ -64,7 +64,12 @@ func (s *memorySource) delta(after int64, limit int) source.Delta {
 }
 func (s *memorySource) Cycle(_ context.Context, day string, after, overlap int64, limit int) (source.Cycle, error) {
 	s.calls++
-	return source.Cycle{Delta: s.delta(max(after-overlap, 0), limit), Today: s.sum(day)}, nil
+	var maxID int64
+	for _, row := range s.rows {
+		id, _ := strconv.ParseInt(*row.Movement, 10, 64)
+		maxID = max(maxID, id)
+	}
+	return source.Cycle{MaxID: maxID, Delta: s.delta(max(after-overlap, 0), limit), Today: s.sum(day)}, nil
 }
 func (s *memorySource) Delta(_ context.Context, after int64, limit int) (source.Delta, error) {
 	s.calls++
@@ -176,7 +181,8 @@ func TestLargeHourContinuationAndNoPrematureConfirmation(t *testing.T) {
 	r.BatchLimit = 1
 	run(t, r)
 	st, _ := r.Local.SyncState(t.Context())
-	if st.Hours[src.day][10].Known || st.Watermark != 1000 {
+	// The delta baseline covers the snapshot; the independent hour is still partial.
+	if st.Hours[src.day][10].Known || st.Watermark != 2401 {
 		t.Fatal("partial hour checkpoint")
 	}
 	src.starts = nil

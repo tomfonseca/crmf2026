@@ -85,6 +85,12 @@ func serviceFixture(t *testing.T, paired bool) (string, *x509.CertPool, *scmPeer
 				<-r.Context().Done()
 				return
 			}
+			if peer.mode == "limited" {
+				w.Header().Set("Content-Type", "application/problem+json")
+				w.WriteHeader(429)
+				_, _ = w.Write([]byte(`{"type":"limited","title":"limited","status":429}`))
+				return
+			}
 			if peer.mode == "denied" {
 				w.Header().Set("Content-Type", "application/problem+json")
 				w.WriteHeader(401)

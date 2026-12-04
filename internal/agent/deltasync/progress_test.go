@@ -35,7 +35,10 @@ func runTenSeconds(t *testing.T, r *Runner) {
 func TestDurableHourProgressAcrossSevenExpiredBudgetCycles(t *testing.T) {
 	r, src, facts := runnerFixture(t)
 	for i := 1; i <= 6001; i++ {
-		src.rows = append(src.rows, fixtureRow(i, src.day))
+		row := fixtureRow(i, src.day)
+		stamp := src.day + " 00:00:00"
+		row.LocalTime = &stamp
+		src.rows = append(src.rows, row)
 	}
 	initial := rawsales.Sum(src.rows)
 	expireEveryCycle(r, src)
@@ -51,10 +54,10 @@ func TestDurableHourProgressAcrossSevenExpiredBudgetCycles(t *testing.T) {
 			t.Fatal(e)
 		}
 		if cycle < 7 {
-			if st.Pass == nil || st.Pass.ID != int64(cycle*1000) || st.Pass.Reference != initial || st.Hours[src.day][10].Known {
+			if st.Pass == nil || st.Pass.ID != int64(cycle*1000) || st.Pass.Reference != initial || st.Hours[src.day][0].Known {
 				t.Fatal("cursor/reference advanced incorrectly", cycle)
 			}
-		} else if st.Pass != nil || !st.Hours[src.day][10].Known || st.Hours[src.day][10].Sum != initial {
+		} else if st.Pass != nil || !st.Hours[src.day][0].Known || st.Hours[src.day][0].Sum != initial {
 			t.Fatal("hour did not finish")
 		}
 		if cycle > 1 && (len(src.starts) == 0 || src.starts[0].ID != int64((cycle-1)*1000)) {
@@ -83,7 +86,10 @@ func TestDurableHourProgressAcrossSevenExpiredBudgetCycles(t *testing.T) {
 func TestChangedSentPrefixIsRepairedInNextDurablePass(t *testing.T) {
 	r, src, facts := runnerFixture(t)
 	for i := 1; i <= 5001; i++ {
-		src.rows = append(src.rows, fixtureRow(i, src.day))
+		row := fixtureRow(i, src.day)
+		stamp := src.day + " 00:00:00"
+		row.LocalTime = &stamp
+		src.rows = append(src.rows, row)
 	}
 	initial := rawsales.Sum(src.rows)
 	expireEveryCycle(r, src)
@@ -101,7 +107,7 @@ func TestChangedSentPrefixIsRepairedInNextDurablePass(t *testing.T) {
 		}
 	}
 	st, _ := r.Local.SyncState(t.Context())
-	if st.Pass != nil || st.Hours[src.day][10].Sum != initial || *facts["1"].Cancelled != "N" {
+	if st.Pass != nil || st.Hours[src.day][0].Sum != initial || *facts["1"].Cancelled != "N" {
 		t.Fatal("did not finish original pass before repairing prefix")
 	}
 	src.starts = nil
@@ -113,7 +119,7 @@ func TestChangedSentPrefixIsRepairedInNextDurablePass(t *testing.T) {
 		runTenSeconds(t, r)
 	}
 	st, _ = r.Local.SyncState(t.Context())
-	if st.Pass != nil || st.Hours[src.day][10].Sum != changed || len(facts) != 5001 {
+	if st.Pass != nil || st.Hours[src.day][0].Sum != changed || len(facts) != 5001 {
 		t.Fatal("repair pass did not converge")
 	}
 }

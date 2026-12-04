@@ -56,14 +56,17 @@ func (o *ObservationSession) fresh(ctx context.Context) (agentcontrol.Config, er
 	o.owner.mu.Lock()
 	token, identity, e := o.owner.access(ctx, o.roots)
 	o.owner.mu.Unlock()
-	if e != nil || identity != o.identity {
+	if e != nil {
+		return agentcontrol.Config{}, e
+	}
+	if identity != o.identity {
 		return agentcontrol.Config{}, ErrState
 	}
 	// A lost challenge/token/config response stops. Never repeat an auth POST,
 	// generate a key, replace the original binding or fall back to another origin.
 	c, e := o.api.Configuration(ctx, token)
 	if e != nil {
-		return agentcontrol.Config{}, ErrState
+		return agentcontrol.Config{}, e
 	}
 	o.token = token
 	return c, nil
@@ -85,7 +88,7 @@ func (o *ObservationSession) Observe(ctx context.Context, h agentcontrol.Heartbe
 	stop := context.AfterFunc(o.life, cancel)
 	defer stop()
 	if _, e := o.configuration(ctx); e != nil {
-		return zero, ErrState
+		return zero, e
 	}
 	if h.Schema >= 2 {
 		o.owner.mu.Lock()
@@ -98,7 +101,7 @@ func (o *ObservationSession) Observe(ctx context.Context, h agentcontrol.Heartbe
 	// Never refresh+repeat a denied/lost heartbeat write.
 	c, e := o.api.Heartbeat(ctx, o.token, h)
 	if e != nil {
-		return zero, ErrState
+		return zero, e
 	}
 	o.interval = selectQueueInterval(o.interval, c.HotInterval)
 	o.owner.mu.Lock()
@@ -149,7 +152,7 @@ func (o *ObservationSession) configuration(ctx context.Context) (agentcontrol.Co
 		}
 	}
 	if e != nil {
-		return zero, ErrState
+		return zero, e
 	}
 	o.interval = selectQueueInterval(o.interval, c.HotInterval)
 	o.owner.mu.Lock()
@@ -161,9 +164,16 @@ func (o *ObservationSession) configuration(ctx context.Context) (agentcontrol.Co
 // QueueOnce shares this owner's memory session with presence. No token escapes
 // the capability. A fresh authenticated config read precedes the immutable
 // prepared-only queue; raw writes themselves are never retried/refreshed.
-func (o *ObservationSession) QueueOnce(ctx context.Context) error {
+func (o *ObservationSession) QueueOnce(ctx context.Context) (err error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	started := time.Now()
+	ran := false
+	defer func() {
+		if err != nil && !ran {
+			o.owner.recordCycleFailure(context.WithoutCancel(ctx), started, o.interval)
+		}
+	}()
 	if o.closed || o.life.Err() != nil || ctx.Err() != nil {
 		return ErrState
 	}
@@ -172,7 +182,7 @@ func (o *ObservationSession) QueueOnce(ctx context.Context) error {
 	stop := context.AfterFunc(o.life, cancel)
 	defer stop()
 	if _, e := o.configuration(ctx); e != nil {
-		return ErrState
+		return e
 	}
 	armed, e := o.owner.hasCycle()
 	if e != nil {
@@ -185,6 +195,7 @@ func (o *ObservationSession) QueueOnce(ctx context.Context) error {
 	o.owner.mu.Lock()
 	defer o.owner.mu.Unlock()
 	if o.owner.lastConfig.CaptureAuthorized {
+		ran = true
 		return o.owner.continuous(ctx, o.roots, o.token, o.identity, o.interval)
 	}
 	return o.owner.queueOnce(ctx, o.roots, func(context.Context) (string, rawprotocol.Identity, error) { return o.token, o.identity, nil })

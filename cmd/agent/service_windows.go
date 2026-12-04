@@ -133,7 +133,7 @@ func (h *queueService) Execute(_ []string, requests <-chan svc.ChangeRequest, st
 			le := logs.Write(event)
 			lc := logs.Close()
 			if failed || le != nil || lc != nil {
-				return true, 1
+				return true, serviceRuntimeFailure(err)
 			}
 			return false, 0
 		case request, ok := <-requests:
@@ -189,6 +189,12 @@ type bestEffortLog struct {
 }
 
 func (b *bestEffortLog) Write(event runlog.Event) error {
+	if event == runlog.CycleFailed {
+		applicationFailure(100, "Agente CRMF: falha na etapa ciclo; nova tentativa agendada, salvo estado que exige inspeção.")
+	}
+	if event == runlog.HeartbeatFailed {
+		applicationFailure(101, "Agente CRMF: falha na etapa heartbeat; presença não confirmada.")
+	}
 	if b.l == nil {
 		return nil
 	}
@@ -204,6 +210,25 @@ func (b *bestEffortLog) Close() error {
 		_ = b.l.Close()
 	}
 	return nil
+}
+
+func applicationFailure(id uint32, message string) {
+	if l, e := eventlog.Open("CRMFAgent"); e == nil {
+		_ = l.Error(id, message)
+		_ = l.Close()
+	}
+}
+func serviceRuntimeFailure(cause error) uint32 {
+	step := "fechamento"
+	var staged cycleStageError
+	if errors.As(cause, &staged) {
+		switch staged.stage {
+		case "ciclo", "heartbeat":
+			step = staged.stage
+		}
+	}
+	applicationFailure(102, "Agente CRMF interrompido: etapa "+step+"; estado local exige inspeção. Preserve configuração e spool.")
+	return 1
 }
 
 func serviceWarning(msg string) {

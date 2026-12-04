@@ -53,7 +53,7 @@ func (s *Store) continuous(ctx context.Context, roots *x509.CertPool, token stri
 	local, e := spool.Open(ctx, filepath.Join(s.root, "spool"), s.config.Source.SourceStore)
 	if e != nil {
 		s.syncBlocked = "spool_unavailable_or_limit"
-		return nil // Presence remains alive while this store is blocked.
+		return spool.ErrState // Unsafe local state requires inspection.
 	}
 	defer func() {
 		if local.Close() != nil {
@@ -83,7 +83,7 @@ func (s *Store) continuous(ctx context.Context, roots *x509.CertPool, token stri
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	// A blocked store must not stop presence. Pending work is resumed on the
-	// next tick; inspection is detected before any further source access.
-	return nil
+	// Do not erase transient source/transport failures: the service records and
+	// retries them. The runner has already persisted failed-cycle telemetry.
+	return e
 }

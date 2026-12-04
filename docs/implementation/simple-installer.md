@@ -21,6 +21,18 @@ CRMF** abre a mesma configuração no console (pede o UAC) para tentar de novo.
   `agent.exe` em `Program Files\CRMF Agente`, registra `CRMFAgent`
   (`NT SERVICE\CRMFAgent`, início automático) e cria o atalho. `MajorUpgrade`
   cuida das atualizações; em atualização a tela de conexão é pulada.
+- Após registrar o serviço, duas ações elevadas obrigatórias preparam a execução:
+  `setup-service-recovery` configura a API nativa SCM (reinício em 60 s na primeira,
+  segunda e demais falhas, reset em 86400 s, inclusive saídas não zero sem crash);
+  `setup-logs --state ...` cria/valida o sidecar privado completo, com marcador e ACL
+  para SYSTEM, administradores e o SID fixo de `NT SERVICE\CRMFAgent`.
+  Falha nessas ações impede concluir o MSI. Não iniciam o serviço, acessam ERP ou
+  criam identidade. As tabelas MSI ServiceConfig não são usadas (aviso WiX WIX1149).
+- O sidecar permanece em `C:\ProgramData\CRMF.logs`, fora do inventário de estado
+  para preservar rollback. Diretórios existentes inseguros/parciais não são adotados.
+  O JSONL registra início e resultado de ciclo; o resultado inclui `duration_ms`.
+  Eventos de Aplicação 100/101 indicam falha de ciclo/heartbeat, e 102 identifica a
+  etapa que interrompeu a execução para inspeção, sem texto do ERP.
 - `agent setup` (`cmd/agent/setup.go`), rodado pelo MSI como SYSTEM:
   1. se o serviço já está rodando, não faz nada;
   2. se já existe `C:\ProgramData\CRMF`, retoma: pareado → só inicia o serviço;
@@ -36,8 +48,10 @@ CRMF** abre a mesma configuração no console (pede o UAC) para tentar de novo.
 ## Gerar o MSI (Windows)
 
 ```
-python scripts/build_simple_installer.py --version 0.2.0
-python scripts/build_simple_installer.py --version 0.2.0 --architecture 386
+python scripts/tasks.py installer  # versão 0.3.1, x64 e x86; não instala
+# Para outra versão:
+python scripts/build_simple_installer.py --version 0.3.1
+python scripts/build_simple_installer.py --version 0.3.1 --architecture 386
 ```
 
 Saída em `dist/`. `--origin` troca a central (padrão `https://api.crmfarma.app.br`).

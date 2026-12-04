@@ -7,7 +7,7 @@ if [[ -z ${GO_BIN:-} && -f .tools/go/bin/go.exe ]]; then go_bin=.tools/go/bin/go
 out=.tools/agent-portable
 mkdir -p "$out"
 export GOOS=linux GOARCH=amd64 CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOMAXPROCS=2
-for pair in agent:./cmd/agent custody:./internal/agent/custody managed:./internal/agent/managed runlog:./internal/agent/runlog source:./internal/agent/source spool:./internal/agent/spool deviceclient:./internal/shared/deviceclient agentcontrol:./internal/shared/agentcontrol connector:./internal/agent/connector; do
+for pair in agent:./cmd/agent custody:./internal/agent/custody deltasync:./internal/agent/deltasync managed:./internal/agent/managed runlog:./internal/agent/runlog source:./internal/agent/source spool:./internal/agent/spool transfer:./internal/agent/transfer deviceclient:./internal/shared/deviceclient agentcontrol:./internal/shared/agentcontrol connector:./internal/agent/connector; do
  name=${pair%%:*}; package=${pair#*:}
  "$go_bin" test -p 1 -c -o "$out/$name.test" "$package"
 done
