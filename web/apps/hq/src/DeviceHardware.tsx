@@ -15,11 +15,13 @@ export function DeviceHardware({
   device,
   timezone,
   expanded = false,
+  compact = false,
   spoolVolume,
 }: {
   device: DeviceRegistration;
   timezone: string;
   expanded?: boolean;
+  compact?: boolean;
   spoolVolume?: string;
 }) {
   const inventory = device.inventory;
@@ -41,7 +43,21 @@ export function DeviceHardware({
             : missing}
         </dd>
       </dl>
-      <p>
+      {compact && inventory && (
+        <dl>
+          <dt>Sistema</dt>
+          <dd>
+            {inventory.os
+              ? `${inventory.os.name} · ${inventory.os.version} · ${inventory.os.architecture}`
+              : missing}
+          </dd>
+          <dt>Memória</dt>
+          <dd>{capacity(inventory.memory_bytes)}</dd>
+          <dt>Processador</dt>
+          <dd>{inventory.processor?.model ?? missing}</dd>
+        </dl>
+      )}
+      <p className={compact ? "device-note" : undefined}>
         Contato e inventário são informações operacionais; não confirmam coleta
         nem processamento de vendas.
       </p>
@@ -61,7 +77,11 @@ export function DeviceHardware({
         <p>Inventário do servidor ainda não informado.</p>
       ) : (
         <details open={expanded}>
-          <summary>Inventário do servidor</summary>
+          <summary>
+            {compact
+              ? "Ver inventário completo do servidor"
+              : "Inventário do servidor"}
+          </summary>
           <dl>
             <dt>Sistema operacional</dt>
             <dd>

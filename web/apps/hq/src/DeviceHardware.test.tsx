@@ -34,11 +34,25 @@ test("shows authenticated inventory as operational information, including measur
       ],
     },
   };
-  render(<DeviceHardware device={device} timezone="America/Sao_Paulo" />);
+  const { unmount } = render(
+    <DeviceHardware device={device} timezone="America/Sao_Paulo" />,
+  );
   fireEvent.click(screen.getByText("Inventário do servidor"));
   expect(screen.getByText("8 GiB")).toBeInTheDocument();
   expect(screen.getByText("CPU sintética")).toBeInTheDocument();
   expect(screen.getByText("C:")).toBeInTheDocument();
   expect(screen.getByText("0 B")).toBeInTheDocument();
+  expect(screen.getByText(/não confirmam coleta/)).toBeVisible();
+  unmount();
+  render(
+    <DeviceHardware device={device} timezone="America/Sao_Paulo" compact />,
+  );
+  expect(
+    screen.getByText("Windows sintético · 10.0.12345 · amd64"),
+  ).toBeVisible();
+  expect(screen.getAllByText("8 GiB")[0]).toBeVisible();
+  expect(
+    screen.getByText("Ver inventário completo do servidor").closest("details"),
+  ).not.toHaveAttribute("open");
   expect(screen.getByText(/não confirmam coleta/)).toBeVisible();
 });

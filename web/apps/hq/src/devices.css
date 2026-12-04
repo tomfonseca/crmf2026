@@ -315,6 +315,13 @@
 .device-detail .device-store-grid {
   grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
 }
+.device-detail-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--ds-muted);
+}
 .device-identifier {
   display: flex;
   align-items: center;
@@ -389,7 +396,14 @@
   overflow-wrap: anywhere;
 }
 .device-hardware dt {
-  font-weight: 600;
+  font-weight: 400;
+  color: var(--ds-muted);
+}
+.device-detail .devices-table thead th {
+  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ds-muted);
 }
 .device-hardware summary {
   cursor: pointer;

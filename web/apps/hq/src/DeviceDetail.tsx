@@ -197,13 +197,6 @@ export function DeviceDetail({
             </button>
           </div>
         }
-        subtitle={`${store.name} · ${store.network_name} · filial ${device.source_store ?? "—"} no ERP · pareado em ${dateTime(device.paired_at, store.timezone)}`}
-        badge={
-          <>
-            <span className={`qg-pill ${status[1]}`}>{status[0]}</span>
-            <span className={`qg-pill ${syncTone}`}>{syncLabel}</span>
-          </>
-        }
         action={
           canWrite &&
           devices &&
@@ -227,6 +220,15 @@ export function DeviceDetail({
           )
         }
       />
+      <div className="device-detail-meta">
+        <span className={`qg-pill ${status[1]}`}>{status[0]}</span>
+        <span className={`qg-pill ${syncTone}`}>{syncLabel}</span>
+        <span>
+          {store.name} · {store.network_name} · filial{" "}
+          {device.source_store ?? "—"} no ERP · pareado em{" "}
+          {dateTime(device.paired_at, store.timezone)}
+        </span>
+      </div>
       {isRevoked ? (
         <div className="qg-banner">
           Revogado em{" "}
@@ -350,7 +352,7 @@ export function DeviceDetail({
             <DeviceHardware
               device={device}
               timezone={store.timezone}
-              expanded
+              compact
               spoolVolume={sync.data?.spool_volume}
             />
           </NetworkCard>

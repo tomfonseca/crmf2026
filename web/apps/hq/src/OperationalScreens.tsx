@@ -1200,6 +1200,7 @@ export function routeFamily(path: string) {
     parts = url.pathname.split("/").filter(Boolean);
   const [root, id, action] = parts;
   if (root === "overview") return "overview";
+  if (root === "audit") return id ? "auditEvent" : "audit";
   if (root === "stores")
     return !id
       ? "stores"
