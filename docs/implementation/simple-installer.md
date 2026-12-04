@@ -110,6 +110,24 @@ Leituras auxiliares F6b: pacotes privatefs/spool/runlog/managed, serviço e test
 vizinhos, testenv, build/MSI/CI, harnesses, glossário e ADR0044 (necessários para
 preservar custódia, formato e instalação).
 
+## Lote hot e prazo do ciclo (F9)
+
+O sincronizador automático grava cada página já lida por `StageSyncBatch`, sem
+encadear Begin/Append/Seal/Prepare canceláveis. Antes de admitir a página, respeita
+cancelamento/prazo. Depois, somente a gravação local usa `context.WithoutCancel`:
+Parquet completo, fsync/close e uma transação SQLite para lote ready, request,
+inline pending e intenção de checkpoint. Não publica reading nem ready sem intent.
+Uma falha confirmada da transação remove apenas o arquivo novo; commit incerto ou
+falha real de disco preservam evidência e exigem inspeção. Não há garantia de
+transação distribuída filesystem/SQLite contra energia perdida/exclusão externa.
+
+O prazo de 90 s continua valendo para ERP/rede e para admitir novo trabalho. Se
+vencer durante a gravação local, ela termina; a rede não é iniciada com contexto
+expirado, e o próximo ciclo retoma a mesma chave pending. O checkpoint só avança
+após recibo confirmado. O limite de linhas/bytes por lote não foi ampliado.
+As APIs diagnósticas de captura parcial mantêm preservação para inspeção; não
+fazem parte dessa unidade de gravação do sincronizador automático.
+
 ## Limites aceitos no piloto
 
 - MSI sem assinatura: o Windows mostra o aviso do SmartScreen.
