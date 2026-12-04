@@ -17,6 +17,7 @@ var ErrDeviceConflict = errors.New("device state changed")
 type StoreDevice struct {
 	ID, StoreID uuid.UUID
 	Status      string
+	Name        *string
 	PairedAt    time.Time
 	RevokedAt   *time.Time
 }
@@ -38,6 +39,9 @@ func (s *StoreCatalog) ListDevices(ctx context.Context, store, after uuid.UUID) 
 	page := StoreDevicePage{Items: make([]StoreDevice, 0, min(100, len(rows)))}
 	for _, r := range rows[:min(100, len(rows))] {
 		v := StoreDevice{ID: uuid.UUID(r.ID.Bytes), StoreID: uuid.UUID(r.StoreID.Bytes), Status: r.Status, PairedAt: r.PairedAt.Time}
+		if r.Name.Valid {
+			v.Name = &r.Name.String
+		}
 		if r.RevokedAt.Valid {
 			v.RevokedAt = &r.RevokedAt.Time
 		}

@@ -11,6 +11,7 @@ const DeltaSyncCapability = "delta-sync-v1"
 type ConfigCapabilities struct {
 	EffectivePolicy bool
 	DeltaSync       bool
+	HeartbeatSync   bool
 }
 
 // ParseConfigCapabilities accepts one comma-separated list of known tokens.
@@ -30,6 +31,8 @@ func ParseConfigCapabilities(values []string) ConfigCapabilities {
 		switch token {
 		case EffectivePolicyCapability:
 			result.EffectivePolicy = true
+		case HeartbeatSyncCapability:
+			result.HeartbeatSync = true
 		case DeltaSyncCapability:
 			result.DeltaSync = true
 		default:

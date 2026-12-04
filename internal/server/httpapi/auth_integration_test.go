@@ -30,6 +30,7 @@ import (
 )
 
 type httpFixture struct {
+	stores              *app.StoreCatalog
 	engine              *auth.Engine
 	admin               *pgx.Conn
 	server              *httptest.Server
@@ -180,6 +181,7 @@ func newHTTPFixture(t *testing.T, required bool, capture ...string) *httpFixture
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.stores = stores
 	f.engine = engine
 	f.server = httptest.NewTLSServer(router)
 	t.Cleanup(f.server.Close)

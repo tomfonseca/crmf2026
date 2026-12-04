@@ -1,6 +1,7 @@
 -- name: ListHQStoreDevices :many
-SELECT id,store_id,status,paired_at,revoked_at FROM core.devices
-WHERE store_id=$1 AND id>sqlc.arg(after_id)::uuid ORDER BY id LIMIT 101;
+SELECT d.id,d.store_id,d.status,d.paired_at,d.revoked_at,e.name FROM core.devices d
+LEFT JOIN core.device_enrollments e ON e.id=d.id
+WHERE d.store_id=$1 AND d.id>sqlc.arg(after_id)::uuid ORDER BY d.id LIMIT 101;
 -- name: LockHQStoreDevice :one
 SELECT id,status,revoked_at FROM core.devices WHERE id=$1 AND store_id=$2 AND tenant_id=$3 FOR UPDATE;
 -- name: RevokeHQStoreDevice :execrows

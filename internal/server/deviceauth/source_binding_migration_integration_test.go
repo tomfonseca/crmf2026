@@ -87,7 +87,7 @@ func TestSourceBindingForwardMigration(t *testing.T) {
 					execSQL(`CREATE INDEX device_source_binding_unique ON core.device_enrollments(tenant_id,source_store)`)
 				}
 			}
-			_, err = provider.Up(ctx)
+			_, err = provider.UpTo(ctx, 38)
 			if kind == "conflict" {
 				if err == nil || !strings.Contains(err.Error(), "conflicting device source bindings") {
 					t.Fatal("ambiguous backfill did not fail clearly", err)
@@ -101,7 +101,7 @@ func TestSourceBindingForwardMigration(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err = provider.Up(ctx); err != nil {
+			if _, err = provider.UpTo(ctx, 38); err != nil {
 				t.Fatal("repeat migration", err)
 			}
 			var count int

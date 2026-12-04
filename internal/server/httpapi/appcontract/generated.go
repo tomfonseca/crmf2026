@@ -279,6 +279,27 @@ func (e DeviceEnrollmentReceiptDeliveryStatus) Valid() bool {
 	}
 }
 
+// Defines values for DeviceOverviewRowDeviceStatus.
+const (
+	DeviceOverviewRowDeviceStatusActive  DeviceOverviewRowDeviceStatus = "active"
+	DeviceOverviewRowDeviceStatusNone    DeviceOverviewRowDeviceStatus = "none"
+	DeviceOverviewRowDeviceStatusPending DeviceOverviewRowDeviceStatus = "pending"
+)
+
+// Valid indicates whether the value is a known member of the DeviceOverviewRowDeviceStatus enum.
+func (e DeviceOverviewRowDeviceStatus) Valid() bool {
+	switch e {
+	case DeviceOverviewRowDeviceStatusActive:
+		return true
+	case DeviceOverviewRowDeviceStatusNone:
+		return true
+	case DeviceOverviewRowDeviceStatusPending:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeviceRegistrationStatus.
 const (
 	DeviceRegistrationStatusActive    DeviceRegistrationStatus = "active"
@@ -333,6 +354,180 @@ func (e DeviceSetupProfileSchemaVersion) Valid() bool {
 	case DeviceSetupProfileSchemaVersionN1:
 		return true
 	case DeviceSetupProfileSchemaVersionN2:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeviceSyncDetailBatchesStatus.
+const (
+	DeviceSyncDetailBatchesStatusApplied    DeviceSyncDetailBatchesStatus = "applied"
+	DeviceSyncDetailBatchesStatusInspection DeviceSyncDetailBatchesStatus = "inspection"
+	DeviceSyncDetailBatchesStatusRejected   DeviceSyncDetailBatchesStatus = "rejected"
+)
+
+// Valid indicates whether the value is a known member of the DeviceSyncDetailBatchesStatus enum.
+func (e DeviceSyncDetailBatchesStatus) Valid() bool {
+	switch e {
+	case DeviceSyncDetailBatchesStatusApplied:
+		return true
+	case DeviceSyncDetailBatchesStatusInspection:
+		return true
+	case DeviceSyncDetailBatchesStatusRejected:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeviceSyncDetailBatchesType.
+const (
+	DeviceSyncDetailBatchesTypeDelta   DeviceSyncDetailBatchesType = "delta"
+	DeviceSyncDetailBatchesTypeHistory DeviceSyncDetailBatchesType = "history"
+	DeviceSyncDetailBatchesTypeInitial DeviceSyncDetailBatchesType = "initial"
+	DeviceSyncDetailBatchesTypeRepair  DeviceSyncDetailBatchesType = "repair"
+)
+
+// Valid indicates whether the value is a known member of the DeviceSyncDetailBatchesType enum.
+func (e DeviceSyncDetailBatchesType) Valid() bool {
+	switch e {
+	case DeviceSyncDetailBatchesTypeDelta:
+		return true
+	case DeviceSyncDetailBatchesTypeHistory:
+		return true
+	case DeviceSyncDetailBatchesTypeInitial:
+		return true
+	case DeviceSyncDetailBatchesTypeRepair:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeviceSyncDetailHourCheckState.
+const (
+	DeviceSyncDetailHourCheckStateOk        DeviceSyncDetailHourCheckState = "ok"
+	DeviceSyncDetailHourCheckStatePending   DeviceSyncDetailHourCheckState = "pending"
+	DeviceSyncDetailHourCheckStateRepairing DeviceSyncDetailHourCheckState = "repairing"
+)
+
+// Valid indicates whether the value is a known member of the DeviceSyncDetailHourCheckState enum.
+func (e DeviceSyncDetailHourCheckState) Valid() bool {
+	switch e {
+	case DeviceSyncDetailHourCheckStateOk:
+		return true
+	case DeviceSyncDetailHourCheckStatePending:
+		return true
+	case DeviceSyncDetailHourCheckStateRepairing:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeviceSyncDetailMode.
+const (
+	DeviceSyncDetailModeBlocked DeviceSyncDetailMode = "blocked"
+	DeviceSyncDetailModeDelta   DeviceSyncDetailMode = "delta"
+	DeviceSyncDetailModeIdle    DeviceSyncDetailMode = "idle"
+	DeviceSyncDetailModeInitial DeviceSyncDetailMode = "initial"
+	DeviceSyncDetailModeRepair  DeviceSyncDetailMode = "repair"
+)
+
+// Valid indicates whether the value is a known member of the DeviceSyncDetailMode enum.
+func (e DeviceSyncDetailMode) Valid() bool {
+	switch e {
+	case DeviceSyncDetailModeBlocked:
+		return true
+	case DeviceSyncDetailModeDelta:
+		return true
+	case DeviceSyncDetailModeIdle:
+		return true
+	case DeviceSyncDetailModeInitial:
+		return true
+	case DeviceSyncDetailModeRepair:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeviceSyncState.
+const (
+	DeviceSyncStateInitial    DeviceSyncState = "initial"
+	DeviceSyncStateInspection DeviceSyncState = "inspection"
+	DeviceSyncStateLate       DeviceSyncState = "late"
+	DeviceSyncStateNoContact  DeviceSyncState = "no_contact"
+	DeviceSyncStateNone       DeviceSyncState = "none"
+	DeviceSyncStateOk         DeviceSyncState = "ok"
+	DeviceSyncStatePending    DeviceSyncState = "pending"
+)
+
+// Valid indicates whether the value is a known member of the DeviceSyncState enum.
+func (e DeviceSyncState) Valid() bool {
+	switch e {
+	case DeviceSyncStateInitial:
+		return true
+	case DeviceSyncStateInspection:
+		return true
+	case DeviceSyncStateLate:
+		return true
+	case DeviceSyncStateNoContact:
+		return true
+	case DeviceSyncStateNone:
+		return true
+	case DeviceSyncStateOk:
+		return true
+	case DeviceSyncStatePending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeviceSyncTelemetryHourCheckState.
+const (
+	DeviceSyncTelemetryHourCheckStateOk        DeviceSyncTelemetryHourCheckState = "ok"
+	DeviceSyncTelemetryHourCheckStatePending   DeviceSyncTelemetryHourCheckState = "pending"
+	DeviceSyncTelemetryHourCheckStateRepairing DeviceSyncTelemetryHourCheckState = "repairing"
+)
+
+// Valid indicates whether the value is a known member of the DeviceSyncTelemetryHourCheckState enum.
+func (e DeviceSyncTelemetryHourCheckState) Valid() bool {
+	switch e {
+	case DeviceSyncTelemetryHourCheckStateOk:
+		return true
+	case DeviceSyncTelemetryHourCheckStatePending:
+		return true
+	case DeviceSyncTelemetryHourCheckStateRepairing:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeviceSyncTelemetryMode.
+const (
+	DeviceSyncTelemetryModeBlocked DeviceSyncTelemetryMode = "blocked"
+	DeviceSyncTelemetryModeDelta   DeviceSyncTelemetryMode = "delta"
+	DeviceSyncTelemetryModeIdle    DeviceSyncTelemetryMode = "idle"
+	DeviceSyncTelemetryModeInitial DeviceSyncTelemetryMode = "initial"
+	DeviceSyncTelemetryModeRepair  DeviceSyncTelemetryMode = "repair"
+)
+
+// Valid indicates whether the value is a known member of the DeviceSyncTelemetryMode enum.
+func (e DeviceSyncTelemetryMode) Valid() bool {
+	switch e {
+	case DeviceSyncTelemetryModeBlocked:
+		return true
+	case DeviceSyncTelemetryModeDelta:
+		return true
+	case DeviceSyncTelemetryModeIdle:
+		return true
+	case DeviceSyncTelemetryModeInitial:
+		return true
+	case DeviceSyncTelemetryModeRepair:
 		return true
 	default:
 		return false
@@ -569,13 +764,13 @@ func (e HQStoreUpdateStatus) Valid() bool {
 
 // Defines values for HealthStatus.
 const (
-	Ok HealthStatus = "ok"
+	HealthStatusOk HealthStatus = "ok"
 )
 
 // Valid indicates whether the value is a known member of the HealthStatus enum.
 func (e HealthStatus) Valid() bool {
 	switch e {
-	case Ok:
+	case HealthStatusOk:
 		return true
 	default:
 		return false
@@ -1071,6 +1266,30 @@ const (
 func (e ResetPasswordPlatformParamsXCRMFRequest) Valid() bool {
 	switch e {
 	case ResetPasswordPlatformParamsXCRMFRequestN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetHQDeviceOverviewParamsStatus.
+const (
+	GetHQDeviceOverviewParamsStatusAll       GetHQDeviceOverviewParamsStatus = "all"
+	GetHQDeviceOverviewParamsStatusAttention GetHQDeviceOverviewParamsStatus = "attention"
+	GetHQDeviceOverviewParamsStatusPending   GetHQDeviceOverviewParamsStatus = "pending"
+	GetHQDeviceOverviewParamsStatusRevoked   GetHQDeviceOverviewParamsStatus = "revoked"
+)
+
+// Valid indicates whether the value is a known member of the GetHQDeviceOverviewParamsStatus enum.
+func (e GetHQDeviceOverviewParamsStatus) Valid() bool {
+	switch e {
+	case GetHQDeviceOverviewParamsStatusAll:
+		return true
+	case GetHQDeviceOverviewParamsStatusAttention:
+		return true
+	case GetHQDeviceOverviewParamsStatusPending:
+		return true
+	case GetHQDeviceOverviewParamsStatusRevoked:
 		return true
 	default:
 		return false
@@ -1589,6 +1808,51 @@ type DeviceEnrollmentReceipt struct {
 // DeviceEnrollmentReceiptDeliveryStatus defines model for DeviceEnrollmentReceipt.DeliveryStatus.
 type DeviceEnrollmentReceiptDeliveryStatus string
 
+// DeviceOverview defines model for DeviceOverview.
+type DeviceOverview struct {
+	Counters struct {
+		All        int `json:"all"`
+		Attention  int `json:"attention"`
+		Inspection int `json:"inspection"`
+		Late       int `json:"late"`
+		NoContact  int `json:"no_contact"`
+		Ok         int `json:"ok"`
+		Pending    int `json:"pending"`
+		Revoked    int `json:"revoked"`
+	} `json:"counters"`
+	Items      []DeviceOverviewRow `json:"items"`
+	NextCursor *string             `json:"next_cursor,omitempty"`
+}
+
+// DeviceOverviewRow defines model for DeviceOverviewRow.
+type DeviceOverviewRow struct {
+	DataAgeSeconds *int64 `json:"data_age_seconds,omitempty"`
+	Device         struct {
+		AgentVersion  *string                       `json:"agent_version,omitempty"`
+		Id            *openapi_types.UUID           `json:"id,omitempty"`
+		LastContactAt *time.Time                    `json:"last_contact_at,omitempty"`
+		Name          *string                       `json:"name,omitempty"`
+		Os            *string                       `json:"os,omitempty"`
+		Status        DeviceOverviewRowDeviceStatus `json:"status"`
+	} `json:"device"`
+	HistoryPercent   *int       `json:"history_percent,omitempty"`
+	InspectionCount  int        `json:"inspection_count"`
+	IntervalSeconds  *int       `json:"interval_seconds,omitempty"`
+	PairingExpiresAt *time.Time `json:"pairing_expires_at,omitempty"`
+	Realtime         *bool      `json:"realtime,omitempty"`
+	RevokedCount     int64      `json:"revoked_count"`
+	SourceStore      *int32     `json:"source_store,omitempty"`
+	Store            struct {
+		Code string             `json:"code"`
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+	} `json:"store"`
+	SyncState DeviceSyncState `json:"sync_state"`
+}
+
+// DeviceOverviewRowDeviceStatus defines model for DeviceOverviewRow.Device.Status.
+type DeviceOverviewRowDeviceStatus string
+
 // DevicePairingMetadata defines model for DevicePairingMetadata.
 type DevicePairingMetadata struct {
 	DeviceId  openapi_types.UUID `json:"device_id"`
@@ -1651,6 +1915,95 @@ type DeviceSetupProfileErp string
 
 // DeviceSetupProfileSchemaVersion defines model for DeviceSetupProfile.SchemaVersion.
 type DeviceSetupProfileSchemaVersion int
+
+// DeviceSyncDetail defines model for DeviceSyncDetail.
+type DeviceSyncDetail struct {
+	Batches []struct {
+		Id         openapi_types.UUID            `json:"id"`
+		ReceivedAt time.Time                     `json:"received_at"`
+		Rows       int64                         `json:"rows"`
+		Status     DeviceSyncDetailBatchesStatus `json:"status"`
+
+		// Summary Omitted unless the ledger proves all three semantic counts; rows are not sales counts.
+		Summary *struct {
+			Adjusted      int64 `json:"adjusted"`
+			Cancellations int64 `json:"cancellations"`
+			NewSales      int64 `json:"new_sales"`
+		} `json:"summary,omitempty"`
+
+		// Type Omitted when legacy metadata has no proven batch purpose.
+		Type       *DeviceSyncDetailBatchesType `json:"type,omitempty"`
+		WindowFrom openapi_types.Date           `json:"window_from"`
+		WindowTo   openapi_types.Date           `json:"window_to"`
+	} `json:"batches"`
+	Cycles         *string    `json:"cycles,omitempty"`
+	DataAgeSeconds *int64     `json:"data_age_seconds,omitempty"`
+	DataThrough    *time.Time `json:"data_through,omitempty"`
+	ErpLastReadAt  *time.Time `json:"erp_last_read_at,omitempty"`
+	History        *struct {
+		MonthsDone   int `json:"months_done"`
+		MonthsTarget int `json:"months_target"`
+		Percent      int `json:"percent"`
+	} `json:"history,omitempty"`
+	HourCheck *struct {
+		Hour  time.Time                      `json:"hour"`
+		State DeviceSyncDetailHourCheckState `json:"state"`
+	} `json:"hour_check,omitempty"`
+	InspectionCount int                   `json:"inspection_count"`
+	IntervalSeconds *int                  `json:"interval_seconds,omitempty"`
+	LastCycleAt     *time.Time            `json:"last_cycle_at,omitempty"`
+	LastCycleMs     *int64                `json:"last_cycle_ms,omitempty"`
+	Mode            *DeviceSyncDetailMode `json:"mode,omitempty"`
+	NextCycleAt     *time.Time            `json:"next_cycle_at,omitempty"`
+	PlanName        *string               `json:"plan_name,omitempty"`
+	Realtime        *bool                 `json:"realtime,omitempty"`
+	RevokedAt       *time.Time            `json:"revoked_at,omitempty"`
+	SpoolVolume     *string               `json:"spool_volume,omitempty"`
+	SyncState       DeviceSyncState       `json:"sync_state"`
+}
+
+// DeviceSyncDetailBatchesStatus defines model for DeviceSyncDetail.Batches.Status.
+type DeviceSyncDetailBatchesStatus string
+
+// DeviceSyncDetailBatchesType Omitted when legacy metadata has no proven batch purpose.
+type DeviceSyncDetailBatchesType string
+
+// DeviceSyncDetailHourCheckState defines model for DeviceSyncDetail.HourCheck.State.
+type DeviceSyncDetailHourCheckState string
+
+// DeviceSyncDetailMode defines model for DeviceSyncDetail.Mode.
+type DeviceSyncDetailMode string
+
+// DeviceSyncState defines model for DeviceSyncState.
+type DeviceSyncState string
+
+// DeviceSyncTelemetry defines model for DeviceSyncTelemetry.
+type DeviceSyncTelemetry struct {
+	Cycles        *string    `json:"cycles,omitempty"`
+	DataThrough   *time.Time `json:"data_through,omitempty"`
+	ErpLastReadAt *time.Time `json:"erp_last_read_at,omitempty"`
+	History       *struct {
+		MonthsDone   int `json:"months_done"`
+		MonthsTarget int `json:"months_target"`
+		Percent      int `json:"percent"`
+	} `json:"history,omitempty"`
+	HourCheck *struct {
+		Hour  time.Time                         `json:"hour"`
+		State DeviceSyncTelemetryHourCheckState `json:"state"`
+	} `json:"hour_check,omitempty"`
+	IntervalSeconds *int                     `json:"interval_seconds,omitempty"`
+	LastCycleAt     *time.Time               `json:"last_cycle_at,omitempty"`
+	LastCycleMs     *int64                   `json:"last_cycle_ms,omitempty"`
+	Mode            *DeviceSyncTelemetryMode `json:"mode,omitempty"`
+	NextCycleAt     *time.Time               `json:"next_cycle_at,omitempty"`
+	SpoolVolume     *string                  `json:"spool_volume,omitempty"`
+}
+
+// DeviceSyncTelemetryHourCheckState defines model for DeviceSyncTelemetry.HourCheck.State.
+type DeviceSyncTelemetryHourCheckState string
+
+// DeviceSyncTelemetryMode defines model for DeviceSyncTelemetry.Mode.
+type DeviceSyncTelemetryMode string
 
 // EndSessionInput defines model for EndSessionInput.
 type EndSessionInput struct {
@@ -2134,6 +2487,7 @@ type SessionPage struct {
 // StoreDevice defines model for StoreDevice.
 type StoreDevice struct {
 	Id        openapi_types.UUID `json:"id"`
+	Name      *string            `json:"name,omitempty"`
 	PairedAt  time.Time          `json:"paired_at"`
 	RevokedAt *time.Time         `json:"revoked_at,omitempty"`
 	Status    StoreDeviceStatus  `json:"status"`
@@ -2254,6 +2608,17 @@ type ListHQSalesBatchesParams struct {
 	TenantId *openapi_types.UUID `form:"tenant_id,omitempty" json:"tenant_id,omitempty"`
 	StoreId  *openapi_types.UUID `form:"store_id,omitempty" json:"store_id,omitempty"`
 }
+
+// GetHQDeviceOverviewParams defines parameters for GetHQDeviceOverview.
+type GetHQDeviceOverviewParams struct {
+	TenantId openapi_types.UUID               `form:"tenant_id" json:"tenant_id"`
+	Q        *string                          `form:"q,omitempty" json:"q,omitempty"`
+	Status   *GetHQDeviceOverviewParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+	Cursor   *string                          `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// GetHQDeviceOverviewParamsStatus defines parameters for GetHQDeviceOverview.
+type GetHQDeviceOverviewParamsStatus string
 
 // EnrollPlatformParams defines parameters for EnrollPlatform.
 type EnrollPlatformParams struct {
@@ -2626,6 +2991,9 @@ type ServerInterface interface {
 	// (GET /v1/hq/companies/{cnpj})
 	LookupCompany(w http.ResponseWriter, r *http.Request, cnpj string)
 
+	// (GET /v1/hq/devices/overview)
+	GetHQDeviceOverview(w http.ResponseWriter, r *http.Request, params GetHQDeviceOverviewParams)
+
 	// (GET /v1/hq/me)
 	MePlatform(w http.ResponseWriter, r *http.Request)
 
@@ -2673,6 +3041,9 @@ type ServerInterface interface {
 
 	// (DELETE /v1/hq/stores/{id}/devices/{device_id})
 	RevokeHQStoreDevice(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, deviceId openapi_types.UUID, params RevokeHQStoreDeviceParams)
+
+	// (GET /v1/hq/stores/{id}/devices/{device_id}/sync)
+	GetHQDeviceSync(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, deviceId openapi_types.UUID)
 
 	// (GET /v1/hq/stores/{id}/enrollments)
 	ListHQDeviceRegistrations(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params ListHQDeviceRegistrationsParams)
@@ -2826,6 +3197,11 @@ func (_ Unimplemented) LookupCompany(w http.ResponseWriter, r *http.Request, cnp
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /v1/hq/devices/overview)
+func (_ Unimplemented) GetHQDeviceOverview(w http.ResponseWriter, r *http.Request, params GetHQDeviceOverviewParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /v1/hq/me)
 func (_ Unimplemented) MePlatform(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -2903,6 +3279,11 @@ func (_ Unimplemented) ListHQStoreDevices(w http.ResponseWriter, r *http.Request
 
 // (DELETE /v1/hq/stores/{id}/devices/{device_id})
 func (_ Unimplemented) RevokeHQStoreDevice(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, deviceId openapi_types.UUID, params RevokeHQStoreDeviceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /v1/hq/stores/{id}/devices/{device_id}/sync)
+func (_ Unimplemented) GetHQDeviceSync(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, deviceId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3726,6 +4107,78 @@ func (siw *ServerInterfaceWrapper) LookupCompany(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// GetHQDeviceOverview operation middleware
+func (siw *ServerInterfaceWrapper) GetHQDeviceOverview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetHQDeviceOverviewParams
+
+	// ------------- Required query parameter "tenant_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "tenant_id", r.URL.Query(), &params.TenantId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tenant_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tenant_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHQDeviceOverview(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MePlatform operation middleware
 func (siw *ServerInterfaceWrapper) MePlatform(w http.ResponseWriter, r *http.Request) {
 
@@ -4394,6 +4847,41 @@ func (siw *ServerInterfaceWrapper) RevokeHQStoreDevice(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeHQStoreDevice(w, r, id, deviceId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetHQDeviceSync operation middleware
+func (siw *ServerInterfaceWrapper) GetHQDeviceSync(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "device_id" -------------
+	var deviceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "device_id", chi.URLParam(r, "device_id"), &deviceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "device_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHQDeviceSync(w, r, id, deviceId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5551,6 +6039,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/v1/hq/stores/{id}/pairing/{pairing_id}", wrapper.RevokeHQPairing)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/hq/devices/overview", wrapper.GetHQDeviceOverview)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/v1/hq/stores/{id}/devices/{device_id}/sync", wrapper.GetHQDeviceSync)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/v1/hq/stores/{id}/devices", wrapper.ListHQStoreDevices)
 	})
 	r.Group(func(r chi.Router) {
@@ -5586,156 +6080,171 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"PE5UZeglE/Lk0eTRJLi5vPmvAQA=",
+	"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",
+	"0mffT7+fTj6++fj/BgA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

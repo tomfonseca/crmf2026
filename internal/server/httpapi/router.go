@@ -42,7 +42,7 @@ func newRouter(probes []Probe, logger *slog.Logger, options *AuthOptions) http.H
 }
 
 func (h *handler) Healthz(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, appcontract.Health{Status: appcontract.Ok})
+	writeJSON(w, http.StatusOK, appcontract.Health{Status: appcontract.HealthStatusOk})
 }
 
 func (h *handler) Readyz(w http.ResponseWriter, r *http.Request) {

@@ -852,6 +852,36 @@ paths:
       responses:
         '204': {description: Unused code revoked and audited, not a device revocation}
         default: {$ref: '#/components/responses/CatalogError'}
+  /v1/hq/devices/overview:
+    get:
+      operationId: getHQDeviceOverview
+      security: [{PlatformSession: []}]
+      parameters:
+        - {name: tenant_id, in: query, required: true, schema: {type: string, format: uuid}}
+        - {name: q, in: query, schema: {type: string, maxLength: 200}}
+        - {name: status, in: query, schema: {type: string, enum: [all, attention, pending, revoked]}}
+        - {name: cursor, in: query, schema: {type: string, maxLength: 1500}}
+      responses:
+        '200':
+          description: One row per store, severity then name then ID. Network counters ignore filters. Unknown fields omitted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeviceOverview'}
+        default: {$ref: '#/components/responses/CatalogError'}
+  /v1/hq/stores/{id}/devices/{device_id}/sync:
+    get:
+      operationId: getHQDeviceSync
+      security: [{PlatformSession: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: device_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Latest sync evidence, evaluated at revoked_at for revoked devices. Unknown fields omitted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeviceSyncDetail'}
+        default: {$ref: '#/components/responses/CatalogError'}
   /v1/hq/stores/{id}/devices:
     get:
       operationId: listHQStoreDevices
@@ -1448,11 +1478,132 @@ components:
         timezone: {type: string}
         erp: {type: string, enum: [linx_big]}
         interval_seconds: {type: integer, minimum: 60, maximum: 86400}
+    DeviceSyncState:
+      type: string
+      enum: [none, pending, no_contact, inspection, late, initial, ok]
+    DeviceSyncTelemetry:
+      type: object
+      properties:
+        interval_seconds: {type: integer, minimum: 1}
+        mode: {type: string, enum: [delta, initial, repair, idle, blocked]}
+        cycles: {type: string, pattern: '^[aprf]{0,40}$'}
+        last_cycle_at: {type: string, format: date-time}
+        last_cycle_ms: {type: integer, format: int64, minimum: 0}
+        next_cycle_at: {type: string, format: date-time}
+        data_through: {type: string, format: date-time}
+        erp_last_read_at: {type: string, format: date-time}
+        spool_volume: {type: string, pattern: '^[A-Z]:$'}
+        hour_check:
+          type: object
+          additionalProperties: false
+          required: [state, hour]
+          properties:
+            state: {type: string, enum: [ok, repairing, pending]}
+            hour: {type: string, format: date-time}
+        history:
+          type: object
+          additionalProperties: false
+          required: [months_target, months_done, percent]
+          properties:
+            months_target: {type: integer, minimum: 1, maximum: 1200}
+            months_done: {type: integer, minimum: 0}
+            percent: {type: integer, minimum: 0, maximum: 100}
+    DeviceSyncDetail:
+      allOf:
+        - {$ref: '#/components/schemas/DeviceSyncTelemetry'}
+        - type: object
+          required: [sync_state, inspection_count, batches]
+          properties:
+            sync_state: {$ref: '#/components/schemas/DeviceSyncState'}
+            data_age_seconds: {type: integer, format: int64, minimum: 0}
+            plan_name: {type: string}
+            realtime: {type: boolean}
+            inspection_count: {type: integer, minimum: 0}
+            revoked_at: {type: string, format: date-time}
+            batches:
+              type: array
+              maxItems: 10
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, received_at, window_from, window_to, rows, status]
+                properties:
+                  id: {type: string, format: uuid}
+                  received_at: {type: string, format: date-time}
+                  type: {type: string, enum: [delta, repair, initial, history], description: Omitted when legacy metadata has no proven batch purpose.}
+                  window_from: {type: string, format: date}
+                  window_to: {type: string, format: date}
+                  rows: {type: integer, format: int64, minimum: 0}
+                  summary:
+                    type: object
+                    additionalProperties: false
+                    required: [new_sales, cancellations, adjusted]
+                    description: Omitted unless the ledger proves all three semantic counts; rows are not sales counts.
+                    properties:
+                      new_sales: {type: integer, format: int64, minimum: 0}
+                      cancellations: {type: integer, format: int64, minimum: 0}
+                      adjusted: {type: integer, format: int64, minimum: 0}
+                  status: {type: string, enum: [applied, inspection, rejected]}
+    DeviceOverviewRow:
+      type: object
+      additionalProperties: false
+      required: [store, device, revoked_count, sync_state, inspection_count]
+      properties:
+        store:
+          type: object
+          required: [id, code, name]
+          properties:
+            id: {type: string, format: uuid}
+            code: {type: string}
+            name: {type: string}
+        source_store: {type: integer, format: int32}
+        device:
+          type: object
+          required: [status]
+          properties:
+            id: {type: string, format: uuid}
+            name: {type: string}
+            status: {type: string, enum: [active, pending, none]}
+            agent_version: {type: string}
+            os: {type: string}
+            last_contact_at: {type: string, format: date-time}
+        revoked_count: {type: integer, format: int64}
+        sync_state: {$ref: '#/components/schemas/DeviceSyncState'}
+        data_age_seconds: {type: integer, format: int64, minimum: 0}
+        interval_seconds: {type: integer, minimum: 1}
+        realtime: {type: boolean}
+        history_percent: {type: integer, minimum: 0, maximum: 100}
+        inspection_count: {type: integer, minimum: 0}
+        pairing_expires_at: {type: string, format: date-time}
+    DeviceOverview:
+      type: object
+      additionalProperties: false
+      required: [items, counters]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/DeviceOverviewRow'}
+        next_cursor: {type: string}
+        counters:
+          type: object
+          additionalProperties: false
+          required: [ok, late, no_contact, pending, inspection, all, attention, revoked]
+          properties:
+            ok: {type: integer, minimum: 0}
+            late: {type: integer, minimum: 0}
+            no_contact: {type: integer, minimum: 0}
+            pending: {type: integer, minimum: 0}
+            inspection: {type: integer, minimum: 0}
+            all: {type: integer, minimum: 0}
+            attention: {type: integer, minimum: 0}
+            revoked: {type: integer, minimum: 0}
     StoreDevice:
       type: object
       additionalProperties: false
       required: [id, store_id, status, paired_at]
       properties:
+        name: {type: string}
         id: {type: string, format: uuid}
         store_id: {type: string, format: uuid}
         status: {type: string, enum: [active, revoked]}

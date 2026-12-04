@@ -54,7 +54,7 @@ func (s *Service) operational(ctx context.Context, token string, h *agentcontrol
 				return ErrRate
 			}
 			var telemetry any
-			if h.Schema == 2 || h.Schema == 3 {
+			if h.Schema >= 2 && h.Schema <= 4 {
 				b, e := json.Marshal(h.Telemetry)
 				if e != nil {
 					return ErrUnavailable
