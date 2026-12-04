@@ -9,6 +9,16 @@ import sys
 import tarfile
 
 
+def schema_files(root):
+    return {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in sorted((root / "migrations").rglob("*.sql"))}
+
+
+def schema_manual(root):
+    return [name for name in schema_files(root)
+            if (root / name).read_text(encoding="utf-8").splitlines()[0] == "-- crmf:manual-migration"]
+
+
 def schema_digest(root):
     digest = hashlib.sha256()
     for path in sorted((root / "migrations").rglob("*.sql")):
@@ -32,6 +42,7 @@ def bundle(commit, output):
         with archive.open("rb") as source:
             images[role] = {"id": image_id, "sha256": hashlib.file_digest(source, "sha256").hexdigest()}
     manifest = {"commit": commit, "schema_sha256": schema_digest(Path.cwd()),
+                "schema_files": schema_files(Path.cwd()), "schema_manual": schema_manual(Path.cwd()),
                 "edge_base": os.environ["CRMF_EDGE_BASE"], "images": images}
     (output / "release.json").write_text(json.dumps(manifest), encoding="utf-8")
     with tarfile.open(output / "release.tar", "w") as archive:
@@ -42,7 +53,9 @@ def bundle(commit, output):
 if __name__ == "__main__":
     if sys.argv[1:] == ["schema"]:
         print(schema_digest(Path.cwd()))
+    elif sys.argv[1:] == ["schema-files"]:
+        print(json.dumps(schema_files(Path.cwd()), indent=2))
     elif len(sys.argv) == 3:
         bundle(sys.argv[1], Path(sys.argv[2]))
     else:
-        raise SystemExit("Usage: vps_release.py schema | <commit> <output-directory>")
+        raise SystemExit("Usage: vps_release.py schema | schema-files | <commit> <output-directory>")

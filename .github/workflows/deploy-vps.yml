@@ -1,8 +1,9 @@
 name: Deploy VPS
 
 # Called only after all CI gates. Never triggered by untrusted PR artifacts.
-# Application images only: no database migrations and no MSI build/distribution.
-# The VPS receiver blocks SQL fingerprints not explicitly approved by its operator.
+# No MSI build/distribution. Backend CI includes the additive SQL policy test.
+# The receiver migrates only when explicitly configured by the VPS operator;
+# otherwise divergent SQL fingerprints retain the legacy approval gate.
 on:
   workflow_call:
 

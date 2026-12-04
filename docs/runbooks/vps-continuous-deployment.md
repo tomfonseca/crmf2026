@@ -22,8 +22,9 @@ Se o CI falhar, a VPS permanece na release anterior, e é preciso corrigir o err
 
 - Atualiza SPAs QG/Dash e os serviços Go **já existentes e explicitamente
   cadastrados** na configuração privada da VPS (API, dispositivos, workers etc.).
-- Não instala PostgreSQL, não habilita perfis, não inicia serviços novos, não
+- Não instala/reinicia PostgreSQL, não inicia serviços permanentes novos, não
   publica MSI/OTA e não libera uma capability de negócio por inferência.
+  Migrações opt-in usam containers efêmeros do perfil `operator`, sem dependências.
 - Compila fora da VPS pequena. Não transfere checkout, `.tools`, `.env`, dumps,
   credenciais de banco, chaves de autenticação ou dados ERP para o GitHub.
 - Para não trocar o roteamento real pela antiga manutenção `deployment_pending`,
@@ -109,15 +110,129 @@ A chave pessoal local pode ser desbloqueada pelo assistente existente
 
 ## Migrações e mudanças de infraestrutura
 
-Trocar imagem não é uma autorização genérica para migrar bancos de clientes.
-O receptor compara o fingerprint SQL com o aprovado na VPS **antes de carregar ou
-recriar serviços**. SQL novo/alterado bloqueia deploy até o operador executar o
-procedimento autorizado de migração forward-only, conferir compatibilidade com a
-versão anterior e atualizar `schema_sha256`. Nunca atualizar o fingerprint apenas
-para contornar o gate. A próxima execução do CI do mesmo SHA pode então publicar.
-Mudanças de mounts/serviços/rotas/custódia precisam de preparação operacional e
-atualização explícita da configuração. A automação de aplicação não muda o gate
-separado de release assinada do agente/instalador.
+Sem `migrations` no `cd.json`, o comportamento anterior é preservado: qualquer
+fingerprint SQL divergente bloqueia antes de carregar imagens. `schema_files`
+sozinho não habilita migração. Nunca atualizar fingerprint apenas para contornar
+um gate; ele não comprova execução de SQL.
+
+Com opt-in explícito do operador, o manifesto contém `schema_files` (mapa de
+`migrations/<escopo>/<arquivo>.sql` → SHA-256), `schema_manual` (nomes marcados) e o
+fingerprint agregado original. Todos os arquivos aprovados devem permanecer
+idênticos; novos arquivos só podem ter número **maior que o máximo aprovado do
+respectivo escopo**, sem versões duplicadas. Alteração, remoção ou backfill exige
+procedimento manual autorizado. A imagem runtime é a mesma construída e escaneada
+pelo CI, com o SQL embutido; não se executa SQL recebido solto pelo SSH.
+
+O teste `tests/test_migration_policy.py`, incluído no job backend, recusa SQL novo
+com `DROP TABLE`, `DROP COLUMN`, `RENAME`, `ALTER COLUMN … TYPE`, `TRUNCATE` ou
+`DELETE FROM` antes de `-- +goose Down`. A exceção explícita é a **primeira linha**
+`-- crmf:manual-migration`: permite CI/revisão, mas impede aplicação automática
+quando esse arquivo é novo. Os sete arquivos históricos com esses termos ficam
+fixados por SHA-256 em `tests/fixtures/migration-policy-history.json`; não ampliar
+essa baseline para liberar migração nova. A checagem é conservadora, não um parser
+SQL nem prova de compatibilidade: a revisão ainda deve conferir locks, defaults,
+constraints e compatibilidade com o runtime anterior.
+
+Sob o mesmo lock de CD, antes de qualquer `up`, o receptor:
+
+1. Descobre o PostgreSQL existente pelo grupo `api`, registra ID/StartedAt e faz
+   `pg_dump --format=custom` de control e analytics por pipe para `age -R`.
+   Exige sucesso dos dois processos e ciphertext >256 bytes; só então renomeia
+   `.incomplete` para `.dump.age` (0400). Não grava dump plaintext.
+2. Registra hashes dos arquivos de custódia e uma cópia privada do `cd.json`.
+3. Carrega/verifica a revisão do runtime candidato; override só de imagem para
+   `migrate`/`operator-root`. Executa control sempre; platform só se houver arquivo
+   novo nesse escopo, usando Compose/env do grupo `api`.
+4. Se houver novo tenant SQL, lê redes `ready` e reprovisiona apenas as abaixo do
+   último número, com slug/razão social/CNPJ/plano **exatamente lidos do banco**.
+   Usa o env/Compose de operador configurado e custódia original. Rede incompatível
+   com provisionamento idêntico bloqueia; nunca inventa identidade/plano/segredo.
+5. Confere control/platform, `schema_version` e goose de cada rede `ready`, hashes
+   inalterados e PostgreSQL sem reinício. Grava inventário/fingerprint novos por
+   rename atômico, root:root/0600, **antes** da ativação normal das imagens.
+
+Falha antes da aprovação para sem trocar serviços ou gravar o `cd.json`, conserva
+cópias e `migration.log` privado no diretório `<backup_root>/<tentativa-release>` e
+emite erro curto, sem credenciais no stderr. Não executa Down nem recuperação
+automática de dados. Migração parcial exige inspeção do operador e pode ser
+retomada forward-only pelo mesmo provisionamento. Falha posterior na ativação
+reverte **somente imagens**; o schema aprovado permanece (compatível com as imagens
+anteriores). No retry sem SQL novo não se repetem backups/migrações.
+
+Backups locais não comprovam recuperação nem substituem cópia externa. Monitorar
+espaço e definir retenção/download autorizado; não apagar evidência de falha.
+Mudanças de mounts/serviços/rotas/custódia exigem preparação operacional própria.
+O gate separado de release assinada do agente/instalador não muda.
+
+### Habilitação de migrações — uma vez pelo operador
+
+**Não executar durante outra janela operacional.** Aguardar sua conclusão e
+conferir o inventário/configuração vigente; os exemplos não atestam o estado real.
+Nenhum acesso, instalação ou deploy na VPS é feito por esta tarefa de código.
+
+Em um checkout **revisado e correspondente ao schema já aplicado/aprovado**, gere:
+
+```sh
+python scripts/vps_release.py schema
+python scripts/vps_release.py schema-files > /caminho/privado/schema-files.json
+```
+
+Compare as versões nos bancos (inclusive cada rede) e o fingerprint com o
+`cd.json` real. Não usar um checkout que inclua migrações ainda pendentes para
+inicializar a lista aprovada. Preserve todos os grupos, probes, overlays e campos
+atuais. Acrescente `schema_files` com o **mapa completo** gerado e `migrations` com
+o inventário autorizado. Fragmento ilustrativo de `cd.json` (placeholders não
+passam na validação; não substituir a configuração inteira por este fragmento):
+
+```json
+{
+  "schema_sha256": "<fingerprint do schema já aplicado>",
+  "schema_files": {
+    "migrations/control/00001_baseline.sql": "<SHA-256; incluir TODOS os arquivos control>",
+    "migrations/platform/00001_baseline.sql": "<SHA-256; incluir TODOS os arquivos platform>",
+    "migrations/tenant/00001_baseline.sql": "<SHA-256; incluir TODOS os arquivos tenant>"
+  },
+  "migrations": {
+    "operator_env_file": "/opt/crmf/pilot/control.env",
+    "operator_compose_files": [
+      "/opt/crmf/pilot/compose.yaml",
+      "/opt/crmf/pilot/compose.control.yaml"
+    ],
+    "tenant_custody_dir": "/custody/tenants",
+    "tenant_custody_id": "<UUID original da custódia; não gerar outro>",
+    "backup_recipient": "/opt/crmf/pilot/backup-recipient.pub",
+    "age_binary": "/opt/crmf/pilot/tools/age",
+    "custody_hash_files": [
+      "/etc/crmf/pilot/postgres-v1/credentials.json",
+      "/etc/crmf/pilot/custody/tenants/.namespace",
+      "/etc/crmf/pilot/custody/tenants-runtime-v1/tenant-credentials.json"
+    ],
+    "backup_root": "/etc/crmf/pilot/cd-backups"
+  }
+}
+```
+
+`tenant_custody_dir` é o caminho **dentro** de `operator-root`, também vindo da
+configuração (não adivinhado pelo receptor); os demais caminhos são absolutos da
+VPS. O grupo `api` deve ser único e seu Compose deve conter `postgres`/`migrate`.
+O projeto Compose de operador é o mesmo desse grupo; seus arquivos/env devem
+conter `operator-root` e os mounts de custódia originais. Confirme `age` instalado,
+recipient público correto e chave privada de recuperação preservada fora do
+host. Inclua na lista de hashes todos os originais/projeções cuja preservação
+deve bloquear o deploy; cada arquivo listado deve existir.
+
+Instale a configuração revisada como root:root/0600, **sob o lock**
+`/run/lock/crmf-cd.lock` (sem upload por CI). Faça backup da configuração anterior
+e valide usando `validate_config` do receptor novo antes de substituir. Com o
+checkout revisado na VPS, o passo único de instalação/atualização do receptor é:
+
+```sh
+sudo flock /run/lock/crmf-cd.lock sh -eu -c 'install -o root -g root -m 0755 deploy/vps/receive-release.py /usr/local/sbin/crmf-receive-release.new; mv -f /usr/local/sbin/crmf-receive-release.new /usr/local/sbin/crmf-receive-release'
+```
+
+Não altera chave/forced-command/sshd nem reinicia serviço algum. Observar o
+primeiro deploy autorizado; instalação/habilitação não é aceite implícito de
+restore, custódia nova ou mudança de infraestrutura.
 
 ## Estado, rollback e operação
 
@@ -143,6 +258,14 @@ python -m unittest discover -s tests -p test_vps_cd.py -v
 git diff --check
 ```
 
-Os testes exercitam integridade, recusa de schema divergente, mudança concorrente
-da base, publicação por ordem e rollback de falha parcial/readiness/HTTPS.
+Os testes exercitam integridade, gate legado, acréscimos por escopo, marca manual,
+ordem backup→migração→aprovação→ativação, falhas em cada etapa anterior à ativação,
+pipefail do backup, preservação de custódias/PostgreSQL, skip de rede atualizada,
+aprovação atômica e rollback de imagens sem Down. A política estática roda com:
+
+```sh
+python -m unittest discover -s tests -p test_migration_policy.py -v
+python scripts/tasks.py test-backend
+```
+
 Não substituem o primeiro ensaio real com a instalação autorizada.
