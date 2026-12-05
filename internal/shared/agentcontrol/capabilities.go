@@ -3,6 +3,18 @@ package agentcontrol
 import "strings"
 
 const ConfigCapabilitiesHeader = "X-CRMF-Config-Capabilities"
+
+// Separate opt-in: adding an unknown token to the old request/response list
+// makes installed strict parsers discard ALL capabilities, including cold.
+const HeartbeatCapabilitiesHeader = "X-CRMF-Heartbeat-Capabilities"
+
+func HeartbeatResponseCapabilities(values []string) string {
+	if len(values) == 1 && values[0] == HeartbeatSyncV5Capability {
+		return HeartbeatSyncCapability + "," + HeartbeatSyncV5Capability
+	}
+	return HeartbeatSyncCapability
+}
+
 const EffectivePolicyCapability = "effective-policy-v1"
 const DeltaSyncCapability = "delta-sync-v1"
 const HistoryColdCapability = "history-cold-v1"
@@ -12,6 +24,7 @@ const HistoryColdCapability = "history-cold-v1"
 type ConfigCapabilities struct {
 	EffectivePolicy bool
 	DeltaSync       bool
+	HeartbeatSyncV5 bool
 	HeartbeatSync   bool
 	HistoryCold     bool
 }
@@ -33,6 +46,8 @@ func ParseConfigCapabilities(values []string) ConfigCapabilities {
 		switch token {
 		case EffectivePolicyCapability:
 			result.EffectivePolicy = true
+		case HeartbeatSyncV5Capability:
+			result.HeartbeatSyncV5 = true
 		case HeartbeatSyncCapability:
 			result.HeartbeatSync = true
 		case HistoryColdCapability:

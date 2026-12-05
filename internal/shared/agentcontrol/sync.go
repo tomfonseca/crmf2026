@@ -5,25 +5,31 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/crmf/crmf/internal/shared/machineinfo"
 )
 
 const HeartbeatSyncCapability = "heartbeat-sync-v4"
-const MaxSyncBytes = 1024
+const HeartbeatSyncV5Capability = "heartbeat-sync-v5"
+const MaxSyncBytes = 3 * 1024
 
 // SyncTelemetry contains only bounded operational metadata. Unknown is omitted.
 // History remains absent until the backfill coordinator can prove coverage.
 type SyncTelemetry struct {
-	IntervalSeconds int          `json:"interval_seconds"`
-	Mode            string       `json:"mode"`
-	LastCycleAt     string       `json:"last_cycle_at,omitempty"`
-	LastCycleMS     *int64       `json:"last_cycle_ms,omitempty"`
-	NextCycleAt     string       `json:"next_cycle_at,omitempty"`
-	DataThrough     string       `json:"data_through,omitempty"`
-	HourCheck       *HourCheck   `json:"hour_check,omitempty"`
-	History         *SyncHistory `json:"history,omitempty"`
-	Cycles          string       `json:"cycles"`
-	SpoolVolume     string       `json:"spool_volume,omitempty"`
-	ERPLastReadAt   string       `json:"erp_last_read_at,omitempty"`
+	IntervalSeconds int           `json:"interval_seconds"`
+	Mode            string        `json:"mode"`
+	LastCycleAt     string        `json:"last_cycle_at,omitempty"`
+	LastCycleMS     *int64        `json:"last_cycle_ms,omitempty"`
+	NextCycleAt     string        `json:"next_cycle_at,omitempty"`
+	DataThrough     string        `json:"data_through,omitempty"`
+	HourCheck       *HourCheck    `json:"hour_check,omitempty"`
+	History         *SyncHistory  `json:"history,omitempty"`
+	Failures        []SyncFailure `json:"failures,omitempty"`
+	CycleLog        []SyncCycle   `json:"cycle_log,omitempty"`
+	HistoryDays     []SyncDay     `json:"history_days,omitempty"`
+	Cycles          string        `json:"cycles"`
+	SpoolVolume     string        `json:"spool_volume,omitempty"`
+	ERPLastReadAt   string        `json:"erp_last_read_at,omitempty"`
 }
 type HourCheck struct {
 	State string `json:"state"`
@@ -76,6 +82,9 @@ func (s SyncTelemetry) Valid() bool {
 	if h := s.History; h != nil && (h.MonthsTarget < 1 || h.MonthsTarget > 1200 || h.MonthsDone < 0 || h.MonthsDone > h.MonthsTarget || h.Percent < 0 || h.Percent > 100) {
 		return false
 	}
+	if !s.validDetails() {
+		return false
+	}
 	b, e := json.Marshal(s)
 	return e == nil && len(b) <= MaxSyncBytes
 }
@@ -83,7 +92,7 @@ func decodeSync(data []byte) (*SyncTelemetry, error) {
 	if len(data) > MaxSyncBytes {
 		return nil, ErrInvalid
 	}
-	m, e := objectOptional(data, []string{"last_cycle_at", "last_cycle_ms", "next_cycle_at", "data_through", "hour_check", "history", "spool_volume", "erp_last_read_at"}, "interval_seconds", "mode", "cycles")
+	m, e := objectOptional(data, []string{"last_cycle_at", "last_cycle_ms", "next_cycle_at", "data_through", "hour_check", "history", "spool_volume", "erp_last_read_at", "failures", "cycle_log", "history_days"}, "interval_seconds", "mode", "cycles")
 	if e != nil {
 		return nil, ErrInvalid
 	}
@@ -104,6 +113,9 @@ func decodeSync(data []byte) (*SyncTelemetry, error) {
 				}
 			}
 		}
+	}
+	if !validDetailObjects(m) {
+		return nil, ErrInvalid
 	}
 	var s SyncTelemetry
 	if json.Unmarshal(data, &s) != nil || !s.Valid() {
@@ -130,7 +142,8 @@ func BoundHeartbeat(h *Heartbeat) {
 	h.Telemetry.Inventory = &report
 	for {
 		b, _ := json.Marshal(h)
-		if len(b) <= 4096 {
+		inventory, _ := json.Marshal(report)
+		if len(b) <= HeartbeatLimit(h.Schema) && len(inventory) <= machineinfo.MaxBytes {
 			return
 		}
 		if len(report.Volumes) > 1 || len(report.Volumes) == 1 && report.Volumes[0].Unit != h.Telemetry.Sync.SpoolVolume {

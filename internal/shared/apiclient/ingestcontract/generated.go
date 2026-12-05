@@ -141,13 +141,13 @@ func (e ColdAnnouncementMode) Valid() bool {
 
 // Defines values for ColdAnnouncementSchemaVersion.
 const (
-	N3 ColdAnnouncementSchemaVersion = 3
+	ColdAnnouncementSchemaVersionN3 ColdAnnouncementSchemaVersion = 3
 )
 
 // Valid indicates whether the value is a known member of the ColdAnnouncementSchemaVersion enum.
 func (e ColdAnnouncementSchemaVersion) Valid() bool {
 	switch e {
-	case N3:
+	case ColdAnnouncementSchemaVersionN3:
 		return true
 	default:
 		return false
@@ -240,19 +240,19 @@ func (e ColdDayReceiptReason) Valid() bool {
 
 // Defines values for ColdDayReceiptState.
 const (
-	Applied  ColdDayReceiptState = "applied"
-	Pending  ColdDayReceiptState = "pending"
-	Rejected ColdDayReceiptState = "rejected"
+	ColdDayReceiptStateApplied  ColdDayReceiptState = "applied"
+	ColdDayReceiptStatePending  ColdDayReceiptState = "pending"
+	ColdDayReceiptStateRejected ColdDayReceiptState = "rejected"
 )
 
 // Valid indicates whether the value is a known member of the ColdDayReceiptState enum.
 func (e ColdDayReceiptState) Valid() bool {
 	switch e {
-	case Applied:
+	case ColdDayReceiptStateApplied:
 		return true
-	case Pending:
+	case ColdDayReceiptStatePending:
 		return true
-	case Rejected:
+	case ColdDayReceiptStateRejected:
 		return true
 	default:
 		return false
@@ -355,6 +355,105 @@ func (e DeviceHeartbeatV2SchemaVersion) Valid() bool {
 	}
 }
 
+// Defines values for DeviceHeartbeatV3Arch.
+const (
+	DeviceHeartbeatV3ArchAmd64 DeviceHeartbeatV3Arch = "amd64"
+	DeviceHeartbeatV3ArchN386  DeviceHeartbeatV3Arch = "386"
+)
+
+// Valid indicates whether the value is a known member of the DeviceHeartbeatV3Arch enum.
+func (e DeviceHeartbeatV3Arch) Valid() bool {
+	switch e {
+	case DeviceHeartbeatV3ArchAmd64:
+		return true
+	case DeviceHeartbeatV3ArchN386:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeviceHeartbeatV3SchemaVersion.
+const (
+	DeviceHeartbeatV3SchemaVersionN3 DeviceHeartbeatV3SchemaVersion = 3
+)
+
+// Valid indicates whether the value is a known member of the DeviceHeartbeatV3SchemaVersion enum.
+func (e DeviceHeartbeatV3SchemaVersion) Valid() bool {
+	switch e {
+	case DeviceHeartbeatV3SchemaVersionN3:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeviceHeartbeatV4Arch.
+const (
+	DeviceHeartbeatV4ArchAmd64 DeviceHeartbeatV4Arch = "amd64"
+	DeviceHeartbeatV4ArchN386  DeviceHeartbeatV4Arch = "386"
+)
+
+// Valid indicates whether the value is a known member of the DeviceHeartbeatV4Arch enum.
+func (e DeviceHeartbeatV4Arch) Valid() bool {
+	switch e {
+	case DeviceHeartbeatV4ArchAmd64:
+		return true
+	case DeviceHeartbeatV4ArchN386:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeviceHeartbeatV4SchemaVersion.
+const (
+	N4 DeviceHeartbeatV4SchemaVersion = 4
+)
+
+// Valid indicates whether the value is a known member of the DeviceHeartbeatV4SchemaVersion enum.
+func (e DeviceHeartbeatV4SchemaVersion) Valid() bool {
+	switch e {
+	case N4:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeviceHeartbeatV5Arch.
+const (
+	DeviceHeartbeatV5ArchAmd64 DeviceHeartbeatV5Arch = "amd64"
+	DeviceHeartbeatV5ArchN386  DeviceHeartbeatV5Arch = "386"
+)
+
+// Valid indicates whether the value is a known member of the DeviceHeartbeatV5Arch enum.
+func (e DeviceHeartbeatV5Arch) Valid() bool {
+	switch e {
+	case DeviceHeartbeatV5ArchAmd64:
+		return true
+	case DeviceHeartbeatV5ArchN386:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeviceHeartbeatV5SchemaVersion.
+const (
+	N5 DeviceHeartbeatV5SchemaVersion = 5
+)
+
+// Valid indicates whether the value is a known member of the DeviceHeartbeatV5SchemaVersion enum.
+func (e DeviceHeartbeatV5SchemaVersion) Valid() bool {
+	switch e {
+	case N5:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeviceOperationalConfigConnectorAvailable.
 const (
 	DeviceOperationalConfigConnectorAvailableFalse DeviceOperationalConfigConnectorAvailable = false
@@ -400,15 +499,63 @@ func (e DeviceOperationalConfigSchemaVersion) Valid() bool {
 	}
 }
 
+// Defines values for DeviceSyncTelemetryHourCheckState.
+const (
+	DeviceSyncTelemetryHourCheckStateOk        DeviceSyncTelemetryHourCheckState = "ok"
+	DeviceSyncTelemetryHourCheckStatePending   DeviceSyncTelemetryHourCheckState = "pending"
+	DeviceSyncTelemetryHourCheckStateRepairing DeviceSyncTelemetryHourCheckState = "repairing"
+)
+
+// Valid indicates whether the value is a known member of the DeviceSyncTelemetryHourCheckState enum.
+func (e DeviceSyncTelemetryHourCheckState) Valid() bool {
+	switch e {
+	case DeviceSyncTelemetryHourCheckStateOk:
+		return true
+	case DeviceSyncTelemetryHourCheckStatePending:
+		return true
+	case DeviceSyncTelemetryHourCheckStateRepairing:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeviceSyncTelemetryMode.
+const (
+	DeviceSyncTelemetryModeBlocked DeviceSyncTelemetryMode = "blocked"
+	DeviceSyncTelemetryModeDelta   DeviceSyncTelemetryMode = "delta"
+	DeviceSyncTelemetryModeIdle    DeviceSyncTelemetryMode = "idle"
+	DeviceSyncTelemetryModeInitial DeviceSyncTelemetryMode = "initial"
+	DeviceSyncTelemetryModeRepair  DeviceSyncTelemetryMode = "repair"
+)
+
+// Valid indicates whether the value is a known member of the DeviceSyncTelemetryMode enum.
+func (e DeviceSyncTelemetryMode) Valid() bool {
+	switch e {
+	case DeviceSyncTelemetryModeBlocked:
+		return true
+	case DeviceSyncTelemetryModeDelta:
+		return true
+	case DeviceSyncTelemetryModeIdle:
+		return true
+	case DeviceSyncTelemetryModeInitial:
+		return true
+	case DeviceSyncTelemetryModeRepair:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
-	Ok HealthStatus = "ok"
+	HealthStatusOk HealthStatus = "ok"
 )
 
 // Valid indicates whether the value is a known member of the HealthStatus enum.
 func (e HealthStatus) Valid() bool {
 	switch e {
-	case Ok:
+	case HealthStatusOk:
 		return true
 	default:
 		return false
@@ -604,6 +751,105 @@ func (e SalesProcessingReceiptDeletionAuthorized) Valid() bool {
 	}
 }
 
+// Defines values for SyncCycleResult.
+const (
+	A SyncCycleResult = "a"
+	F SyncCycleResult = "f"
+	P SyncCycleResult = "p"
+	R SyncCycleResult = "r"
+)
+
+// Valid indicates whether the value is a known member of the SyncCycleResult enum.
+func (e SyncCycleResult) Valid() bool {
+	switch e {
+	case A:
+		return true
+	case F:
+		return true
+	case P:
+		return true
+	case R:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SyncDayResult.
+const (
+	SyncDayResultApplied SyncDayResult = "applied"
+	SyncDayResultEmpty   SyncDayResult = "empty"
+	SyncDayResultFailed  SyncDayResult = "failed"
+	SyncDayResultPending SyncDayResult = "pending"
+)
+
+// Valid indicates whether the value is a known member of the SyncDayResult enum.
+func (e SyncDayResult) Valid() bool {
+	switch e {
+	case SyncDayResultApplied:
+		return true
+	case SyncDayResultEmpty:
+		return true
+	case SyncDayResultFailed:
+		return true
+	case SyncDayResultPending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SyncFailureStage.
+const (
+	Ciclo       SyncFailureStage = "ciclo"
+	ColdRead    SyncFailureStage = "cold_read"
+	ColdReceipt SyncFailureStage = "cold_receipt"
+	ColdSend    SyncFailureStage = "cold_send"
+	ColdSpool   SyncFailureStage = "cold_spool"
+	ColdState   SyncFailureStage = "cold_state"
+	Heartbeat   SyncFailureStage = "heartbeat"
+)
+
+// Valid indicates whether the value is a known member of the SyncFailureStage enum.
+func (e SyncFailureStage) Valid() bool {
+	switch e {
+	case Ciclo:
+		return true
+	case ColdRead:
+		return true
+	case ColdReceipt:
+		return true
+	case ColdSend:
+		return true
+	case ColdSpool:
+		return true
+	case ColdState:
+		return true
+	case Heartbeat:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SyncFailureTrack.
+const (
+	SyncFailureTrackCold SyncFailureTrack = "cold"
+	SyncFailureTrackHot  SyncFailureTrack = "hot"
+)
+
+// Valid indicates whether the value is a known member of the SyncFailureTrack enum.
+func (e SyncFailureTrack) Valid() bool {
+	switch e {
+	case SyncFailureTrackCold:
+		return true
+	case SyncFailureTrackHot:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UpdaterInstallationHeartbeatComponent.
 const (
 	UpdaterInstallationHeartbeatComponentUpdater UpdaterInstallationHeartbeatComponent = "updater"
@@ -703,6 +949,51 @@ const (
 func (e UpdaterInstallationReceiptProtocol) Valid() bool {
 	switch e {
 	case UpdaterInstallationReceiptProtocolUpdaterHeartbeatv1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HeartbeatCapabilities.
+const (
+	HeartbeatCapabilitiesHeartbeatSyncV5 HeartbeatCapabilities = "heartbeat-sync-v5"
+)
+
+// Valid indicates whether the value is a known member of the HeartbeatCapabilities enum.
+func (e HeartbeatCapabilities) Valid() bool {
+	switch e {
+	case HeartbeatCapabilitiesHeartbeatSyncV5:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetDeviceOperationalConfigParamsXCRMFHeartbeatCapabilities.
+const (
+	GetDeviceOperationalConfigParamsXCRMFHeartbeatCapabilitiesHeartbeatSyncV5 GetDeviceOperationalConfigParamsXCRMFHeartbeatCapabilities = "heartbeat-sync-v5"
+)
+
+// Valid indicates whether the value is a known member of the GetDeviceOperationalConfigParamsXCRMFHeartbeatCapabilities enum.
+func (e GetDeviceOperationalConfigParamsXCRMFHeartbeatCapabilities) Valid() bool {
+	switch e {
+	case GetDeviceOperationalConfigParamsXCRMFHeartbeatCapabilitiesHeartbeatSyncV5:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ObserveDeviceHeartbeatParamsXCRMFHeartbeatCapabilities.
+const (
+	ObserveDeviceHeartbeatParamsXCRMFHeartbeatCapabilitiesHeartbeatSyncV5 ObserveDeviceHeartbeatParamsXCRMFHeartbeatCapabilities = "heartbeat-sync-v5"
+)
+
+// Valid indicates whether the value is a known member of the ObserveDeviceHeartbeatParamsXCRMFHeartbeatCapabilities enum.
+func (e ObserveDeviceHeartbeatParamsXCRMFHeartbeatCapabilities) Valid() bool {
+	switch e {
+	case ObserveDeviceHeartbeatParamsXCRMFHeartbeatCapabilitiesHeartbeatSyncV5:
 		return true
 	default:
 		return false
@@ -895,6 +1186,48 @@ type DeviceHeartbeatV2Arch string
 // DeviceHeartbeatV2SchemaVersion defines model for DeviceHeartbeatV2.SchemaVersion.
 type DeviceHeartbeatV2SchemaVersion int
 
+// DeviceHeartbeatV3 defines model for DeviceHeartbeatV3.
+type DeviceHeartbeatV3 struct {
+	AgentVersion  string                         `json:"agent_version"`
+	Arch          DeviceHeartbeatV3Arch          `json:"arch"`
+	SchemaVersion DeviceHeartbeatV3SchemaVersion `json:"schema_version"`
+	Telemetry     DeviceTelemetryV3              `json:"telemetry"`
+}
+
+// DeviceHeartbeatV3Arch defines model for DeviceHeartbeatV3.Arch.
+type DeviceHeartbeatV3Arch string
+
+// DeviceHeartbeatV3SchemaVersion defines model for DeviceHeartbeatV3.SchemaVersion.
+type DeviceHeartbeatV3SchemaVersion int
+
+// DeviceHeartbeatV4 defines model for DeviceHeartbeatV4.
+type DeviceHeartbeatV4 struct {
+	AgentVersion  string                         `json:"agent_version"`
+	Arch          DeviceHeartbeatV4Arch          `json:"arch"`
+	SchemaVersion DeviceHeartbeatV4SchemaVersion `json:"schema_version"`
+	Telemetry     DeviceTelemetryV4              `json:"telemetry"`
+}
+
+// DeviceHeartbeatV4Arch defines model for DeviceHeartbeatV4.Arch.
+type DeviceHeartbeatV4Arch string
+
+// DeviceHeartbeatV4SchemaVersion defines model for DeviceHeartbeatV4.SchemaVersion.
+type DeviceHeartbeatV4SchemaVersion int
+
+// DeviceHeartbeatV5 Sent only after an authenticated heartbeat-sync-v5 response. Maximum 8192 encoded bytes, including telemetry; sync is at most 3072 bytes. V4 remains accepted at 4096 total and 1024 sync bytes without v5 details.
+type DeviceHeartbeatV5 struct {
+	AgentVersion  string                         `json:"agent_version"`
+	Arch          DeviceHeartbeatV5Arch          `json:"arch"`
+	SchemaVersion DeviceHeartbeatV5SchemaVersion `json:"schema_version"`
+	Telemetry     DeviceTelemetryV5              `json:"telemetry"`
+}
+
+// DeviceHeartbeatV5Arch defines model for DeviceHeartbeatV5.Arch.
+type DeviceHeartbeatV5Arch string
+
+// DeviceHeartbeatV5SchemaVersion defines model for DeviceHeartbeatV5.SchemaVersion.
+type DeviceHeartbeatV5SchemaVersion int
+
 // DeviceOperationalConfig defines model for DeviceOperationalConfig.
 type DeviceOperationalConfig struct {
 	// CaptureAuthorized True only for negotiated delta-sync-v1 with the operator gate and live eligibility; requires non-null history_from, realtime and hot_interval_seconds. Legacy and effective-policy-v1-only responses always false.
@@ -953,6 +1286,37 @@ type DeviceSpoolUsage struct {
 	Uncertain     int   `json:"uncertain"`
 }
 
+// DeviceSyncTelemetry Bounded operational metadata only. V5 detailed windows retain the newest evidence within 3 KiB; cycle_log aligns with cycles. No free-text errors or ERP payloads.
+type DeviceSyncTelemetry struct {
+	CycleLog      *[]SyncCycle   `json:"cycle_log,omitempty"`
+	Cycles        *string        `json:"cycles,omitempty"`
+	DataThrough   *time.Time     `json:"data_through,omitempty"`
+	ErpLastReadAt *time.Time     `json:"erp_last_read_at,omitempty"`
+	Failures      *[]SyncFailure `json:"failures,omitempty"`
+	History       *struct {
+		MonthsDone   int `json:"months_done"`
+		MonthsTarget int `json:"months_target"`
+		Percent      int `json:"percent"`
+	} `json:"history,omitempty"`
+	HistoryDays *[]SyncDay `json:"history_days,omitempty"`
+	HourCheck   *struct {
+		Hour  time.Time                         `json:"hour"`
+		State DeviceSyncTelemetryHourCheckState `json:"state"`
+	} `json:"hour_check,omitempty"`
+	IntervalSeconds *int                     `json:"interval_seconds,omitempty"`
+	LastCycleAt     *time.Time               `json:"last_cycle_at,omitempty"`
+	LastCycleMs     *int64                   `json:"last_cycle_ms,omitempty"`
+	Mode            *DeviceSyncTelemetryMode `json:"mode,omitempty"`
+	NextCycleAt     *time.Time               `json:"next_cycle_at,omitempty"`
+	SpoolVolume     *string                  `json:"spool_volume,omitempty"`
+}
+
+// DeviceSyncTelemetryHourCheckState defines model for DeviceSyncTelemetry.HourCheck.State.
+type DeviceSyncTelemetryHourCheckState string
+
+// DeviceSyncTelemetryMode defines model for DeviceSyncTelemetry.Mode.
+type DeviceSyncTelemetryMode string
+
 // DeviceTelemetry defines model for DeviceTelemetry.
 type DeviceTelemetry struct {
 	ConnectorVersion any              `json:"connector_version"`
@@ -963,6 +1327,51 @@ type DeviceTelemetry struct {
 	Streams          any              `json:"streams"`
 	UpdaterVersion   string           `json:"updater_version"`
 	WindowsVersion   string           `json:"windows_version"`
+}
+
+// DeviceTelemetryV3 defines model for DeviceTelemetryV3.
+type DeviceTelemetryV3 struct {
+	ConnectorVersion any                   `json:"connector_version"`
+	DbReachable      any                   `json:"db_reachable"`
+	Disk             DeviceDiskUsage       `json:"disk"`
+	ErpVersion       any                   `json:"erp_version"`
+	Inventory        InstallationInventory `json:"inventory"`
+	Spool            DeviceSpoolUsage      `json:"spool"`
+	Streams          any                   `json:"streams"`
+	UpdaterVersion   string                `json:"updater_version"`
+	WindowsVersion   string                `json:"windows_version"`
+}
+
+// DeviceTelemetryV4 defines model for DeviceTelemetryV4.
+type DeviceTelemetryV4 struct {
+	ConnectorVersion any                   `json:"connector_version"`
+	DbReachable      any                   `json:"db_reachable"`
+	Disk             DeviceDiskUsage       `json:"disk"`
+	ErpVersion       any                   `json:"erp_version"`
+	Inventory        InstallationInventory `json:"inventory"`
+	Spool            DeviceSpoolUsage      `json:"spool"`
+	Streams          any                   `json:"streams"`
+
+	// Sync Bounded operational metadata only. V5 detailed windows retain the newest evidence within 3 KiB; cycle_log aligns with cycles. No free-text errors or ERP payloads.
+	Sync           DeviceSyncTelemetry `json:"sync"`
+	UpdaterVersion string              `json:"updater_version"`
+	WindowsVersion string              `json:"windows_version"`
+}
+
+// DeviceTelemetryV5 defines model for DeviceTelemetryV5.
+type DeviceTelemetryV5 struct {
+	ConnectorVersion any                   `json:"connector_version"`
+	DbReachable      any                   `json:"db_reachable"`
+	Disk             DeviceDiskUsage       `json:"disk"`
+	ErpVersion       any                   `json:"erp_version"`
+	Inventory        InstallationInventory `json:"inventory"`
+	Spool            DeviceSpoolUsage      `json:"spool"`
+	Streams          any                   `json:"streams"`
+
+	// Sync Bounded operational metadata only. V5 detailed windows retain the newest evidence within 3 KiB; cycle_log aligns with cycles. No free-text errors or ERP payloads.
+	Sync           DeviceSyncTelemetry `json:"sync"`
+	UpdaterVersion string              `json:"updater_version"`
+	WindowsVersion string              `json:"windows_version"`
 }
 
 // DeviceTokenInput defines model for DeviceTokenInput.
@@ -1111,6 +1520,42 @@ type SalesProcessingReceipt struct {
 // SalesProcessingReceiptDeletionAuthorized defines model for SalesProcessingReceipt.DeletionAuthorized.
 type SalesProcessingReceiptDeletionAuthorized bool
 
+// SyncCycle defines model for SyncCycle.
+type SyncCycle struct {
+	At     time.Time       `json:"at"`
+	Ms     int64           `json:"ms"`
+	Result SyncCycleResult `json:"result"`
+}
+
+// SyncCycleResult defines model for SyncCycle.Result.
+type SyncCycleResult string
+
+// SyncDay defines model for SyncDay.
+type SyncDay struct {
+	At     time.Time          `json:"at"`
+	Day    openapi_types.Date `json:"day"`
+	Result SyncDayResult      `json:"result"`
+	Rows   int64              `json:"rows"`
+}
+
+// SyncDayResult defines model for SyncDay.Result.
+type SyncDayResult string
+
+// SyncFailure defines model for SyncFailure.
+type SyncFailure struct {
+	At     time.Time           `json:"at"`
+	Day    *openapi_types.Date `json:"day,omitempty"`
+	Reason string              `json:"reason"`
+	Stage  SyncFailureStage    `json:"stage"`
+	Track  SyncFailureTrack    `json:"track"`
+}
+
+// SyncFailureStage defines model for SyncFailure.Stage.
+type SyncFailureStage string
+
+// SyncFailureTrack defines model for SyncFailure.Track.
+type SyncFailureTrack string
+
 // UpdaterInstallationHeartbeat defines model for UpdaterInstallationHeartbeat.
 type UpdaterInstallationHeartbeat struct {
 	Component      UpdaterInstallationHeartbeatComponent `json:"component"`
@@ -1163,6 +1608,9 @@ type UpdaterInstallationReceiptProtocol string
 // ConfigCapabilities defines model for ConfigCapabilities.
 type ConfigCapabilities = string
 
+// HeartbeatCapabilities defines model for HeartbeatCapabilities.
+type HeartbeatCapabilities string
+
 // RawID defines model for RawID.
 type RawID = openapi_types.UUID
 
@@ -1196,13 +1644,25 @@ type InlineSalesBatchParams struct {
 type GetDeviceOperationalConfigParams struct {
 	// XCRMFConfigCapabilities Per-request negotiation: one comma-separated list of distinct known tokens effective-policy-v1 and delta-sync-v1 (optional spaces/tabs around tokens). Unknown, empty or duplicate tokens and repeated headers receive legacy v1 fields/digest. Either token opts into history_from/realtime. Only delta-sync-v1 can receive capture_authorized=true, gated by CRMF_DELTA_SYNC_ENABLED=1, live eligible subscription, paired positive source_store and tenant schema >=4. Never persisted; supported on config GET and heartbeat POST without changing heartbeat schemas.
 	XCRMFConfigCapabilities *ConfigCapabilities `json:"X-CRMF-Config-Capabilities,omitempty"`
+
+	// XCRMFHeartbeatCapabilities Separate exact heartbeat-sync-v5 opt-in. Only this opt-in permits the server to add heartbeat-sync-v5 to its authenticated X-CRMF-Config-Capabilities response. Without it, advertise v4 only so installed strict agents retain sync and cold capabilities. Old centrals ignore this header; new agents then send v4. Never add the v5 token to the legacy request capability list.
+	XCRMFHeartbeatCapabilities *GetDeviceOperationalConfigParamsXCRMFHeartbeatCapabilities `json:"X-CRMF-Heartbeat-Capabilities,omitempty"`
 }
+
+// GetDeviceOperationalConfigParamsXCRMFHeartbeatCapabilities defines parameters for GetDeviceOperationalConfig.
+type GetDeviceOperationalConfigParamsXCRMFHeartbeatCapabilities string
 
 // ObserveDeviceHeartbeatParams defines parameters for ObserveDeviceHeartbeat.
 type ObserveDeviceHeartbeatParams struct {
 	// XCRMFConfigCapabilities Per-request negotiation: one comma-separated list of distinct known tokens effective-policy-v1 and delta-sync-v1 (optional spaces/tabs around tokens). Unknown, empty or duplicate tokens and repeated headers receive legacy v1 fields/digest. Either token opts into history_from/realtime. Only delta-sync-v1 can receive capture_authorized=true, gated by CRMF_DELTA_SYNC_ENABLED=1, live eligible subscription, paired positive source_store and tenant schema >=4. Never persisted; supported on config GET and heartbeat POST without changing heartbeat schemas.
 	XCRMFConfigCapabilities *ConfigCapabilities `json:"X-CRMF-Config-Capabilities,omitempty"`
+
+	// XCRMFHeartbeatCapabilities Separate exact heartbeat-sync-v5 opt-in. Only this opt-in permits the server to add heartbeat-sync-v5 to its authenticated X-CRMF-Config-Capabilities response. Without it, advertise v4 only so installed strict agents retain sync and cold capabilities. Old centrals ignore this header; new agents then send v4. Never add the v5 token to the legacy request capability list.
+	XCRMFHeartbeatCapabilities *ObserveDeviceHeartbeatParamsXCRMFHeartbeatCapabilities `json:"X-CRMF-Heartbeat-Capabilities,omitempty"`
 }
+
+// ObserveDeviceHeartbeatParamsXCRMFHeartbeatCapabilities defines parameters for ObserveDeviceHeartbeat.
+type ObserveDeviceHeartbeatParamsXCRMFHeartbeatCapabilities string
 
 // PrevalidateInstallationJSONBody defines body for PrevalidateInstallation for application/json ContentType.
 type PrevalidateInstallationJSONBody struct {
@@ -1278,6 +1738,84 @@ func (t *DeviceHeartbeat) FromDeviceHeartbeatV2(v DeviceHeartbeatV2) error {
 
 // MergeDeviceHeartbeatV2 performs a merge with any union data inside the DeviceHeartbeat, using the provided DeviceHeartbeatV2
 func (t *DeviceHeartbeat) MergeDeviceHeartbeatV2(v DeviceHeartbeatV2) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeviceHeartbeatV3 returns the union data inside the DeviceHeartbeat as a DeviceHeartbeatV3
+func (t DeviceHeartbeat) AsDeviceHeartbeatV3() (DeviceHeartbeatV3, error) {
+	var body DeviceHeartbeatV3
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeviceHeartbeatV3 overwrites any union data inside the DeviceHeartbeat as the provided DeviceHeartbeatV3
+func (t *DeviceHeartbeat) FromDeviceHeartbeatV3(v DeviceHeartbeatV3) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeviceHeartbeatV3 performs a merge with any union data inside the DeviceHeartbeat, using the provided DeviceHeartbeatV3
+func (t *DeviceHeartbeat) MergeDeviceHeartbeatV3(v DeviceHeartbeatV3) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeviceHeartbeatV4 returns the union data inside the DeviceHeartbeat as a DeviceHeartbeatV4
+func (t DeviceHeartbeat) AsDeviceHeartbeatV4() (DeviceHeartbeatV4, error) {
+	var body DeviceHeartbeatV4
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeviceHeartbeatV4 overwrites any union data inside the DeviceHeartbeat as the provided DeviceHeartbeatV4
+func (t *DeviceHeartbeat) FromDeviceHeartbeatV4(v DeviceHeartbeatV4) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeviceHeartbeatV4 performs a merge with any union data inside the DeviceHeartbeat, using the provided DeviceHeartbeatV4
+func (t *DeviceHeartbeat) MergeDeviceHeartbeatV4(v DeviceHeartbeatV4) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeviceHeartbeatV5 returns the union data inside the DeviceHeartbeat as a DeviceHeartbeatV5
+func (t DeviceHeartbeat) AsDeviceHeartbeatV5() (DeviceHeartbeatV5, error) {
+	var body DeviceHeartbeatV5
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeviceHeartbeatV5 overwrites any union data inside the DeviceHeartbeat as the provided DeviceHeartbeatV5
+func (t *DeviceHeartbeat) FromDeviceHeartbeatV5(v DeviceHeartbeatV5) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeviceHeartbeatV5 performs a merge with any union data inside the DeviceHeartbeat, using the provided DeviceHeartbeatV5
+func (t *DeviceHeartbeat) MergeDeviceHeartbeatV5(v DeviceHeartbeatV5) error {
 	b, err := runtime.JSONMarshal(v)
 	if err != nil {
 		return err
@@ -2564,6 +3102,17 @@ func NewGetDeviceOperationalConfigRequest(server string, params *GetDeviceOperat
 			req.Header.Set("X-CRMF-Config-Capabilities", headerParam0)
 		}
 
+		if params.XCRMFHeartbeatCapabilities != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "X-CRMF-Heartbeat-Capabilities", *params.XCRMFHeartbeatCapabilities, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-CRMF-Heartbeat-Capabilities", headerParam1)
+		}
+
 	}
 
 	return req, nil
@@ -2617,6 +3166,17 @@ func NewObserveDeviceHeartbeatRequestWithBody(server string, params *ObserveDevi
 			}
 
 			req.Header.Set("X-CRMF-Config-Capabilities", headerParam0)
+		}
+
+		if params.XCRMFHeartbeatCapabilities != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "X-CRMF-Heartbeat-Capabilities", *params.XCRMFHeartbeatCapabilities, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-CRMF-Heartbeat-Capabilities", headerParam1)
 		}
 
 	}
@@ -5352,140 +5912,156 @@ func ParseInspectUpdaterInstallationReceiptResponse(rsp *http.Response) (*Inspec
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"FgphIZQ+eTV4NcDbCP/fAA==",
+	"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",
+	"hdLHrwavBp27m7v/PwA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

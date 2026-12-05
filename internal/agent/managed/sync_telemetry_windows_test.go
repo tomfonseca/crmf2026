@@ -21,7 +21,7 @@ func TestHeartbeatSyncNegotiatedOnEveryObservation(t *testing.T) {
 		cap    string
 		schema int
 	}{
-		{"", 3}, {agentcontrol.HeartbeatSyncCapability, 4}, {"", 3},
+		{"", 3}, {agentcontrol.HeartbeatSyncCapability, 4}, {agentcontrol.HeartbeatSyncV5Capability, 5}, {agentcontrol.HeartbeatSyncCapability + "," + agentcontrol.HeartbeatSyncV5Capability, 5}, {"", 3},
 		{agentcontrol.HeartbeatSyncCapability + ",unknown", 3},
 		{agentcontrol.HeartbeatSyncCapability + "," + agentcontrol.HeartbeatSyncCapability, 3},
 		{agentcontrol.HeartbeatSyncCapability, 4},
@@ -38,13 +38,13 @@ func TestHeartbeatSyncNegotiatedOnEveryObservation(t *testing.T) {
 		if got.Schema != tc.schema {
 			t.Fatalf("cap %q schema %d", tc.cap, got.Schema)
 		}
-		if tc.schema == 4 {
+		if tc.schema >= 4 {
 			s := got.Telemetry.Sync
 			if s == nil || s.IntervalSeconds < 1 || s.Cycles != "" || s.History != nil || s.DataThrough != "" || s.ERPLastReadAt != "" || s.LastCycleAt != "" || s.Mode != "idle" {
 				t.Fatalf("invented unknowns %+v", s)
 			}
 			raw, _ := json.Marshal(got)
-			if len(raw) > 4096 {
+			if len(raw) > agentcontrol.HeartbeatLimit(tc.schema) {
 				t.Fatal("oversized heartbeat")
 			}
 		} else if got.Telemetry.Sync != nil {

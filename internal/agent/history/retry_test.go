@@ -20,6 +20,10 @@ func TestLegacyExhaustedPartRetriesAfterReopen(t *testing.T) {
 			if _, e := r.Step(t.Context(), "2026-12-04", "2026-12-01"); e == nil {
 				t.Fatal("expected lost response")
 			}
+			summary, e := r.Local.SyncTelemetry(t.Context())
+			if e != nil || len(summary.Failures) != 1 || len(summary.HistoryDays) != 1 || summary.HistoryDays[0].Result != "failed" || summary.Failures[0].Track != "cold" {
+				t.Fatalf("missing cold detail %+v %v", summary, e)
+			}
 			before, e := r.Local.ReadHistoryPart(t.Context(), "2026-12-02", 1)
 			if e != nil {
 				t.Fatal(e)
@@ -53,6 +57,10 @@ func TestLegacyExhaustedPartRetriesAfterReopen(t *testing.T) {
 			}
 			if done, e := r.Step(t.Context(), "2026-12-04", "2026-12-01"); e != nil || !done {
 				t.Fatal(done, e)
+			}
+			summary, e = reopened.SyncTelemetry(t.Context())
+			if e != nil || len(summary.Failures) != 5 || len(summary.HistoryDays) != 1 || summary.HistoryDays[0].Result != "empty" {
+				t.Fatalf("restart/loss %+v %v", summary, e)
 			}
 		})
 	}

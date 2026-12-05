@@ -12,6 +12,7 @@ import (
 	"github.com/crmf/crmf/internal/agent/spool"
 	"github.com/crmf/crmf/internal/batchmeta"
 	"github.com/crmf/crmf/internal/shared/agentcontrol"
+	"github.com/crmf/crmf/internal/shared/deviceclient"
 	"github.com/crmf/crmf/internal/shared/rawsales"
 )
 
@@ -103,6 +104,9 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 		defer cancel()
 		if e := r.Local.SaveSyncTelemetry(saveCtx, summary, outcome); e != nil && err == nil {
 			err = e
+		}
+		if err != nil {
+			_ = r.Local.RecordSyncFailure(saveCtx, agentcontrol.SyncFailure{At: ended.Format(time.RFC3339), Track: "hot", Stage: "ciclo", Reason: deviceclient.FailureReason(err)})
 		}
 	}()
 	deadline := started.Add(interval / 2)

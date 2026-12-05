@@ -121,7 +121,7 @@ func TestHQNetworkQueueProvisionRetryAndAuthorization(t *testing.T) {
 		t.Fatal("decode network")
 	}
 	id = network.Id
-	if network.ProvisionStatus != appcontract.Queued || network.SchemaVersion != 0 {
+	if network.ProvisionStatus != appcontract.NetworkProvisionStatusQueued || network.SchemaVersion != 0 {
 		t.Fatal("reported ready before worker")
 	}
 	response, raw = f.request(t, "POST", "/v1/hq/tenants", body, true)
@@ -219,7 +219,7 @@ func TestHQNetworkQueueProvisionRetryAndAuthorization(t *testing.T) {
 		t.Fatal("provision state timeout", state)
 		return appcontract.Network{}
 	}
-	failed := wait(appcontract.Failed)
+	failed := wait(appcontract.NetworkProvisionStatusFailed)
 	if failed.SchemaVersion != 0 {
 		t.Fatal("failed network has ready version")
 	}
@@ -231,7 +231,7 @@ func TestHQNetworkQueueProvisionRetryAndAuthorization(t *testing.T) {
 	if response, _ := f.request(t, "POST", "/v1/hq/tenants/"+id.String()+"/retry", map[string]int32{"generation": 1}, true); response.StatusCode != 409 {
 		t.Fatal("stale retry accepted")
 	}
-	ready := wait(appcontract.Ready)
+	ready := wait(appcontract.NetworkProvisionStatusReady)
 	if ready.Id != id || ready.Generation != 2 || ready.SchemaVersion != 5 {
 		t.Fatalf("retry identity/version: got ID=%s generation=%d version=%d; want ID=%s generation=2 version=5", ready.Id, ready.Generation, ready.SchemaVersion, id)
 	}

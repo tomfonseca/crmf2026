@@ -45,13 +45,13 @@ type Heartbeat struct {
 }
 
 func (h Heartbeat) Valid() bool {
-	if h.Schema == 4 {
+	if h.Schema >= 4 && h.Schema <= 5 {
 		b, e := json.Marshal(h)
-		if e != nil || len(b) > 4096 {
+		if e != nil || len(b) > HeartbeatLimit(h.Schema) || !validSyncVersion(h.Telemetry, h.Schema) {
 			return false
 		}
 	}
-	return (h.Schema == 1 && h.Telemetry == nil || h.Schema == 2 && h.Telemetry != nil && h.Telemetry.Inventory == nil && h.Telemetry.Sync == nil && h.Telemetry.Valid() || h.Schema == 3 && h.Telemetry != nil && h.Telemetry.Inventory != nil && h.Telemetry.Sync == nil && h.Telemetry.Valid() || h.Schema == 4 && h.Telemetry != nil && h.Telemetry.Inventory != nil && h.Telemetry.Sync != nil && h.Telemetry.Valid()) && (h.Arch == "amd64" || h.Arch == "386") && buildVersion(h.AgentVersion)
+	return (h.Schema == 1 && h.Telemetry == nil || h.Schema == 2 && h.Telemetry != nil && h.Telemetry.Inventory == nil && h.Telemetry.Sync == nil && h.Telemetry.Valid() || h.Schema == 3 && h.Telemetry != nil && h.Telemetry.Inventory != nil && h.Telemetry.Sync == nil && h.Telemetry.Valid() || (h.Schema == 4 || h.Schema == 5) && h.Telemetry != nil && h.Telemetry.Inventory != nil && h.Telemetry.Sync != nil && h.Telemetry.Valid()) && (h.Arch == "amd64" || h.Arch == "386") && buildVersion(h.AgentVersion)
 }
 
 var numericBuild = regexp.MustCompile(`^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$`)
@@ -108,7 +108,7 @@ func object(data []byte, keys ...string) (map[string]json.RawMessage, error) {
 	return objectOptional(data, nil, keys...)
 }
 func objectOptional(data []byte, optional []string, keys ...string) (map[string]json.RawMessage, error) {
-	if len(data) > 4096 {
+	if len(data) > 8192 {
 		return nil, ErrInvalid
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
@@ -149,6 +149,9 @@ func objectOptional(data []byte, optional []string, keys ...string) (map[string]
 }
 func DecodeConfig(data []byte) (Config, error) {
 	var zero Config
+	if len(data) > 4096 {
+		return zero, ErrInvalid
+	}
 	m, e := objectOptional(data, []string{"history_from", "realtime"}, "schema_version", "device_id", "tenant_id", "store_id", "config_version", "server_time", "session_expires_at", "hot_interval_seconds", "heartbeat_interval_seconds", "capture_authorized", "connector_available", "commands")
 	if e != nil {
 		return zero, ErrInvalid
@@ -186,11 +189,11 @@ func DecodeConfig(data []byte) (Config, error) {
 }
 func DecodeHeartbeat(data []byte) (Heartbeat, error) {
 	var h Heartbeat
-	if len(data) > 4096 || json.Unmarshal(data, &h) != nil {
+	if len(data) > 8192 || json.Unmarshal(data, &h) != nil || len(data) > HeartbeatLimit(h.Schema) {
 		return Heartbeat{}, ErrInvalid
 	}
 	keys := []string{"schema_version", "agent_version", "arch"}
-	if h.Schema >= 2 && h.Schema <= 4 {
+	if h.Schema >= 2 && h.Schema <= 5 {
 		keys = append(keys, "telemetry")
 	}
 	m, e := object(data, keys...)
@@ -202,9 +205,9 @@ func DecodeHeartbeat(data []byte) (Heartbeat, error) {
 			return Heartbeat{}, ErrInvalid
 		}
 	}
-	if h.Schema >= 2 && h.Schema <= 4 {
+	if h.Schema >= 2 && h.Schema <= 5 {
 		var e error
-		h.Telemetry, e = decodeTelemetrySchema(m["telemetry"], h.Schema >= 3, h.Schema == 4)
+		h.Telemetry, e = decodeTelemetrySchema(m["telemetry"], h.Schema >= 3, h.Schema >= 4)
 		if e != nil {
 			return Heartbeat{}, ErrInvalid
 		}

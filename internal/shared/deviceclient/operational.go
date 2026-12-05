@@ -22,11 +22,12 @@ var (
 // OperationalClient is separate from identity, download and raw capabilities.
 // Config v1 and heartbeat v1/v2 are observations only; no capture/command/connector authority.
 type OperationalClient struct {
-	wire          *wire
-	identity      rawprotocol.Identity
-	delta         bool
-	heartbeatSync atomic.Bool
-	historyCold   atomic.Bool
+	wire            *wire
+	identity        rawprotocol.Identity
+	delta           bool
+	heartbeatSyncV5 atomic.Bool
+	heartbeatSync   atomic.Bool
+	historyCold     atomic.Bool
 }
 
 func NewOperational(config Config, identity rawprotocol.Identity) (*OperationalClient, error) {
@@ -50,8 +51,9 @@ func NewDeltaOperational(config Config, identity rawprotocol.Identity) (*Operati
 }
 
 // HeartbeatSync reports the latest successful authenticated response capability.
-func (c *OperationalClient) HistoryCold() bool   { return c != nil && c.historyCold.Load() }
-func (c *OperationalClient) HeartbeatSync() bool { return c != nil && c.heartbeatSync.Load() }
+func (c *OperationalClient) HeartbeatSyncV5() bool { return c != nil && c.heartbeatSyncV5.Load() }
+func (c *OperationalClient) HistoryCold() bool     { return c != nil && c.historyCold.Load() }
+func (c *OperationalClient) HeartbeatSync() bool   { return c != nil && c.heartbeatSync.Load() }
 func (c *OperationalClient) Close() {
 	if c != nil && c.wire != nil {
 		c.wire.close()
@@ -64,7 +66,7 @@ func (c *OperationalClient) Configuration(ctx context.Context, token string) (ag
 // Heartbeat sends ONE new minimal observation, never retries it. This is not
 // installed health, an exact-write receipt or permission to replay any batch.
 func (c *OperationalClient) Heartbeat(ctx context.Context, token string, h agentcontrol.Heartbeat) (agentcontrol.Config, error) {
-	if !h.Valid() || h.Schema == 4 && !c.HeartbeatSync() {
+	if !h.Valid() || h.Schema == 4 && !c.HeartbeatSync() || h.Schema == 5 && !c.HeartbeatSyncV5() {
 		return agentcontrol.Config{}, agentcontrol.ErrInvalid
 	}
 	b, e := json.Marshal(h)
@@ -109,6 +111,7 @@ func (c *OperationalClient) request(ctx context.Context, token string, body []by
 		capabilities += "," + agentcontrol.DeltaSyncCapability
 	}
 	outgoing.Header.Set(agentcontrol.ConfigCapabilitiesHeader, capabilities)
+	outgoing.Header.Set(agentcontrol.HeartbeatCapabilitiesHeader, agentcontrol.HeartbeatSyncV5Capability)
 	if body != nil {
 		outgoing.Header.Set("Content-Type", "application/json")
 	}
@@ -141,6 +144,7 @@ func (c *OperationalClient) request(ctx context.Context, token string, body []by
 	case 200:
 		capabilities := agentcontrol.ParseConfigCapabilities(response.Header.Values(agentcontrol.ConfigCapabilitiesHeader))
 		c.heartbeatSync.Store(capabilities.HeartbeatSync)
+		c.heartbeatSyncV5.Store(capabilities.HeartbeatSyncV5)
 		c.historyCold.Store(capabilities.HistoryCold)
 		return result, nil
 	case 401, 403:

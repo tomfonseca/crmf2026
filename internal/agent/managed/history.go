@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/crmf/crmf/internal/agent/history"
@@ -63,6 +64,26 @@ func (o *ObservationSession) coldStep(ctx context.Context) (reason string) {
 		return ""
 	}
 	s := o.owner
+	stepped := false
+	defer func() {
+		if reason == "" || stepped {
+			return
+		}
+		stage, code := "cold_send", "unavailable"
+		if detail, ok := strings.CutPrefix(reason, "send:"); ok {
+			code = detail
+		} else {
+			switch reason {
+			case "state", "spool", "read":
+				stage, code = "cold_"+reason, "local_state"
+			case "day_still_hot", "checksum_mismatch", "invalid":
+				stage, code = "cold_receipt", reason
+			}
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.recordOperationalFailure(ctx, "cold", stage, code)
+	}()
 	if !s.mu.TryLock() {
 		o.mu.Unlock()
 		return ""
@@ -189,6 +210,7 @@ func (o *ObservationSession) coldStep(ctx context.Context) (reason string) {
 		}
 		return e == nil, e
 	}
+	stepped = true
 	_, e = runner.Step(ctx, clock.LocalDate, *config.HistoryFrom)
 	days, de := local.HistoryDays(ctx)
 	if de == nil {

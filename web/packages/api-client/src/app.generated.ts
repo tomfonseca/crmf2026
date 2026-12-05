@@ -608,6 +608,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/hq/stores/{id}/devices/{device_id}/batches/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHQDeviceBatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/hq/stores/{id}/devices/{device_id}/sync": {
         parameters: {
             query?: never;
@@ -1148,6 +1164,73 @@ export interface components {
             erp: "linx_big";
             interval_seconds: number;
         };
+        SyncFailure: {
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            track: "hot" | "cold";
+            /** @enum {string} */
+            stage: "ciclo" | "heartbeat" | "cold_send" | "cold_receipt" | "cold_spool" | "cold_state" | "cold_read";
+            reason: string;
+            /** Format: date */
+            day?: string;
+        };
+        SyncCycle: {
+            /** Format: date-time */
+            at: string;
+            /** Format: int64 */
+            ms: number;
+            /** @enum {string} */
+            result: "a" | "p" | "r" | "f";
+        };
+        SyncDay: {
+            /** Format: date */
+            day: string;
+            /** @enum {string} */
+            result: "applied" | "empty" | "failed" | "pending";
+            /** Format: int64 */
+            rows: number;
+            /** Format: date-time */
+            at: string;
+        };
+        DeviceBatchDetail: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type?: "delta" | "repair" | "initial" | "history";
+            /** Format: date */
+            day?: string;
+            /** Format: date */
+            window_from: string;
+            /** Format: date */
+            window_to: string;
+            /** Format: uuid */
+            generation?: string;
+            part?: number;
+            parts?: number;
+            /** Format: int64 */
+            rows: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            received_at?: string;
+            /** Format: date-time */
+            applied_at?: string;
+            /** @enum {string} */
+            status: "reserved" | "uploading" | "raw_received" | "pending" | "applied" | "rejected";
+            reason?: string;
+            events_truncated: boolean;
+            events: {
+                /** Format: date-time */
+                at: string;
+                stage: string;
+                outcome: string;
+                reason: string;
+                ms: number;
+                /** @enum {string} */
+                scope: "batch" | "generation";
+            }[];
+        };
         /** @enum {string} */
         DeviceSyncState: "none" | "pending" | "no_contact" | "inspection" | "late" | "initial" | "ok";
         DeviceSyncTelemetry: {
@@ -1155,6 +1238,9 @@ export interface components {
             /** @enum {string} */
             mode?: "delta" | "initial" | "repair" | "idle" | "blocked";
             cycles?: string;
+            failures?: components["schemas"]["SyncFailure"][];
+            cycle_log?: components["schemas"]["SyncCycle"][];
+            history_days?: components["schemas"]["SyncDay"][];
             /** Format: date-time */
             last_cycle_at?: string;
             /** Format: int64 */
@@ -2868,6 +2954,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeviceOverview"];
+                };
+            };
+            default: components["responses"]["CatalogError"];
+        };
+    };
+    getHQDeviceBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                device_id: string;
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Batch metadata and newest 200 reception events in chronological order. Cold events and applied_at describe the generation. Unknown legacy purpose and receipt times are omitted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceBatchDetail"];
                 };
             };
             default: components["responses"]["CatalogError"];

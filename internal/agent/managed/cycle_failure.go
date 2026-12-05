@@ -7,11 +7,12 @@ import (
 
 	"github.com/crmf/crmf/internal/agent/spool"
 	"github.com/crmf/crmf/internal/shared/agentcontrol"
+	"github.com/crmf/crmf/internal/shared/deviceclient"
 )
 
 // Best effort for failure before Runner owns telemetry. Never queries ERP or
 // repairs a missing/untrusted spool merely to report a failure.
-func (s *Store) recordCycleFailure(ctx context.Context, started time.Time, interval time.Duration) {
+func (s *Store) recordCycleFailure(ctx context.Context, started time.Time, interval time.Duration, cause error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -44,4 +45,5 @@ func (s *Store) recordCycleFailure(ctx context.Context, started time.Time, inter
 	summary.LastCycleMS = &ms
 	summary.NextCycleAt = ended.Add(interval).UTC().Format(time.RFC3339)
 	_ = local.SaveSyncTelemetry(ctx, summary, 'f')
+	_ = local.RecordSyncFailure(ctx, agentcontrol.SyncFailure{At: summary.LastCycleAt, Track: "hot", Stage: "ciclo", Reason: deviceclient.FailureReason(cause)})
 }

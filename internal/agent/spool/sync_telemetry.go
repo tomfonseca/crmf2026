@@ -48,7 +48,23 @@ func (s *Store) SaveSyncTelemetry(ctx context.Context, summary agentcontrol.Sync
 	if len(cycles) > 40 {
 		cycles = cycles[len(cycles)-40:]
 	}
+	// The current writer owns scalars; carry durable detail from the previous cycle.
+	if st.Telemetry != nil {
+		summary.Failures = st.Telemetry.Failures
+		summary.CycleLog = st.Telemetry.CycleLog
+	}
+	if summary.LastCycleAt != "" && summary.LastCycleMS != nil {
+		// Legacy cycles lack timing; start the detailed window at the first known sample.
+		if len(summary.CycleLog) == 0 {
+			cycles = string(outcome)
+		}
+		summary.CycleLog = append(summary.CycleLog, agentcontrol.SyncCycle{At: summary.LastCycleAt, MS: *summary.LastCycleMS, Result: string(outcome)})
+		if len(summary.CycleLog) > 40 {
+			summary.CycleLog = summary.CycleLog[len(summary.CycleLog)-40:]
+		}
+	}
 	summary.Cycles = cycles
+	summary.BoundDetails()
 	summary.DataThrough = ""
 	st.Telemetry = &summary
 	b, e := json.Marshal(st)

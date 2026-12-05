@@ -48,7 +48,7 @@ func (s *Store) observation(ctx context.Context, roots *x509.CertPool, h *agentc
 			interval = selectQueueInterval(interval, config.HotInterval)
 		}
 		if h.Schema >= 2 {
-			s.sampleHeartbeat(ctx, h, api.HeartbeatSync(), interval)
+			s.sampleHeartbeat(ctx, h, api.HeartbeatSync() || api.HeartbeatSyncV5(), interval, api.HeartbeatSyncV5())
 		}
 		if ctx.Err() != nil {
 			return agentcontrol.Config{}, ErrState
