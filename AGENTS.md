@@ -1,8 +1,8 @@
 # Code navigation
 
-- For symbol definitions, references or structure, use Serena first: `find_symbol`, `find_referencing_symbols`, `get_symbols_overview` (via Pi codemode/tool search).
+- Use Serena for cross-file symbol references, overviews of large files and symbol-level refactoring (via Pi codemode/tool search).
+- For pinpoint queries, use `rg` plus `read` of the relevant range; use `find_symbol` when a symbol body is needed for semantic work.
 - Read whole source files only when editing a substantial part; otherwise read symbol bodies or focused ranges.
-- Reserve broad `rg` searches for free text: messages, SQL and configuration keys.
 - Do not generate repository graphs.
 - If Serena is unavailable, continue with `rg` and normal reads; record the failure in the task report.
 

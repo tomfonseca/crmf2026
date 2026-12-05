@@ -1,14 +1,14 @@
 # T1 — Serena/LSP no Pi e retirada do graphify
 
 Data: 2026-12-05 UTC (04/12 no horário local). Branch: `tooling/lsp-serena`.
-Worktree: `D:\Dev\casa\crmf-t1`, criada de `main` em `b0a4dd0`.
+Worktree: `D:\Dev\casa\crmf-t1`, criada de `main` em `b0a4dd0` e rebased sobre `c71d0d8` no ajuste final abaixo.
 
 ## Resultado
 
 - Serena conectada via **MCP nativo do Pi 1.8.0**, stdio, com Go e TypeScript.
 - Definições/referências solicitadas passaram em uma sessão nova do Pi.
 - Skill/perfil ativos do graphify removidos. Históricos e metadados não executáveis foram preservados, conforme discriminado abaixo.
-- **Economia de tokens não comprovada:** nesta comparação, Serena consumiu **83,9% mais tokens**. Não confundir funcionamento semântico com ganho de custo.
+- **Economia de tokens não comprovada:** +83,9% no primeiro ensaio; **+56,4% na nova tarefa média de histórico**, após o ajuste final. Não confundir funcionamento semântico com ganho de custo.
 - Nenhuma alteração de aplicação, ERP/MariaDB, VPS ou credenciais. Sem push. Checkout principal e arquivos das outras worktrees não foram editados por esta tarefa.
 
 ## Documentação consultada e diferenças do prompt
@@ -93,10 +93,10 @@ Estado/cache local esperado: `~/.serena/`, cache uv e `.serena/cache/` da worktr
 
 | Arquivo | Mudança |
 | --- | --- |
-| `.pi/mcp.json` | Stdio por uvx fixado, `cwd: "."`, projeto pelo cwd, LSP, interface tools, dashboard/browser/GUI desligados, exposição codemode, timeout 180 s. Sem credenciais ou caminho de usuário. |
+| `.pi/mcp.json` | Stdio por uvx fixado, `cwd: "."`, projeto pelo cwd, LSP, interface tools, dashboard/browser/GUI desligados, exposição padrão hidden com allowlist explícita de sete ferramentas codemode, timeout 180 s. Sem credenciais ou caminho de usuário. |
 | `.serena/project.yml` | Go + TypeScript; ignores requeridos; somente sete operações por símbolo, incluindo as três de navegação e quatro de edição/rename. |
 | `.gitignore` | Ignora estado local inteiro de `.serena/`, exceto `project.yml`. |
-| `AGENTS.md` | Seção de oito linhas: Serena primeiro, leitura delimitada, `rg` amplo para texto livre, sem grafos e fallback documentado. |
+| `AGENTS.md` | Seção curta: Serena para referências entre arquivos, visão geral de arquivo grande e refatoração; consultas pontuais com `rg` e leitura de trecho, sem grafos e com fallback documentado. |
 | `docs/design/especificacoes/T1-estado.md` | Este relatório. |
 
 ## Provas
@@ -133,7 +133,7 @@ As primeiras consultas amplas/paralelas atingiram timeout; a Serena serializa tr
 - `git check-ignore` confirmou cache/memórias ignorados e configuração compartilhada não ignorada. `git diff --check` passou.
 - Não houve mudanças QG/Dash de aplicação; testes frontend/Chromium não se aplicam a esta alteração de tooling. Não foram executados serviços nem consultas ERP.
 
-## Comparação de tokens
+## Comparação de tokens — ensaio inicial, antes do ajuste final
 
 Pergunta idêntica, sem dicas adicionais:
 
@@ -155,7 +155,7 @@ Soma de `usage` de mensagens assistant completas no JSONL do Pi, **não estimati
 - Sem Serena: sessão `01a243bc-acbc-726f-bc36-47a3b6945f18`, 01:06:08.192Z–01:06:29.491Z.
 - Com Serena: sessão `01a243bc-ae4b-7786-8cd2-903553ffaf57`, 01:06:08.588Z–01:08:21.839Z.
 - Ambas acertaram o ponto principal: reader habilitado toma o ramo exclusivo; ausência/erro do lote não provoca fallback ao snapshot. A resposta com Serena trouxe mais detalhes, portanto comprimentos de saída não são idênticos.
-- **Resultado: +20.870 tokens / +83,9%, não redução.** Descoberta de schemas, busca ampla de `DashboardSnapshot`, corpo grande de `Dashboard.Read` e mais rodadas ampliaram contexto. Uma amostra, sem seed determinística, com indexação simultânea: não permite concluir efeito geral de latência/custo. Não houve segunda rodada selecionada para substituir o resultado desfavorável.
+- **Resultado: +20.870 tokens / +83,9%, não redução.** Descoberta de schemas, busca ampla de `DashboardSnapshot`, corpo grande de `Dashboard.Read` e mais rodadas ampliaram contexto. Uma amostra, sem seed determinística, com indexação simultânea: não permite concluir efeito geral de latência/custo. Não houve repetição selecionada para substituir o resultado desfavorável deste ensaio inicial; a nova tarefa pedida pelo usuário está registrada separadamente abaixo.
 
 Comando reproduzível (PowerShell; omitir apenas `--no-mcp` para o caso com Serena e usar outro caminho de sessão):
 
@@ -168,6 +168,74 @@ pi --approve --no-extensions --extension builtin:mcp --extension builtin:codemod
 ```
 
 Artefatos brutos **locais, não versionados** em `%TEMP%`: `crmf-t1-{with,without}-final.jsonl`, `crmf-t1-proof-symbols.jsonl`, `crmf-t1-mcp-trusted.json`, `crmf-t1-index-retry.log`, `crmf-t1-config-smoke.{py,txt}`, `crmf-t1-worktree-detection.txt`. Mantidos para auditoria local; não publicar transcrições sem revisão. Tentativas inválidas de CLI/Git Bash foram descartadas do benchmark: `/mcp` sofreu conversão MSYS de caminho e `pi -a mcp list` foi interpretado como prompt, não subcomando. O comando correto é `pi mcp list`; no Git Bash, `MSYS2_ARG_CONV_EXCL='/mcp'` evita converter o slash command.
+
+## Ajuste final antes do merge — histórico Go/web
+
+Revisão de 2026-12-05 UTC, após o primeiro ensaio acima:
+
+- Rebase de `tooling/lsp-serena` sobre **`c71d0d86e79a1d070ab8c29b40fffd5abad451b2`** (main solicitada), sem conflitos. `git merge-base --is-ancestor c71d0d8 HEAD` passou. O commit inicial da T1 foi reescrito como `3207047`; o hash anterior `abc6e59` não é mais a ponta da branch.
+- `AGENTS.md`: removida a regra universal “Serena primeiro”. Serena para referências de símbolo entre arquivos, visão geral de arquivo grande e refatoração por símbolo; consultas pontuais com `rg` + `read` de trecho. Sem grafos; fallback documentado preservado.
+- `.pi/mcp.json`: **`exposure: hidden` por padrão**, com `toolExposure: codemode` apenas para `find_symbol`, `find_referencing_symbols`, `get_symbols_overview`, `replace_symbol_body`, `insert_after_symbol`, `insert_before_symbol` e `rename_symbol`. Ferramentas adicionais, inclusive futuras, ficam inacessíveis à descoberta/chamada pelo default hidden.
+- A allowlist explícita do Pi complementa `fixed_tools` da Serena, que já anunciava somente sete ferramentas no ensaio inicial. Portanto **não houve redução de sete para um número menor**; o ganho desta mudança é tornar o bloqueio do restante explícito também no cliente.
+- `pi mcp list --json`: Serena conectada, escopo project, exatamente as sete operações com override codemode, nenhum erro. Assert local confirmou a igualdade exata da allowlist e o default hidden. Sessão nova descobriu/chamou uma dessas ferramentas com sucesso.
+- Detecção por cwd revalidada, somente leitura, nas **12 worktrees agora registradas**, incluindo `crmf-r1-1`; todas resolveram para si mesmas. Nenhuma alteração nas outras worktrees.
+- Nenhuma instalação nova, alteração de aplicação/ERP ou push. `git diff --check` passou; testes frontend não se aplicam ao ajuste de instruções/configuração.
+
+### Nova medição — tarefa média real
+
+Prompt **exato**, sem instruções adicionais ou dicas de símbolos:
+
+> liste todos os lugares que calculam o início do histórico (Go e web) e o que cada um faz
+
+Duas sessões novas **sequenciais**, na mesma worktree já rebased e com os mesmos arquivos de contexto/configuração. Modelo `openai/gpt-6.1-sol`, thinking `low`, `--approve --no-extensions --extension builtin:mcp --extension builtin:codemode --no-skills --tools 'read,bash,codemode,mcp__serena__*' --mode json`. A sessão sem Serena acrescentou **somente `--no-mcp`**; caminhos de sessão/saída distintos. Não foram usados `--continue` ou histórico de conversa anterior.
+
+As sessões terminaram antes de editar este relatório. Não havia indexação CLI simultânea. Caches locais anteriores foram mantidos; a instância LSP da sessão com Serena iniciou naquele processo e carregou o projeto atualizado pelo rebase. Não é uma comparação com cache zerado, nem com LSP permanentemente aquecido. As ferramentas de edição MCP estavam permitidas pela configuração final, mas nenhuma edição foi chamada.
+
+| Medida registrada pelo Pi | Sem Serena | Com Serena |
+| --- | ---: | ---: |
+| Chamadas ao modelo | 7 | 9 |
+| Entrada, incluindo cache read/write | 86.514 | 135.954 |
+| Saída | 1.765 | 2.082 |
+| **Total de tokens** | **88.279** | **138.036** |
+| Custo informado pelo Pi (USD, estimativa do catálogo) | 0,0782197 | 0,1000251 |
+| Tempo de sessão | 55,578 s | 91,051 s |
+
+Contagem: soma de `usage` das mensagens assistant completas do JSONL, sem contar eventos de streaming em duplicidade. Contadores brutos:
+
+- Sem Serena: `input=21, cacheRead=64877, cacheWrite=21616, output=1765, totalTokens=88279`.
+- Com Serena: `input=27, cacheRead=108611, cacheWrite=27316, output=2082, totalTokens=138036`.
+- Sem Serena: sessão **`01a243d7-4b2d-7061-bd24-b32986d41e22`**, 01:35:12.686Z–01:36:08.264Z.
+- Com Serena: sessão **`01a243d8-94fd-717b-82c7-070e8562c796`**, 01:36:37.119Z–01:38:08.170Z.
+
+**Resultado: +49.757 tokens / +56,4% com Serena**; custo informado aproximadamente **27,9% maior**. Este segundo ensaio também **não comprovou economia**. Não se deve comparar diretamente seus totais com o ensaio inicial: mudaram tarefa, base de código e regra de navegação.
+
+### Cobertura e limitações da tarefa
+
+Ambas as respostas identificaram:
+
+- `internal/server/app/device_policy.go:93` / `historyFrom`: dia 1 do mês de N meses atrás em São Paulo; usado pela política do dispositivo e evidência cold.
+- `internal/server/app/dashboard.go:112` / `historyStart`: preserva o dia, com clamp ao fim do mês, no fuso da loja; aplicado no corte do Dash.
+- A divergência real: 20/07/2026 menos seis meses resulta em **01/01/2026** na política e **20/01/2026** no Dash. A tarefa apenas a inventariou; não alterou essa regra.
+- Consumidores/aplicação em `DevicePolicy`, `device_cold.go`, `Dashboard.Read`, `deviceauth/operational.go`, `rawreceive/delta_policy.go` e ajustes do limite recebido em `internal/agent/history/runner.go` (`Next` e `Progress`).
+- Na web, `monthRange` e seleção anual montam períodos; HQ edita/exibe `history_months`, mas não calcula uma terceira data inicial do histórico contratado.
+
+A resposta com Serena também detalhou `firstRange` e `currentMonth` em `LiveDashboard.tsx`; a resposta sem Serena mencionou a variante de mês em `demo/data.ts`. Portanto as saídas não têm escopo/comprimento perfeitamente idênticos, e não se declara prova automática de exaustividade de todos os auxiliares de período/fixtures.
+
+A sessão com Serena fez **uma descoberta `searchTools` e uma chamada MCP `find_symbol(historyFrom)`**, bem-sucedida; não utilizou `find_referencing_symbols` nem `get_symbols_overview`. O resto da inspeção foi `rg` e leituras de trechos. O log LSP registra aproximadamente **40,6 s** para essa chamada no primeiro carregamento do projeto. Buscas textuais repetidas/volumosas e duas rodadas adicionais aumentaram principalmente o contexto cacheado. A disponibilidade da ferramenta, sozinha, não garante a estratégia de navegação mais econômica; não se forçou uma estratégia nem se selecionou outra rodada mais favorável. Uma amostra por condição não estabelece efeito geral nem isola a contribuição causal de cada ajuste.
+
+### Reprodução e artefatos locais
+
+PowerShell; executar novamente com outro arquivo de sessão e **remover apenas `--no-mcp`** para a condição com Serena:
+
+```powershell
+pi --approve --no-extensions --extension builtin:mcp --extension builtin:codemode `
+  --no-skills --no-mcp --tools 'read,bash,codemode,mcp__serena__*' `
+  --model openai/gpt-6.1-sol --thinking low --mode json `
+  --session "$env:TEMP\t1-historico-sem-serena-nova.jsonl" --print `
+  'liste todos os lugares que calculam o início do histórico (Go e web) e o que cada um faz'
+```
+
+Artefatos não versionados em `%TEMP%`: `crmf-t1-history-{with,without}.jsonl` (sessões), `.json` (eventos) e `.err`; `crmf-t1-final-adjust-mcp.json` (conexão/exposição) e `crmf-t1-final-adjust-worktrees.txt` (cwd). Todos os números acima vieram dessas duas sessões concluídas. As buscas de conferência da sessão principal não entram na medição.
 
 ## Uso nas outras worktrees
 
@@ -182,6 +250,7 @@ Todas precisam receber os arquivos versionados pelo fluxo normal da respectiva s
 | `crmf-f8` | Receber T1 após coordenação; trust e sessão nova. |
 | `crmf-f9` | Idem; sessão F9 já aberta não recarrega automaticamente. |
 | `crmf-r1` | Idem; sessão R1 já aberta não recarrega automaticamente. |
+| `crmf-r1-1` | Receber T1 após coordenação; trust e sessão nova. |
 | `crmf-v1` | Receber T1 após coordenação; trust e sessão nova. |
 | `crmf-v2` | Receber T1 após coordenação; trust e sessão nova. |
 | `crmf-v2-baseline` (detached) | Preservar baseline; só usar configuração nova em cópia/branch autorizada, sem alterar referência visual histórica. |
@@ -194,6 +263,6 @@ Não há pacote Pi extra a instalar globalmente: usa-se o MCP que já vem no **P
    ```
 2. Iniciar Pi **na raiz daquela worktree** e conceder trust (`/trust` para persistir; `--approve` para uma execução). Nenhuma outra worktree foi implicitamente confiada por T1.
 3. Conferir `pi mcp list`/`/mcp`. Se necessário, indexar localmente com o comando fixado acima; cache nunca é compartilhado por caminho de projeto. Cada sessão inicia sua própria Serena stdio apontada para o próprio cwd.
-4. Usar `find_symbol` com `relative_path` sempre que conhecido; evitar consultas globais simultâneas, especialmente a frio. Se iniciado em outro diretório, reiniciar na raiz correta; o contexto `ide` não permite trocar silenciosamente o projeto ativo.
+4. Consultas pontuais: `rg` + leitura de trecho. Referências entre arquivos, visão geral de arquivo grande e refatoração por símbolo: Serena, delimitando `relative_path` sempre que conhecido; evitar consultas globais simultâneas, especialmente a frio. Se iniciado em outro diretório, reiniciar na raiz correta; o contexto `ide` não permite trocar silenciosamente o projeto ativo.
 
 Em outro computador, além dos arquivos, são necessários Pi compatível, uv, Go/gopls e Node/npm no PATH; a Serena baixa seu Python/dependências e servidores TS na primeira execução. Um terminal novo no mesmo PC não exige reinstalar essas ferramentas.

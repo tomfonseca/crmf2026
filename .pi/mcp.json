@@ -26,8 +26,17 @@
       ],
       "cwd": ".",
       "timeout": 180,
-      "exposure": "codemode",
-      "description": "Navegação e edição por símbolo Go/TypeScript nesta worktree; use find_symbol, find_referencing_symbols e get_symbols_overview."
+      "exposure": "hidden",
+      "toolExposure": {
+        "find_symbol": "codemode",
+        "find_referencing_symbols": "codemode",
+        "get_symbols_overview": "codemode",
+        "replace_symbol_body": "codemode",
+        "insert_after_symbol": "codemode",
+        "insert_before_symbol": "codemode",
+        "rename_symbol": "codemode"
+      },
+      "description": "Referências entre arquivos, visão geral de arquivos grandes e refatoração por símbolo Go/TypeScript nesta worktree. Consultas pontuais: rg e read de trecho."
     }
   }
 }
