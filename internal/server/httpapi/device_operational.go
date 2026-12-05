@@ -59,7 +59,7 @@ func NewDeviceOperationalHandler(service *deviceauth.Service, trusted []netip.Pr
 			fail(w, e)
 			return
 		}
-		capabilities := agentcontrol.HeartbeatSyncCapability
+		capabilities := agentcontrol.HeartbeatResponseCapabilities(r.Header.Values(agentcontrol.HeartbeatCapabilitiesHeader))
 		if service.HistoryColdEnabled(r.Context(), c.TenantID) {
 			capabilities += ",history-cold-v1"
 		}
@@ -75,12 +75,12 @@ func NewDeviceOperationalHandler(service *deviceauth.Service, trusted []netip.Pr
 		output(w, r, c, e)
 	})
 	router.Post("/v1/devices/heartbeat", func(w http.ResponseWriter, r *http.Request) {
-		if r.ContentLength < 1 || r.ContentLength > 4096 || len(r.Header.Values("Content-Type")) != 1 || r.Header.Get("Content-Type") != "application/json" {
+		if r.ContentLength < 1 || r.ContentLength > 8192 || len(r.Header.Values("Content-Type")) != 1 || r.Header.Get("Content-Type") != "application/json" {
 			fail(w, agentcontrol.ErrInvalid)
 			return
 		}
-		b, e := io.ReadAll(io.LimitReader(r.Body, 4097))
-		if e != nil || len(b) > 4096 {
+		b, e := io.ReadAll(io.LimitReader(r.Body, 8193))
+		if e != nil || len(b) > 8192 {
 			fail(w, agentcontrol.ErrInvalid)
 			return
 		}
@@ -96,5 +96,5 @@ func NewDeviceOperationalHandler(service *deviceauth.Service, trusted []netip.Pr
 	router.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
 		problem(w, 405, "method_not_allowed", "Método não permitido")
 	})
-	return NewDeviceIngress(router, trusted, DefaultDeviceIngressLimits())
+	return newDeviceIngress(router, trusted, DefaultDeviceIngressLimits(), 8192)
 }

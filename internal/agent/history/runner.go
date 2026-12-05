@@ -8,6 +8,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/crmf/crmf/internal/agent/source"
 	"github.com/crmf/crmf/internal/agent/spool"
 	"github.com/crmf/crmf/internal/batchmeta"
 	"github.com/crmf/crmf/internal/shared/agentcontrol"
@@ -77,7 +78,7 @@ func encode(rows []rawsales.Row) ([]byte, error) {
 	}
 	return b.Bytes(), nil
 }
-func (r *Runner) Step(ctx context.Context, today, from string) (bool, error) {
+func (r *Runner) Step(ctx context.Context, today, from string) (done bool, err error) {
 	if r.Local == nil || r.Sender == nil || r.Capture == nil {
 		return false, ErrCold
 	}
@@ -92,6 +93,42 @@ func (r *Runner) Step(ctx context.Context, today, from string) (bool, error) {
 	if e != nil || day == "" {
 		return false, e
 	}
+	defer func() {
+		saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		at := time.Now().UTC().Format(time.RFC3339)
+		result := "pending"
+		rows := int64(0)
+		if p, e := r.Local.ReadHistoryPart(saveCtx, day, 1); e == nil {
+			rows = p.Announcement.DayRows
+		}
+		if done {
+			result = "applied"
+			if rows == 0 {
+				result = "empty"
+			}
+		}
+		if err != nil {
+			result = "failed"
+		}
+		_ = r.Local.RecordHistoryDay(saveCtx, agentcontrol.SyncDay{Day: day, Result: result, Rows: rows, At: at})
+		if err != nil {
+			stage, reason := "cold_send", deviceclient.FailureReason(err)
+			switch {
+			case errors.Is(err, ErrDayHot):
+				stage, reason = "cold_receipt", "day_still_hot"
+			case errors.Is(err, ErrChecksum):
+				stage, reason = "cold_receipt", "checksum_mismatch"
+			case errors.Is(err, ErrInvalid):
+				stage, reason = "cold_receipt", "invalid"
+			case errors.Is(err, source.ErrCapture), errors.Is(err, source.ErrConnection):
+				stage, reason = "cold_read", "local_state"
+			case errors.Is(err, spool.ErrState), errors.Is(err, spool.ErrLimit):
+				stage, reason = "cold_spool", "local_state"
+			}
+			_ = r.Local.RecordSyncFailure(saveCtx, agentcontrol.SyncFailure{At: at, Track: "cold", Stage: stage, Reason: reason, Day: day})
+		}
+	}()
 	state := spool.HistoryDay{Day: day, State: "reading"}
 	for _, d := range days {
 		if d.Day == day {

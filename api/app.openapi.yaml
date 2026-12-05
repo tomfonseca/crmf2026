@@ -868,6 +868,21 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/DeviceOverview'}
         default: {$ref: '#/components/responses/CatalogError'}
+  /v1/hq/stores/{id}/devices/{device_id}/batches/{batch_id}:
+    get:
+      operationId: getHQDeviceBatch
+      security: [{PlatformSession: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: device_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: batch_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Batch metadata and newest 200 reception events in chronological order. Cold events and applied_at describe the generation. Unknown legacy purpose and receipt times are omitted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeviceBatchDetail'}
+        default: {$ref: '#/components/responses/CatalogError'}
   /v1/hq/stores/{id}/devices/{device_id}/sync:
     get:
       operationId: getHQDeviceSync
@@ -1506,6 +1521,67 @@ components:
         timezone: {type: string}
         erp: {type: string, enum: [linx_big]}
         interval_seconds: {type: integer, minimum: 60, maximum: 86400}
+    SyncFailure:
+      type: object
+      additionalProperties: false
+      required: [at, track, stage, reason]
+      properties:
+        at: {type: string, format: date-time}
+        track: {type: string, enum: [hot, cold]}
+        stage: {type: string, enum: [ciclo, heartbeat, cold_send, cold_receipt, cold_spool, cold_state, cold_read]}
+        reason: {type: string, pattern: '^(day_still_hot|checksum_mismatch|invalid|canceled|timeout|identity_mismatch|denied|limited|invalid_response|unavailable|local_state|prazo_ciclo|http_[1-5][0-9]{2})$'}
+        day: {type: string, format: date}
+    SyncCycle:
+      type: object
+      additionalProperties: false
+      required: [at, ms, result]
+      properties:
+        at: {type: string, format: date-time}
+        ms: {type: integer, format: int64, minimum: 0, maximum: 9007199254740991}
+        result: {type: string, enum: [a, p, r, f]}
+    SyncDay:
+      type: object
+      additionalProperties: false
+      required: [day, result, rows, at]
+      properties:
+        day: {type: string, format: date}
+        result: {type: string, enum: [applied, empty, failed, pending]}
+        rows: {type: integer, format: int64, minimum: 0, maximum: 9007199254740991}
+        at: {type: string, format: date-time}
+    DeviceBatchDetail:
+      type: object
+      additionalProperties: false
+      required: [id, window_from, window_to, rows, created_at, status, events, events_truncated]
+      properties:
+        id: {type: string, format: uuid}
+        type: {type: string, enum: [delta, repair, initial, history]}
+        day: {type: string, format: date}
+        window_from: {type: string, format: date}
+        window_to: {type: string, format: date}
+        generation: {type: string, format: uuid}
+        part: {type: integer, minimum: 1}
+        parts: {type: integer, minimum: 1}
+        rows: {type: integer, format: int64, minimum: 0}
+        created_at: {type: string, format: date-time}
+        received_at: {type: string, format: date-time}
+        applied_at: {type: string, format: date-time}
+        status: {type: string, enum: [reserved, uploading, raw_received, pending, applied, rejected]}
+        reason: {type: string}
+        events_truncated: {type: boolean}
+        events:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [at, stage, outcome, reason, ms, scope]
+            properties:
+              at: {type: string, format: date-time}
+              stage: {type: string}
+              outcome: {type: string}
+              reason: {type: string}
+              ms: {type: integer, minimum: 0}
+              scope: {type: string, enum: [batch, generation]}
     DeviceSyncState:
       type: string
       enum: [none, pending, no_contact, inspection, late, initial, ok]
@@ -1515,6 +1591,18 @@ components:
         interval_seconds: {type: integer, minimum: 1}
         mode: {type: string, enum: [delta, initial, repair, idle, blocked]}
         cycles: {type: string, pattern: '^[aprf]{0,40}$'}
+        failures:
+          type: array
+          maxItems: 5
+          items: {$ref: '#/components/schemas/SyncFailure'}
+        cycle_log:
+          type: array
+          maxItems: 40
+          items: {$ref: '#/components/schemas/SyncCycle'}
+        history_days:
+          type: array
+          maxItems: 40
+          items: {$ref: '#/components/schemas/SyncDay'}
         last_cycle_at: {type: string, format: date-time}
         last_cycle_ms: {type: integer, format: int64, minimum: 0}
         next_cycle_at: {type: string, format: date-time}

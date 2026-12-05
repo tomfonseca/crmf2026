@@ -94,6 +94,9 @@ func TestUnacceptedBatchNeverAdvancesDataThrough(t *testing.T) {
 			if e != nil || s == nil || s.DataThrough != "" || s.Mode != "blocked" || s.Cycles != "f" {
 				t.Fatalf("unconfirmed %+v %v", s, e)
 			}
+			if len(s.Failures) != 1 || s.Failures[0].Stage != "ciclo" || len(s.CycleLog) != 1 || s.CycleLog[0].Result != "f" {
+				t.Fatalf("missing failure detail %+v", s)
+			}
 			r.Send = send
 			if e = r.Run(t.Context(), true, time.Minute); e != nil {
 				t.Fatal(e)

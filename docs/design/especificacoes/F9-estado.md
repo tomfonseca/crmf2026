@@ -25,15 +25,29 @@
 - Alvo installer produz MSI 0.4.2 x64/x86, não instala.
 
 ## Bloqueios — não declarar F9 integralmente concluída
-- Causa do lote hot órfão de 14:15 NÃO determinada. Leitura de
-  `C:/ProgramData/CRMF.logs` e `C:/ProgramData/CRMF/spool` recusada pelo SO.
-  Não foram alteradas ACLs, serviço, instalação ou evidência para contornar isso.
-  O antigo caminho INSERT-antes-do-arquivo existia antes de `0f6ed03`; o código
-  atual já cria arquivo primeiro e conserva artefato em commit incerto. Isso
-  não prova a causa do incidente posterior nem justifica outro reparo às cegas.
-  Necessário: acesso autorizado de leitura/cópia sanitizada do catálogo e logs
-  do intervalo 14:10–14:20, metadados de arquivos e eventos SCM/Application,
-  além da identificação do binário 0.3.2 efetivamente executado.
+- Atualização: cópias autorizadas em `D:/crmf/medicoes/logs-1415` lidas sem
+  alterar evidência/ACLs/serviço. JSONL confirma ciclo 17:14:55.810Z–17:16:33.259Z,
+  `duration_ms=97448` (97,448 s), acima dos 90 s de preparedCycle. O evento de
+  abandono de lote SEM ARQUIVO é 14:15:11 local (17:15:11Z): antecede o término
+  desse ciclo. Logs sem PID/correlação e eventos SCM fornecidos não demonstram
+  que esse ciclo gerou aquele arquivo ausente; essa atribuição continua aberta.
+- Defeito de cancelamento reproduzido no caminho Begin/Append/Seal/Prepare:
+  prazo entre etapas deixa reading; depois de Seal pode deixar ready sem intent.
+  Regressão ficou vermelha antes da correção (etapas begin/append/seal/prepare).
+  Isso confirma o estado intermediário por prazo, NÃO a ausência física do
+  arquivo do incidente. A correção hot agora usa `StageSyncBatch`: uma página
+  já lida gera arquivo fsync+close e ready/request/inline/intent num único commit
+  SQLite, sob a trava do spool. Deadline/stop só fecham admissão; gravação local
+  admitida usa WithoutCancel e termina. ERP/rede mantêm o contexto original.
+  Falha confirmada desfaz catálogo e remove só o arquivo novo. Commit incerto
+  ou falha real de disco preserva evidência e bloqueia: não há promessa de
+  transação distribuída filesystem/SQLite, nem reparo cego após queda de energia.
+  As APIs diagnósticas de captura parcial mantêm seu contrato conservador;
+  o sincronizador automático não usa mais a sequência fracionada.
+- Testes cobrem deadline em seis fronteiras (incluindo antes/depois do commit),
+  401 linhas/várias páginas, nenhum efeito antes da admissão, visibilidade por
+  outra conexão SQLite, rollback por falha no intent, reabertura e recuperação
+  da mesma chave pending sem avançar checkpoint sem recibo.
 - Autoteste real `CRMF_SERVICE_INTEGRATION=1 go test
   ./internal/agent/privatefs/servicetest -run TestVirtualServicePrivateFiles
   -count=1 -v` falhou explicitamente em ambos os arches: requer administrador
@@ -45,6 +59,12 @@
   captura Mailpit e Trivy 0.76.2 HIGH/CRITICAL da imagem: executados localmente.
   O primeiro test-backend concorrente com build/lint atingiu timeout SCM; a
   repetição sequencial passou. Execução remota do GitHub não foi disparada.
-- Leituras auxiliares: pacotes history/spool/managed/deviceclient/privatefs,
+- Revalidação da correção de prazo: lint/test/build backend, todos os testes
+  Windows 386 (1485 passaram), harnesses portable/sales e integration passaram.
+  Uma execução atingiu o timeout externo de 240 s e outra o limite diagnóstico
+  de 150 s da suíte deltasync; a execução completa com orçamento maior passou.
+  MSI 0.4.2 x64/x86 regenerados sem instalação. Autoteste SCM elevado continua
+  pendente; seu bloqueio acima não foi contornado.
+- Leituras auxiliares: pacotes deltasync/source/history/spool/managed/deviceclient/privatefs,
   serviço e testes vizinhos, scripts tasks/build/release, CI, Caddy/Compose,
   harnesses, README/runbook, glossário e ADR0044; necessárias para compatibilidade.

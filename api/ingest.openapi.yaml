@@ -153,6 +153,7 @@ paths:
       operationId: getDeviceOperationalConfig
       parameters:
         - $ref: '#/components/parameters/ConfigCapabilities'
+        - $ref: '#/components/parameters/HeartbeatCapabilities'
       security: [{deviceBearer: []}]
       description: Isolated negotiated configuration; NOT mounted in published routers. Live device/session binding, PostgreSQL server clock (not ERP time), plan interval including overrides or null when unavailable. Legacy v1 is observation-only; delta-sync-v1 may authorize delta capture under the operator and live eligibility gates. Connectors/commands disabled. No cookies, selectors or body. Digest detects change, not a signature.
       responses:
@@ -167,6 +168,7 @@ paths:
       operationId: observeDeviceHeartbeat
       parameters:
         - $ref: '#/components/parameters/ConfigCapabilities'
+        - $ref: '#/components/parameters/HeartbeatCapabilities'
       security: [{deviceBearer: []}]
       description: Minimal presence/build/arch observation, not full telemetry or installed update health. Database cadence at least60 seconds; available during billing pause with live identity. Single new observation; lost response never authorizes POST replay or enrollment. No commands in v1.
       requestBody:
@@ -417,6 +419,12 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    HeartbeatCapabilities:
+      name: X-CRMF-Heartbeat-Capabilities
+      in: header
+      required: false
+      description: Separate exact heartbeat-sync-v5 opt-in. Only this opt-in permits the server to add heartbeat-sync-v5 to its authenticated X-CRMF-Config-Capabilities response. Without it, advertise v4 only so installed strict agents retain sync and cold capabilities. Old centrals ignore this header; new agents then send v4. Never add the v5 token to the legacy request capability list.
+      schema: {type: string, enum: [heartbeat-sync-v5]}
     ConfigCapabilities:
       name: X-CRMF-Config-Capabilities
       in: header
@@ -571,6 +579,148 @@ components:
       oneOf:
         - {$ref: '#/components/schemas/DeviceHeartbeatV1'}
         - {$ref: '#/components/schemas/DeviceHeartbeatV2'}
+        - {$ref: '#/components/schemas/DeviceHeartbeatV3'}
+        - {$ref: '#/components/schemas/DeviceHeartbeatV4'}
+        - {$ref: '#/components/schemas/DeviceHeartbeatV5'}
+    DeviceHeartbeatV3:
+      type: object
+      additionalProperties: false
+      required: [schema_version, agent_version, arch, telemetry]
+      properties:
+        schema_version: {type: integer, enum: [3]}
+        agent_version: {type: string, minLength: 1, maxLength: 64}
+        arch: {type: string, enum: [amd64, '386']}
+        telemetry: {$ref: '#/components/schemas/DeviceTelemetryV3'}
+    DeviceTelemetryV3:
+      type: object
+      additionalProperties: false
+      required: [windows_version, updater_version, connector_version, erp_version, db_reachable, streams, disk, spool, inventory]
+      properties:
+        inventory: {$ref: '#/components/schemas/InstallationInventory'}
+        windows_version: {type: string, nullable: true, maxLength: 24}
+        updater_version: {type: string, nullable: true, maxLength: 64}
+        connector_version: {nullable: true, enum: [null]}
+        erp_version: {nullable: true, enum: [null]}
+        db_reachable: {nullable: true, enum: [null]}
+        streams: {nullable: true, enum: [null]}
+        disk: {$ref: '#/components/schemas/DeviceDiskUsage'}
+        spool: {$ref: '#/components/schemas/DeviceSpoolUsage'}
+    DeviceHeartbeatV4:
+      type: object
+      additionalProperties: false
+      required: [schema_version, agent_version, arch, telemetry]
+      properties:
+        schema_version: {type: integer, enum: [4]}
+        agent_version: {type: string, minLength: 1, maxLength: 64}
+        arch: {type: string, enum: [amd64, '386']}
+        telemetry: {$ref: '#/components/schemas/DeviceTelemetryV4'}
+    DeviceTelemetryV4:
+      type: object
+      additionalProperties: false
+      required: [windows_version, updater_version, connector_version, erp_version, db_reachable, streams, disk, spool, inventory, sync]
+      properties:
+        inventory: {$ref: '#/components/schemas/InstallationInventory'}
+        sync: {$ref: '#/components/schemas/DeviceSyncTelemetry'}
+        windows_version: {type: string, nullable: true, maxLength: 24}
+        updater_version: {type: string, nullable: true, maxLength: 64}
+        connector_version: {nullable: true, enum: [null]}
+        erp_version: {nullable: true, enum: [null]}
+        db_reachable: {nullable: true, enum: [null]}
+        streams: {nullable: true, enum: [null]}
+        disk: {$ref: '#/components/schemas/DeviceDiskUsage'}
+        spool: {$ref: '#/components/schemas/DeviceSpoolUsage'}
+    DeviceHeartbeatV5:
+      description: Sent only after an authenticated heartbeat-sync-v5 response. Maximum 8192 encoded bytes, including telemetry; sync is at most 3072 bytes. V4 remains accepted at 4096 total and 1024 sync bytes without v5 details.
+      type: object
+      additionalProperties: false
+      required: [schema_version, agent_version, arch, telemetry]
+      properties:
+        schema_version: {type: integer, enum: [5]}
+        agent_version: {type: string, minLength: 1, maxLength: 64}
+        arch: {type: string, enum: [amd64, '386']}
+        telemetry: {$ref: '#/components/schemas/DeviceTelemetryV5'}
+    DeviceTelemetryV5:
+      type: object
+      additionalProperties: false
+      required: [windows_version, updater_version, connector_version, erp_version, db_reachable, streams, disk, spool, inventory, sync]
+      properties:
+        inventory: {$ref: '#/components/schemas/InstallationInventory'}
+        sync: {$ref: '#/components/schemas/DeviceSyncTelemetry'}
+        windows_version: {type: string, nullable: true, maxLength: 24}
+        updater_version: {type: string, nullable: true, maxLength: 64}
+        connector_version: {nullable: true, enum: [null]}
+        erp_version: {nullable: true, enum: [null]}
+        db_reachable: {nullable: true, enum: [null]}
+        streams: {nullable: true, enum: [null]}
+        disk: {$ref: '#/components/schemas/DeviceDiskUsage'}
+        spool: {$ref: '#/components/schemas/DeviceSpoolUsage'}
+    SyncFailure:
+      type: object
+      additionalProperties: false
+      required: [at, track, stage, reason]
+      properties:
+        at: {type: string, format: date-time}
+        track: {type: string, enum: [hot, cold]}
+        stage: {type: string, enum: [ciclo, heartbeat, cold_send, cold_receipt, cold_spool, cold_state, cold_read]}
+        reason: {type: string, pattern: '^(day_still_hot|checksum_mismatch|invalid|canceled|timeout|identity_mismatch|denied|limited|invalid_response|unavailable|local_state|prazo_ciclo|http_[1-5][0-9]{2})$'}
+        day: {type: string, format: date}
+    SyncCycle:
+      type: object
+      additionalProperties: false
+      required: [at, ms, result]
+      properties:
+        at: {type: string, format: date-time}
+        ms: {type: integer, format: int64, minimum: 0, maximum: 9007199254740991}
+        result: {type: string, enum: [a, p, r, f]}
+    SyncDay:
+      type: object
+      additionalProperties: false
+      required: [day, result, rows, at]
+      properties:
+        day: {type: string, format: date}
+        result: {type: string, enum: [applied, empty, failed, pending]}
+        rows: {type: integer, format: int64, minimum: 0, maximum: 9007199254740991}
+        at: {type: string, format: date-time}
+    DeviceSyncTelemetry:
+      description: Bounded operational metadata only. V5 detailed windows retain the newest evidence within 3 KiB; cycle_log aligns with cycles. No free-text errors or ERP payloads.
+      type: object
+      properties:
+        interval_seconds: {type: integer, minimum: 1}
+        mode: {type: string, enum: [delta, initial, repair, idle, blocked]}
+        cycles: {type: string, pattern: '^[aprf]{0,40}$'}
+        failures:
+          type: array
+          maxItems: 5
+          items: {$ref: '#/components/schemas/SyncFailure'}
+        cycle_log:
+          type: array
+          maxItems: 40
+          items: {$ref: '#/components/schemas/SyncCycle'}
+        history_days:
+          type: array
+          maxItems: 40
+          items: {$ref: '#/components/schemas/SyncDay'}
+        last_cycle_at: {type: string, format: date-time}
+        last_cycle_ms: {type: integer, format: int64, minimum: 0}
+        next_cycle_at: {type: string, format: date-time}
+        data_through: {type: string, format: date-time}
+        erp_last_read_at: {type: string, format: date-time}
+        spool_volume: {type: string, pattern: '^[A-Z]:$'}
+        hour_check:
+          type: object
+          additionalProperties: false
+          required: [state, hour]
+          properties:
+            state: {type: string, enum: [ok, repairing, pending]}
+            hour: {type: string, format: date-time}
+        history:
+          type: object
+          additionalProperties: false
+          required: [months_target, months_done, percent]
+          properties:
+            months_target: {type: integer, minimum: 1, maximum: 1200}
+            months_done: {type: integer, minimum: 0}
+            percent: {type: integer, minimum: 0, maximum: 100}
     DeviceHeartbeatV2:
       type: object
       additionalProperties: false

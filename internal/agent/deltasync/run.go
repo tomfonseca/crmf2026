@@ -12,6 +12,7 @@ import (
 	"github.com/crmf/crmf/internal/agent/spool"
 	"github.com/crmf/crmf/internal/batchmeta"
 	"github.com/crmf/crmf/internal/shared/agentcontrol"
+	"github.com/crmf/crmf/internal/shared/deviceclient"
 	"github.com/crmf/crmf/internal/shared/rawsales"
 )
 
@@ -103,6 +104,9 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 		defer cancel()
 		if e := r.Local.SaveSyncTelemetry(saveCtx, summary, outcome); e != nil && err == nil {
 			err = e
+		}
+		if err != nil {
+			_ = r.Local.RecordSyncFailure(saveCtx, agentcontrol.SyncFailure{At: ended.Format(time.RFC3339), Track: "hot", Stage: "ciclo", Reason: deviceclient.FailureReason(err)})
 		}
 	}()
 	deadline := started.Add(interval / 2)
@@ -230,24 +234,7 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 			if !canStart() || ctx.Err() != nil {
 				return false, ctx.Err()
 			}
-			lot, e := r.Local.Begin(ctx, b.Day)
-			if e != nil {
-				return false, e
-			}
-			for start := 0; start < len(b.Rows); start += 200 {
-				if e = lot.Append(ctx, b.Rows[start:min(start+200, len(b.Rows))]); e != nil {
-					_ = lot.Stop()
-					return false, e
-				}
-			}
-			receipt, e := lot.Seal(ctx)
-			if e != nil {
-				return false, e
-			}
-			if receipt.Bytes > MaxInlineBytes {
-				return false, ErrPlan
-			}
-			a := batchmeta.Announcement{Version: 2, Stream: "sales_items", Track: "hot", SHA256: receipt.SHA256, Size: receipt.Bytes, RowCount: receipt.Rows, WindowFrom: b.Day, WindowTo: b.Day, ConnectorVersion: "linxbig-sold-map-v1", Mode: "delta", WatermarkFrom: b.From, WatermarkTo: b.To}
+			a := batchmeta.Announcement{Version: 2, Stream: "sales_items", Track: "hot", ConnectorVersion: "linxbig-sold-map-v1", Mode: "delta", WatermarkFrom: b.From, WatermarkTo: b.To}
 			p := spool.SyncPatch{}
 			if patch.Pass != nil {
 				next := *patch.Pass
@@ -258,9 +245,14 @@ func (r *Runner) Run(ctx context.Context, authorized bool, interval time.Duratio
 			} else if i == len(batches)-1 {
 				p = patch
 			}
-			record, e := r.Local.PrepareSyncInline(ctx, receipt.ID, r.Target, a, p)
+			// The source page is complete. Finish its local file+request+intent
+			// as one unit, even if the service deadline fires inside that write.
+			record, e := r.Local.StageSyncBatch(ctx, b.Day, b.Rows, r.Target, a, p)
 			if e != nil {
 				return false, e
+			}
+			if e = ctx.Err(); e != nil {
+				return false, e // Pending receipt resumes with the same key next cycle.
 			}
 			sent++
 			record, e = r.Send(ctx, record.LocalID)

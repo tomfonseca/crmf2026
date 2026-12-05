@@ -53,16 +53,17 @@ func validRow(r Row) bool {
 }
 
 type Store struct {
-	mu        sync.Mutex
-	root      string
-	db        *sql.DB
-	lease     *os.File
-	store     int32
-	closed    bool
-	schema    int
-	active    *Lot
-	uncertain bool
-	newFile   func(string) (*os.File, error) // creation seam; defaults to privatefs.NewFile
+	mu            sync.Mutex
+	root          string
+	db            *sql.DB
+	lease         *os.File
+	store         int32
+	closed        bool
+	schema        int
+	active        *Lot
+	uncertain     bool
+	newFile       func(string) (*os.File, error) // creation seam; defaults to privatefs.NewFile
+	syncBatchStep func(string)                   // deterministic local-write cancellation/crash test seam
 }
 type Receipt struct {
 	ID        string `json:"local_id"`

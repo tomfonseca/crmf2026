@@ -76,7 +76,14 @@ func (o *ObservationSession) fresh(ctx context.Context) (agentcontrol.Config, er
 // expired/denied GET may cause ONE fresh original-key proof plus another safe
 // GET; unknown network errors do not. Expiry planning uses only server-reported
 // remaining duration, not the Windows wall clock. No heartbeat POST is repeated.
-func (o *ObservationSession) Observe(ctx context.Context, h agentcontrol.Heartbeat) (agentcontrol.Config, error) {
+func (o *ObservationSession) Observe(ctx context.Context, h agentcontrol.Heartbeat) (result agentcontrol.Config, err error) {
+	defer func() {
+		if err != nil {
+			o.owner.mu.Lock()
+			defer o.owner.mu.Unlock()
+			o.owner.recordPresenceFailure(ctx, err)
+		}
+	}()
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	var zero agentcontrol.Config
@@ -92,7 +99,7 @@ func (o *ObservationSession) Observe(ctx context.Context, h agentcontrol.Heartbe
 	}
 	if h.Schema >= 2 {
 		o.owner.mu.Lock()
-		o.owner.sampleHeartbeat(ctx, &h, o.api.HeartbeatSync(), o.interval)
+		o.owner.sampleHeartbeat(ctx, &h, o.api.HeartbeatSync() || o.api.HeartbeatSyncV5(), o.interval, o.api.HeartbeatSyncV5())
 		o.owner.mu.Unlock()
 	}
 	if ctx.Err() != nil {
@@ -176,7 +183,7 @@ func (o *ObservationSession) QueueOnce(ctx context.Context) (err error) {
 	ran := false
 	defer func() {
 		if err != nil && !ran {
-			o.owner.recordCycleFailure(context.WithoutCancel(ctx), started, o.interval)
+			o.owner.recordCycleFailure(context.WithoutCancel(ctx), started, o.interval, err)
 		}
 	}()
 	if o.closed || o.life.Err() != nil || ctx.Err() != nil {

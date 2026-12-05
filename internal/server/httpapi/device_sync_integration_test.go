@@ -66,7 +66,7 @@ func TestDeviceAdministrationSyncOverviewAndRevoked(t *testing.T) {
 	plan := uuid.New()
 	t.Cleanup(func() {
 		cleanDeviceSourceBindings(t, f)
-		for _, sql := range []string{"DELETE FROM core.raw_reception_events WHERE tenant_id=$1", "DELETE FROM core.raw_receptions WHERE tenant_id=$1", "DELETE FROM core.device_observations WHERE device_id IN(SELECT id FROM core.devices WHERE tenant_id=$1)", "DELETE FROM core.devices WHERE tenant_id=$1", "DELETE FROM core.device_enrollments WHERE tenant_id=$1", "DELETE FROM core.pairing_codes WHERE store_id IN(SELECT id FROM core.stores WHERE tenant_id=$1)", "DELETE FROM core.subscriptions WHERE tenant_id=$1"} {
+		for _, sql := range []string{"DELETE FROM core.cold_reception_events WHERE device_id IN(SELECT id FROM core.devices WHERE tenant_id=$1)", "DELETE FROM core.cold_parts WHERE device_id IN(SELECT id FROM core.devices WHERE tenant_id=$1)", "DELETE FROM core.cold_generations WHERE tenant_id=$1", "DELETE FROM core.raw_reception_events WHERE tenant_id=$1", "DELETE FROM core.raw_receptions WHERE tenant_id=$1", "DELETE FROM core.device_observations WHERE device_id IN(SELECT id FROM core.devices WHERE tenant_id=$1)", "DELETE FROM core.devices WHERE tenant_id=$1", "DELETE FROM core.device_enrollments WHERE tenant_id=$1", "DELETE FROM core.pairing_codes WHERE store_id IN(SELECT id FROM core.stores WHERE tenant_id=$1)", "DELETE FROM core.subscriptions WHERE tenant_id=$1"} {
 			exec(sql, f.tenant)
 		}
 		exec("DELETE FROM core.stores WHERE tenant_id=$1 AND id<>$2", f.tenant, f.store)
@@ -213,4 +213,5 @@ func TestDeviceAdministrationSyncOverviewAndRevoked(t *testing.T) {
 	if r, _ := f.request(t, "GET", "/v1/hq/stores/"+stores[9].String()+"/devices/"+devices[6].String()+"/sync", nil, false); r.StatusCode != 404 {
 		t.Fatal("cross-store detail")
 	}
+	checkDeviceBatchDetail(t, f, stores[2], devices[2], reception)
 }

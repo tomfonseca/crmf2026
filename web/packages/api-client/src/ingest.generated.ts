@@ -503,7 +503,140 @@ export interface components {
             /** @enum {boolean} */
             deletion_authorized: false;
         };
-        DeviceHeartbeat: components["schemas"]["DeviceHeartbeatV1"] | components["schemas"]["DeviceHeartbeatV2"];
+        DeviceHeartbeat: components["schemas"]["DeviceHeartbeatV1"] | components["schemas"]["DeviceHeartbeatV2"] | components["schemas"]["DeviceHeartbeatV3"] | components["schemas"]["DeviceHeartbeatV4"] | components["schemas"]["DeviceHeartbeatV5"];
+        DeviceHeartbeatV3: {
+            /** @enum {integer} */
+            schema_version: 3;
+            agent_version: string;
+            /** @enum {string} */
+            arch: "amd64" | "386";
+            telemetry: components["schemas"]["DeviceTelemetryV3"];
+        };
+        DeviceTelemetryV3: {
+            inventory: components["schemas"]["InstallationInventory"];
+            windows_version: string | null;
+            updater_version: string | null;
+            /** @enum {unknown|null} */
+            connector_version: null;
+            /** @enum {unknown|null} */
+            erp_version: null;
+            /** @enum {unknown|null} */
+            db_reachable: null;
+            /** @enum {unknown|null} */
+            streams: null;
+            disk: components["schemas"]["DeviceDiskUsage"];
+            spool: components["schemas"]["DeviceSpoolUsage"];
+        };
+        DeviceHeartbeatV4: {
+            /** @enum {integer} */
+            schema_version: 4;
+            agent_version: string;
+            /** @enum {string} */
+            arch: "amd64" | "386";
+            telemetry: components["schemas"]["DeviceTelemetryV4"];
+        };
+        DeviceTelemetryV4: {
+            inventory: components["schemas"]["InstallationInventory"];
+            sync: components["schemas"]["DeviceSyncTelemetry"];
+            windows_version: string | null;
+            updater_version: string | null;
+            /** @enum {unknown|null} */
+            connector_version: null;
+            /** @enum {unknown|null} */
+            erp_version: null;
+            /** @enum {unknown|null} */
+            db_reachable: null;
+            /** @enum {unknown|null} */
+            streams: null;
+            disk: components["schemas"]["DeviceDiskUsage"];
+            spool: components["schemas"]["DeviceSpoolUsage"];
+        };
+        /** @description Sent only after an authenticated heartbeat-sync-v5 response. Maximum 8192 encoded bytes, including telemetry; sync is at most 3072 bytes. V4 remains accepted at 4096 total and 1024 sync bytes without v5 details. */
+        DeviceHeartbeatV5: {
+            /** @enum {integer} */
+            schema_version: 5;
+            agent_version: string;
+            /** @enum {string} */
+            arch: "amd64" | "386";
+            telemetry: components["schemas"]["DeviceTelemetryV5"];
+        };
+        DeviceTelemetryV5: {
+            inventory: components["schemas"]["InstallationInventory"];
+            sync: components["schemas"]["DeviceSyncTelemetry"];
+            windows_version: string | null;
+            updater_version: string | null;
+            /** @enum {unknown|null} */
+            connector_version: null;
+            /** @enum {unknown|null} */
+            erp_version: null;
+            /** @enum {unknown|null} */
+            db_reachable: null;
+            /** @enum {unknown|null} */
+            streams: null;
+            disk: components["schemas"]["DeviceDiskUsage"];
+            spool: components["schemas"]["DeviceSpoolUsage"];
+        };
+        SyncFailure: {
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            track: "hot" | "cold";
+            /** @enum {string} */
+            stage: "ciclo" | "heartbeat" | "cold_send" | "cold_receipt" | "cold_spool" | "cold_state" | "cold_read";
+            reason: string;
+            /** Format: date */
+            day?: string;
+        };
+        SyncCycle: {
+            /** Format: date-time */
+            at: string;
+            /** Format: int64 */
+            ms: number;
+            /** @enum {string} */
+            result: "a" | "p" | "r" | "f";
+        };
+        SyncDay: {
+            /** Format: date */
+            day: string;
+            /** @enum {string} */
+            result: "applied" | "empty" | "failed" | "pending";
+            /** Format: int64 */
+            rows: number;
+            /** Format: date-time */
+            at: string;
+        };
+        /** @description Bounded operational metadata only. V5 detailed windows retain the newest evidence within 3 KiB; cycle_log aligns with cycles. No free-text errors or ERP payloads. */
+        DeviceSyncTelemetry: {
+            interval_seconds?: number;
+            /** @enum {string} */
+            mode?: "delta" | "initial" | "repair" | "idle" | "blocked";
+            cycles?: string;
+            failures?: components["schemas"]["SyncFailure"][];
+            cycle_log?: components["schemas"]["SyncCycle"][];
+            history_days?: components["schemas"]["SyncDay"][];
+            /** Format: date-time */
+            last_cycle_at?: string;
+            /** Format: int64 */
+            last_cycle_ms?: number;
+            /** Format: date-time */
+            next_cycle_at?: string;
+            /** Format: date-time */
+            data_through?: string;
+            /** Format: date-time */
+            erp_last_read_at?: string;
+            spool_volume?: string;
+            hour_check?: {
+                /** @enum {string} */
+                state: "ok" | "repairing" | "pending";
+                /** Format: date-time */
+                hour: string;
+            };
+            history?: {
+                months_target: number;
+                months_done: number;
+                percent: number;
+            };
+        };
         DeviceHeartbeatV2: {
             /** @enum {integer} */
             schema_version: 2;
@@ -796,6 +929,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Separate exact heartbeat-sync-v5 opt-in. Only this opt-in permits the server to add heartbeat-sync-v5 to its authenticated X-CRMF-Config-Capabilities response. Without it, advertise v4 only so installed strict agents retain sync and cold capabilities. Old centrals ignore this header; new agents then send v4. Never add the v5 token to the legacy request capability list. */
+        HeartbeatCapabilities: "heartbeat-sync-v5";
         /** @description Per-request negotiation: one comma-separated list of distinct known tokens effective-policy-v1 and delta-sync-v1 (optional spaces/tabs around tokens). Unknown, empty or duplicate tokens and repeated headers receive legacy v1 fields/digest. Either token opts into history_from/realtime. Only delta-sync-v1 can receive capture_authorized=true, gated by CRMF_DELTA_SYNC_ENABLED=1, live eligible subscription, paired positive source_store and tenant schema >=4. Never persisted; supported on config GET and heartbeat POST without changing heartbeat schemas. */
         ConfigCapabilities: string;
         RawID: string;
@@ -1015,6 +1150,8 @@ export interface operations {
             header?: {
                 /** @description Per-request negotiation: one comma-separated list of distinct known tokens effective-policy-v1 and delta-sync-v1 (optional spaces/tabs around tokens). Unknown, empty or duplicate tokens and repeated headers receive legacy v1 fields/digest. Either token opts into history_from/realtime. Only delta-sync-v1 can receive capture_authorized=true, gated by CRMF_DELTA_SYNC_ENABLED=1, live eligible subscription, paired positive source_store and tenant schema >=4. Never persisted; supported on config GET and heartbeat POST without changing heartbeat schemas. */
                 "X-CRMF-Config-Capabilities"?: components["parameters"]["ConfigCapabilities"];
+                /** @description Separate exact heartbeat-sync-v5 opt-in. Only this opt-in permits the server to add heartbeat-sync-v5 to its authenticated X-CRMF-Config-Capabilities response. Without it, advertise v4 only so installed strict agents retain sync and cold capabilities. Old centrals ignore this header; new agents then send v4. Never add the v5 token to the legacy request capability list. */
+                "X-CRMF-Heartbeat-Capabilities"?: components["parameters"]["HeartbeatCapabilities"];
             };
             path?: never;
             cookie?: never;
@@ -1039,6 +1176,8 @@ export interface operations {
             header?: {
                 /** @description Per-request negotiation: one comma-separated list of distinct known tokens effective-policy-v1 and delta-sync-v1 (optional spaces/tabs around tokens). Unknown, empty or duplicate tokens and repeated headers receive legacy v1 fields/digest. Either token opts into history_from/realtime. Only delta-sync-v1 can receive capture_authorized=true, gated by CRMF_DELTA_SYNC_ENABLED=1, live eligible subscription, paired positive source_store and tenant schema >=4. Never persisted; supported on config GET and heartbeat POST without changing heartbeat schemas. */
                 "X-CRMF-Config-Capabilities"?: components["parameters"]["ConfigCapabilities"];
+                /** @description Separate exact heartbeat-sync-v5 opt-in. Only this opt-in permits the server to add heartbeat-sync-v5 to its authenticated X-CRMF-Config-Capabilities response. Without it, advertise v4 only so installed strict agents retain sync and cold capabilities. Old centrals ignore this header; new agents then send v4. Never add the v5 token to the legacy request capability list. */
+                "X-CRMF-Heartbeat-Capabilities"?: components["parameters"]["HeartbeatCapabilities"];
             };
             path?: never;
             cookie?: never;
