@@ -1,6 +1,6 @@
 # F10C — QG: falhas e detalhe do lote
 
-- Base: `2495d7e` (main com F10AB); ramo `sync/f10c-qg`, worktree própria; sem push.
+- Base original: `2495d7e` (F10AB); ramo `sync/f10c-qg` rebaseado sobre `a8cfa78` (main), worktree própria; sem push.
 - `DeviceSyncTracks`: duas faixas, legenda única, dicas por mouse/foco/toque, resumo do histórico e compatibilidade com telemetria legada.
 - `DeviceBatchPanel`: painel lateral desktop / diálogo de tela cheia mobile, Escape, foco restaurado, carregamento, erros e nova consulta.
 - Cliente tipado: detalhe restrito a loja/dispositivo/lote, sessão, abort/timeout, limites e validação da resposta.
@@ -13,7 +13,8 @@
 - Campos operacionais anteriores preservados em seção expansível; hardware e origem permanecem abaixo da sincronização.
 - Evidência local: `D:/Dev/casa/crmf/.tools/design/fidelidade/f10c/`, capturas 1440/390 e `comparacao-092` até `comparacao-107` lado a lado com D2; fora do Git.
 - Comparação visual: faixas/cores, barra, legenda e formatos de painel conferidos; não é equivalência pixel a pixel (dados sintéticos e limitações acima).
-- Web: `pnpm --dir web lint`, `typecheck`, `test --maxWorkers=1 --pool=threads`, `build`, `test:e2e` — aprovados; 287 testes e 65 E2E Chromium (revalidados após a revisão); 16 comparações refeitas.
+- Web após rebase: `pnpm --dir web lint`, `typecheck`, `test --maxWorkers=1 --pool=threads`, `build`, `test:e2e` — aprovados; 289 testes e 65 E2E Chromium. `CI=true pnpm --dir web exec playwright test devices.spec.ts --repeat-each=20`: 40/40 (1440 e 360). 16 comparações visuais da revisão preservadas.
+- Busca: o ramo condicional de erro desmontava também os filtros. Controles agora independem do resultado/refetch; regressão reproduzida na versão anterior e corrigida, com identidade DOM/foco/valor preservados durante erro, polling e recuperação, sem mostrar resultados obsoletos.
 - Backend: `python scripts/tasks.py lint-backend` e `test-backend` aprovados na entrega inicial; revisão restrita à web, sem alteração backend/OpenAPI/SQL.
 - Leituras extras: componentes/clientes/testes/CSS vizinhos, tipos gerados, contrato de telemetria/spool/recepção e consulta SQL de eventos para distinguir eventos do lote e da geração.
 - Sem ERP real, migração, deploy ou push.
