@@ -158,6 +158,20 @@ function Workspace({
   const sourceToday =
     raw?.store_options.find((s) => s.id === store)?.today ??
     raw?.store_options[0]?.today;
+  // Keep the last known policy while a different month or store is loading.
+  // No report values are reused or persisted by the filters.
+  const [knownHistoryFrom, setKnownHistoryFrom] = useState<string>();
+  const historyFrom = query.data?.history_from;
+  useEffect(() => {
+    if (historyFrom) setKnownHistoryFrom(historyFrom);
+  }, [historyFrom]);
+  const minimumDate = historyFrom ?? knownHistoryFrom ?? "2000-01-01";
+  const minimumYear = Number(minimumDate.slice(0, 4));
+  const minimumMonth = Number(minimumDate.slice(5, 7));
+  const currentYear = Math.max(
+    year,
+    Number((sourceToday ?? civilTodayUTC()).slice(0, 4)),
+  );
   const sourcePeriod = sourceToday;
   const needsDefaultZone =
     !periodTouched.current &&
@@ -255,6 +269,12 @@ function Workspace({
   function apply(next: { from: string; to: string }) {
     if (!validRange(next.from, next.to)) {
       setFilterError("Informe datas válidas, em ordem, com até 366 dias.");
+      return;
+    }
+    if (next.from < minimumDate) {
+      setFilterError(
+        `O histórico do plano começa em ${minimumDate.split("-").reverse().join("/")}.`,
+      );
       return;
     }
     periodTouched.current = true;
@@ -535,7 +555,11 @@ function Workspace({
                   }
                 >
                   {Array.from({ length: 12 }, (_, i) => (
-                    <option key={i} value={i + 1}>
+                    <option
+                      key={i}
+                      value={i + 1}
+                      disabled={year === minimumYear && i + 1 < minimumMonth}
+                    >
                       {new Date(Date.UTC(2000, i, 1)).toLocaleDateString(
                         "pt-BR",
                         { month: "long", timeZone: "UTC" },
@@ -549,18 +573,21 @@ function Workspace({
                 <select
                   id="live-year"
                   value={year}
-                  onChange={(e) =>
-                    apply(monthRange(Number(e.target.value), month))
-                  }
+                  onChange={(e) => {
+                    const nextYear = Number(e.target.value);
+                    apply(
+                      monthRange(
+                        nextYear,
+                        nextYear === minimumYear
+                          ? Math.max(month, minimumMonth)
+                          : month,
+                      ),
+                    );
+                  }}
                 >
                   {Array.from(
-                    {
-                      length:
-                        Number((sourceToday ?? civilTodayUTC()).slice(0, 4)) -
-                        1999,
-                    },
-                    (_, i) =>
-                      Number((sourceToday ?? civilTodayUTC()).slice(0, 4)) - i,
+                    { length: currentYear - minimumYear + 1 },
+                    (_, i) => currentYear - i,
                   ).map((y) => (
                     <option key={y}>{y}</option>
                   ))}
@@ -585,7 +612,7 @@ function Workspace({
                   Data inicial
                   <input
                     type="date"
-                    min="2000-01-01"
+                    min={minimumDate}
                     max="2100-12-31"
                     required
                     value={draft.from}
@@ -598,7 +625,7 @@ function Workspace({
                   Data final
                   <input
                     type="date"
-                    min="2000-01-01"
+                    min={minimumDate}
                     max="2100-12-31"
                     required
                     value={draft.to}
@@ -662,7 +689,8 @@ function Workspace({
               </p>
               <p className="muted small">
                 Período solicitado: {range.from} a {range.to}. Recorte por loja
-                respeita fuso e histórico contratado.
+                respeita o calendário da loja e o início do histórico contratado
+                em São Paulo.
               </p>
               {path === "/meu-desempenho" ? (
                 <LivePerformance

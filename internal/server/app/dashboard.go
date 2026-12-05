@@ -82,6 +82,7 @@ type DashStoreOption struct {
 	Today    string    `json:"today"`
 }
 type DashReport struct {
+	HistoryFrom               string            `json:"history_from,omitempty"`
 	PersonalUnavailableReason string            `json:"personal_unavailable_reason,omitempty"`
 	PreviousMetrics           *DashMetrics      `json:"previous_metrics,omitempty"`
 	NetChange                 *string           `json:"net_change,omitempty"`
@@ -108,11 +109,6 @@ func ParseDashboardDates(from, to string) (time.Time, time.Time, error) {
 		return time.Time{}, time.Time{}, ErrDashboardFilter
 	}
 	return f, t, nil
-}
-func historyStart(now time.Time, months int) string {
-	first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location()).AddDate(0, -months, 0)
-	day := min(now.Day(), time.Date(first.Year(), first.Month()+1, 0, 0, 0, 0, 0, first.Location()).Day())
-	return time.Date(first.Year(), first.Month(), day, 0, 0, 0, 0, first.Location()).Format("2006-01-02")
 }
 func (d *Dashboard) Read(ctx context.Context, from, to string, selected uuid.UUID) (DashReport, error) {
 	scope, ok := auth.Principal(ctx)
@@ -151,7 +147,12 @@ func (d *Dashboard) Read(ctx context.Context, from, to string, selected uuid.UUI
 	if len(rows) > 100 {
 		return DashReport{}, ErrPlanUnavailable
 	}
-	report := DashReport{MetricBasis: "store", PersonalUnavailableReason: "Vendedor ainda não vem do ERP", ExportAllowed: limits.RequireModule("export") == nil, UserID: scope.UserID(), From: from, To: to, ProjectionStatus: "unvalidated", Stores: []DashStore{}, StoreOptions: []DashStoreOption{}}
+	now := time.Now()
+	history, err := historyFrom(now, limits.HistoryMonths())
+	if err != nil {
+		return DashReport{}, ErrPlanUnavailable
+	}
+	report := DashReport{HistoryFrom: history, MetricBasis: "store", PersonalUnavailableReason: "Vendedor ainda não vem do ERP", ExportAllowed: limits.RequireModule("export") == nil, UserID: scope.UserID(), From: from, To: to, ProjectionStatus: "unvalidated", Stores: []DashStore{}, StoreOptions: []DashStoreOption{}}
 	previousStores := []DashStore{}
 	compareMonth := from[:7] == to[:7]
 	for _, r := range rows {
@@ -163,13 +164,12 @@ func (d *Dashboard) Read(ctx context.Context, from, to string, selected uuid.UUI
 		if e != nil || r.Timezone == "" || r.Timezone == "Local" {
 			return DashReport{}, ErrPlanUnavailable
 		}
-		now := time.Now().In(loc)
-		report.StoreOptions = append(report.StoreOptions, DashStoreOption{ID: id, Name: r.Name, Timezone: r.Timezone, Today: now.Format("2006-01-02")})
+		today := now.In(loc).Format(time.DateOnly)
+		report.StoreOptions = append(report.StoreOptions, DashStoreOption{ID: id, Name: r.Name, Timezone: r.Timezone, Today: today})
 		if selected != uuid.Nil && id != selected {
 			continue
 		}
-		history := historyStart(now, limits.HistoryMonths())
-		item := DashStore{Today: now.Format("2006-01-02"), ID: id, Name: r.Name, Timezone: r.Timezone, From: max(from, history), To: min(to, now.Format("2006-01-02")), Status: "not_received", DashSnapshot: DashSnapshot{Days: []DashDay{}, Groups: []DashGroup{}, Targets: []DashTarget{}, GroupTargets: []DashTarget{}}}
+		item := DashStore{Today: today, ID: id, Name: r.Name, Timezone: r.Timezone, From: max(from, history), To: min(to, today), Status: "not_received", DashSnapshot: DashSnapshot{Days: []DashDay{}, Groups: []DashGroup{}, Targets: []DashTarget{}, GroupTargets: []DashTarget{}}}
 		if item.From <= item.To {
 			item.Days, e = ReadStorePeriod(ctx, pool, id, item.From, item.To)
 			if e != nil {

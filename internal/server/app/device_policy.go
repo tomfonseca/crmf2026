@@ -90,18 +90,6 @@ func DeviceDeltaCaptureAuthorized(ctx context.Context, tx pgx.Tx, tenant, store,
 	return allowed, nil
 }
 
-func historyFrom(now time.Time, months int) (string, error) {
-	// app embeds time/tzdata, so Windows hosts do not need a zoneinfo install.
-	zone, e := time.LoadLocation("America/Sao_Paulo")
-	if e != nil {
-		return "", e
-	}
-	local := now.In(zone)
-	// Normalize to day one BEFORE subtracting months: Go's AddDate on the
-	// 29th/30th/31st can otherwise overflow into the wrong resulting month.
-	return time.Date(local.Year(), local.Month()-time.Month(months), 1, 0, 0, 0, 0, zone).Format(time.DateOnly), nil
-}
-
 func deviceLimits(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (*Limits, error) {
 	if tx == nil || tenant == uuid.Nil {
 		return nil, ErrPlanUnavailable

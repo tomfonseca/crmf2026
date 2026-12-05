@@ -964,6 +964,8 @@ export interface components {
             today: string;
         };
         DashReport: {
+            /** @description Inclusive plan history boundary, calculated in America/Sao_Paulo. */
+            history_from?: string;
             personal_unavailable_reason?: string;
             previous_metrics?: components["schemas"]["DashMetrics"];
             net_change?: string | null;

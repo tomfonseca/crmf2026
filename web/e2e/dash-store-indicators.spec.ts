@@ -29,8 +29,9 @@ test("received store data feed the native cards, annual series and period filter
       url.searchParams.get("store") ?? undefined,
     );
     report.metric_basis = "store";
+    report.history_from = "2026-06-01";
     for (const s of [...report.store_options, ...report.stores])
-      s.today = "2026-12-04";
+      s.today = "2026-12-05";
     report.metrics.status = "partial";
     const amounts = {
       status: "partial" as const,
@@ -54,6 +55,13 @@ test("received store data feed the native cards, annual series and period filter
   ).toBeVisible();
   const month = page.getByRole("combobox", { name: "Mês", exact: true });
   await expect(month).toHaveValue("12");
+  await expect(month.getByRole("option", { name: "maio" })).toBeDisabled();
+  await expect(month.getByRole("option", { name: "junho" })).toBeEnabled();
+  await expect(
+    page
+      .getByRole("combobox", { name: "Ano", exact: true })
+      .getByRole("option"),
+  ).toHaveText(["2026"]);
   await month.selectOption("9");
   const card = (name: string) =>
     page
@@ -100,10 +108,19 @@ test("received store data feed the native cards, annual series and period filter
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page
     .getByRole("combobox", { name: "Mês", exact: true })
-    .selectOption("5");
+    .selectOption("6");
   await expect(card("Venda líquida")).toHaveText("Indisponível");
   await expect(
     page.getByText(/Não há totais disponíveis neste período/),
   ).toBeVisible();
+  await page.goto(base + "/minhas-metas");
+  await expect(page.getByLabel("Data inicial")).toHaveAttribute(
+    "min",
+    "2026-06-01",
+  );
+  await expect(page.getByLabel("Data final")).toHaveAttribute(
+    "min",
+    "2026-06-01",
+  );
   expect(errors).toEqual([]);
 });

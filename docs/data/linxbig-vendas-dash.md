@@ -28,8 +28,11 @@ homologa devoluções, CMV, vendedor nem metas pessoais.
 ## Cobertura e comparação
 
 O relatório usa `agg_store_day` por loja autorizada no intervalo solicitado,
-limitado pelo histórico do plano e pelo dia atual no fuso da loja. Há três
-estados diários: `complete` com cobertura completa em `store_day_coverage`,
+limitado pelo histórico do plano e pelo dia atual no fuso da loja. O início
+do histórico (`history_from`) é o dia 1 do mês corrente menos os meses do
+plano, no fuso America/Sao_Paulo. Em 05/12, por exemplo, seis meses começam
+em 01/06. O mesmo limite é usado pelo agente, pelo progresso no QG e pelos
+filtros do Dash. Há três estados diários: `complete` com cobertura completa em `store_day_coverage`,
 `partial` com agregado mas sem cobertura completa, `none` sem agregado nem
 cobertura completa. Cold pode comprovar um dia vazio sem criar agregado; a
 cobertura fica `complete` e os valores continuam `null`. Sem agregado nunca

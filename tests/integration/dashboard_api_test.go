@@ -158,6 +158,7 @@ func assertDashboardService(t *testing.T, ctx context.Context, admin *pgx.Conn, 
 		t.Fatal("schema isolation", err)
 	}
 	assertStoreHistory(t, ctx, aCtx, d, pa, aStore, stamp, day)
+	assertFullMonthHistoryBoundary(t, ctx, aCtx, d, core, pa, aID, aStore, stamp)
 	// A role without an ERP seller link sees the same store totals, not another seller.
 	exec("UPDATE auth.user_grants SET role='store_manager',seller_code=NULL WHERE user_id=$1", scope.UserID())
 	if _, err = sessions.Authenticate(ctx, token, auth.Tenant); err == nil {
@@ -189,6 +190,39 @@ func assertDashboardService(t *testing.T, ctx context.Context, admin *pgx.Conn, 
 	// The read transaction must not silently turn an underlying database error into [].
 	if _, err = pa.Exec(ctx, "ALTER TABLE store_day_coverage RENAME TO unavailable_coverage"); err == nil {
 		t.Fatal("restricted role unexpectedly changed schema")
+	}
+}
+
+func assertFullMonthHistoryBoundary(t *testing.T, ctx, authCtx context.Context, d *app.Dashboard, core, tenant *pgxpool.Pool, tenantID, storeID uuid.UUID, stamp time.Time) {
+	t.Helper()
+	tx, err := core.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	policy, err := app.DevicePolicy(ctx, tx, tenantID)
+	if err != nil || policy == nil {
+		t.Fatal("agent plan policy", err)
+	}
+	first, err := time.Parse(time.DateOnly, policy.HistoryFrom)
+	if err != nil || first.Day() != 1 {
+		t.Fatal("agent policy did not start on day one", policy.HistoryFrom, err)
+	}
+	before := first.AddDate(0, 0, -1).Format(time.DateOnly)
+	_, err = tenant.Exec(ctx, `INSERT INTO agg_store_day(store_id,business_date,gross_amount,discount_amount,net_amount,quantity,coupons,data_as_of)
+VALUES ($1,$2::date,99,0,99,1,1,$4),($1,$3::date,5,0,5,1,1,$4)`, storeID, before, policy.HistoryFrom, stamp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := d.Read(authCtx, before, first.AddDate(0, 1, -1).Format(time.DateOnly), storeID)
+	if err != nil || len(r.Stores) != 1 {
+		t.Fatal("Dash boundary", err)
+	}
+	s := r.Stores[0]
+	if r.HistoryFrom != policy.HistoryFrom || s.From != r.HistoryFrom ||
+		len(s.Days) != first.AddDate(0, 1, -1).Day() || s.Days[0].Date != s.From ||
+		r.Metrics.Net == nil || *r.Metrics.Net != "5.0000" {
+		t.Fatalf("Dash did not read the same full month as the agent: %q, %q, %d days, net %v", r.HistoryFrom, s.From, len(s.Days), r.Metrics.Net)
 	}
 }
 

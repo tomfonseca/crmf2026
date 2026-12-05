@@ -72,6 +72,8 @@ function validReport(v: unknown): v is DashReport {
     !uuidPattern.test(v.user_id) ||
     !calendarDate(v.from) ||
     !calendarDate(v.to) ||
+    (v.history_from !== undefined &&
+      (!calendarDate(v.history_from) || !v.history_from.endsWith("-01"))) ||
     (v.metric_basis !== undefined && v.metric_basis !== "store") ||
     (v.personal_unavailable_reason !== undefined &&
       typeof v.personal_unavailable_reason !== "string") ||

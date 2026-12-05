@@ -233,7 +233,8 @@ export function PlanFields({
             <span>meses</span>
           </div>
           <small id="plan-history-help">
-            Período máximo consultável no Dash.
+            Meses inteiros anteriores ao mês atual, a partir do dia 1 no fuso de
+            São Paulo.
           </small>
         </div>
       </Card>
