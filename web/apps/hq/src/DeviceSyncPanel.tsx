@@ -1,23 +1,45 @@
-import type { DeviceSync } from "./device-sync-client";
+import { useState } from "react";
+import type { DeviceSync, DeviceSyncClient } from "./device-sync-client";
+import { DeviceSyncTracks, type FailureSelection } from "./DeviceSyncTracks";
+import { DeviceBatchPanel } from "./DeviceBatchPanel";
+import "./device-sync.css";
 import { duration } from "./device-sync-client";
 import { NetworkCard } from "./NetworkPresentation";
 import { dateTime } from "./DeviceSetupPanel";
+import { batchClock, batchPeriod, batchSummary } from "./device-sync-details";
 
-const cycleLabels: Record<string, string> = {
-  a: "Sem novidades",
-  p: "Lote aplicado",
-  r: "Atrasado ou repetido",
-  f: "Falhou",
-};
 export function DeviceSyncPanel({
   data,
   timezone,
+  client,
+  store = "",
+  device = "",
+  onExpired = () => {},
 }: {
   data: DeviceSync;
   timezone: string;
+  client?: DeviceSyncClient;
+  store?: string;
+  device?: string;
+  onExpired?: () => void;
 }) {
+  const [selection, setSelection] = useState<
+    { batch: string } | FailureSelection
+  >();
   return (
-    <div className="device-column">
+    <div className="device-column device-sync-column">
+      {selection && (
+        <DeviceBatchPanel
+          key={"batch" in selection ? selection.batch : selection.title}
+          selection={selection}
+          client={client}
+          store={store}
+          device={device}
+          timezone={timezone}
+          onClose={() => setSelection(undefined)}
+          onExpired={onExpired}
+        />
+      )}
       <NetworkCard
         title="Sincronização"
         subtitle={data.revoked_at ? undefined : "Atualiza sozinho a cada 15 s"}
@@ -28,87 +50,72 @@ export function DeviceSyncPanel({
           </span>
         }
       >
-        <dl className="device-sync-values">
-          <div>
-            <dt>Intervalo efetivo</dt>
-            <dd>{duration(data.interval_seconds)}</dd>
-          </div>
-          <div>
-            <dt>Último ciclo</dt>
-            <dd>
-              {dateTime(data.last_cycle_at, timezone)}
-              {data.last_cycle_ms !== undefined &&
-                ` · ${data.last_cycle_ms / 1000} s`}
-            </dd>
-          </div>
-          <div>
-            <dt>Próximo ciclo</dt>
-            <dd>
-              {data.revoked_at ? "—" : dateTime(data.next_cycle_at, timezone)}
-            </dd>
-          </div>
-          <div>
-            <dt>Idade dos dados</dt>
-            <dd>{duration(data.data_age_seconds)}</dd>
-          </div>
-          <div>
-            <dt>Modo</dt>
-            <dd>
-              {data.mode
-                ? {
-                    delta: "Incremental",
-                    initial: "Carga inicial",
-                    repair: "Reparo",
-                    idle: "Em espera",
-                    blocked: "Bloqueado",
-                  }[data.mode]
-                : "—"}
-            </dd>
-          </div>
-          <div>
-            <dt>Conferência por hora</dt>
-            <dd>
-              {data.hour_check
-                ? `${{ ok: "OK", repairing: "Diferença, reparando", pending: "Pendente" }[data.hour_check.state]} · ${dateTime(data.hour_check.hour, timezone)}`
-                : "—"}
-            </dd>
-          </div>
-          <div>
-            <dt>Histórico</dt>
-            <dd>
-              {data.history
-                ? `${data.history.months_done} de ${data.history.months_target} meses · ${data.history.percent}%`
-                : "—"}
-            </dd>
-          </div>
-          <div>
-            <dt>Lotes em inspeção</dt>
-            <dd>{data.inspection_count}</dd>
-          </div>
-        </dl>
-        <p>Últimos 40 ciclos</p>
-        <div className="device-cycles" aria-label="Últimos ciclos">
-          {data.cycles ? (
-            [...data.cycles].map((c, i) => (
-              <span
-                key={i}
-                className={`device-cycle cycle-${c}`}
-                title={`Ciclo ${i + 1}: ${cycleLabels[c] ?? "Não informado"}`}
-                aria-label={`Ciclo ${i + 1}: ${cycleLabels[c] ?? "Não informado"}`}
-              />
-            ))
-          ) : (
-            <span>Não informado</span>
-          )}
-        </div>
-        <p className="device-cycle-legend">
-          {Object.entries(cycleLabels).map(([key, text]) => (
-            <span key={key}>
-              <i className={`device-cycle cycle-${key}`} />
-              {text}
-            </span>
-          ))}
-        </p>
+        <DeviceSyncTracks
+          data={data}
+          timezone={timezone}
+          onFailure={setSelection}
+        />
+        <details className="sync-operational">
+          <summary>Dados operacionais</summary>
+          <dl className="device-sync-values">
+            <div>
+              <dt>Intervalo efetivo</dt>
+              <dd>{duration(data.interval_seconds)}</dd>
+            </div>
+            <div>
+              <dt>Último ciclo</dt>
+              <dd>
+                {dateTime(data.last_cycle_at, timezone)}
+                {data.last_cycle_ms !== undefined &&
+                  ` · ${data.last_cycle_ms / 1000} s`}
+              </dd>
+            </div>
+            <div>
+              <dt>Próximo ciclo</dt>
+              <dd>
+                {data.revoked_at ? "—" : dateTime(data.next_cycle_at, timezone)}
+              </dd>
+            </div>
+            <div>
+              <dt>Idade dos dados</dt>
+              <dd>{duration(data.data_age_seconds)}</dd>
+            </div>
+            <div>
+              <dt>Modo</dt>
+              <dd>
+                {data.mode
+                  ? {
+                      delta: "Incremental",
+                      initial: "Carga inicial",
+                      repair: "Reparo",
+                      idle: "Em espera",
+                      blocked: "Bloqueado",
+                    }[data.mode]
+                  : "—"}
+              </dd>
+            </div>
+            <div>
+              <dt>Conferência por hora</dt>
+              <dd>
+                {data.hour_check
+                  ? `${{ ok: "OK", repairing: "Diferença, reparando", pending: "Pendente" }[data.hour_check.state]} · ${dateTime(data.hour_check.hour, timezone)}`
+                  : "—"}
+              </dd>
+            </div>
+            <div>
+              <dt>Histórico</dt>
+              <dd>
+                {data.history
+                  ? `${data.history.months_done} de ${data.history.months_target} meses · ${data.history.percent}%`
+                  : "—"}
+              </dd>
+            </div>
+            <div>
+              <dt>Lotes em inspeção</dt>
+              <dd>{data.inspection_count}</dd>
+            </div>
+          </dl>
+        </details>
         {data.revoked_at && (
           <p>
             Revogado em {dateTime(data.revoked_at, timezone)} · dados congelados
@@ -137,8 +144,21 @@ export function DeviceSyncPanel({
               </thead>
               <tbody>
                 {data.batches.slice(0, 10).map((b) => (
-                  <tr key={b.id}>
-                    <th scope="row">{dateTime(b.received_at, timezone)}</th>
+                  <tr
+                    key={b.id}
+                    className="sync-batch-row"
+                    onClick={() => setSelection({ batch: b.id })}
+                  >
+                    <th scope="row">
+                      <button
+                        className="sync-batch-link"
+                        onClick={() => setSelection({ batch: b.id })}
+                      >
+                        {b.type === "history"
+                          ? dateTime(b.received_at, timezone)
+                          : batchClock(b.received_at, timezone)}
+                      </button>
+                    </th>
                     <td>
                       {b.type
                         ? {
@@ -150,13 +170,14 @@ export function DeviceSyncPanel({
                         : "Não informado"}
                     </td>
                     <td>
-                      {b.window_from.split("-").reverse().join("/")}–
-                      {b.window_to.split("-").reverse().join("/")}
+                      {[batchPeriod(b, timezone), batchSummary(b.summary)]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </td>
                     <td>{b.rows}</td>
                     <td>
                       <span
-                        className={`qg-pill ${b.status === "applied" ? "ok" : "warn"}`}
+                        className={`qg-pill ${b.status === "applied" ? "ok" : b.status === "rejected" ? "danger" : "warn"}`}
                       >
                         {
                           {

@@ -6,6 +6,12 @@ import {
 } from "./device-setup-client";
 import { StoreFailure, isStoreID } from "./stores-client";
 
+import {
+  checkSyncDetails,
+  checkedDeviceBatch,
+  type DeviceBatch,
+} from "./device-sync-details";
+
 export type SyncState = AppComponents["schemas"]["DeviceSyncState"];
 export type DeviceOverviewRow = AppComponents["schemas"]["DeviceOverviewRow"];
 export type DeviceOverview = AppComponents["schemas"]["DeviceOverview"];
@@ -22,6 +28,12 @@ export interface DeviceSyncClient {
     signal: AbortSignal,
   ): Promise<DeviceOverview>;
   sync(store: string, device: string, signal: AbortSignal): Promise<DeviceSync>;
+  batch(
+    store: string,
+    device: string,
+    batch: string,
+    signal: AbortSignal,
+  ): Promise<DeviceBatch>;
   history(
     store: string,
     signal: AbortSignal,
@@ -82,6 +94,19 @@ export function createDeviceSyncClient(
           throw new StoreFailure(502);
         return p;
       }),
+    batch: (store, device, batch, signal) =>
+      guard(async () => {
+        ids(store, device, batch);
+        const r = await api.GET(
+          "/v1/hq/stores/{id}/devices/{device_id}/batches/{batch_id}",
+          {
+            ...opts(signal),
+            params: { path: { id: store, device_id: device, batch_id: batch } },
+          },
+        );
+        if (!r.response.ok) throw new StoreFailure(r.response.status);
+        return checkedDeviceBatch(r.data, batch);
+      }),
     sync: (store, device, signal) =>
       guard(async () => {
         ids(store, device);
@@ -99,6 +124,7 @@ export function createDeviceSyncClient(
           (p.cycles !== undefined && !/^[aprf]{0,40}$/.test(p.cycles))
         )
           throw new StoreFailure(502);
+        checkSyncDetails(p);
         return p;
       }),
     history: (store, signal) =>

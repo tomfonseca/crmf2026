@@ -75,6 +75,9 @@ export async function installDeviceFixture(
     writes,
     unexpected,
     failOverview: false,
+    sync: {} as Partial<Schema["DeviceSyncDetail"]>,
+    batches: {} as Record<string, Schema["DeviceBatchDetail"]>,
+    batchStatus: 200,
     pair() {
       expect(current?.status).toBe("pending");
       current = {
@@ -121,6 +124,8 @@ export async function installDeviceFixture(
     ]);
     if (current) {
       methods.set(`${devices}/${current.id}/sync`, ["GET"]);
+      for (const id of Object.keys(model.batches))
+        methods.set(`${devices}/${current.id}/batches/${id}`, ["GET"]);
       if (!support) methods.set(`${enrollment}/${current.id}`, ["DELETE"]);
     }
     const intended =
@@ -281,6 +286,14 @@ export async function installDeviceFixture(
               ]
             : [],
       });
+    const batch = Object.values(model.batches).find(
+      (b) => path === `${devices}/${current?.id}/batches/${b.id}`,
+    );
+    if (batch)
+      return json(
+        model.batchStatus === 200 ? batch : { type: "store_unavailable" },
+        model.batchStatus,
+      );
     if (path === `${devices}/${current?.id}/sync`) {
       expect(current?.status).toBe("active");
       return json({
@@ -307,6 +320,7 @@ export async function installDeviceFixture(
             status: "applied",
           },
         ],
+        ...model.sync,
       } satisfies Schema["DeviceSyncDetail"]);
     }
     throw new Error("Unhandled declared route: " + method + " " + path);

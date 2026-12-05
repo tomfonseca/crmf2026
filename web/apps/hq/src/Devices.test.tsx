@@ -80,6 +80,65 @@ test("counter filters are server-side; search and pagination never reuse previou
   );
   await screen.findByText("Nenhum resultado para estes filtros.");
 });
+test("keeps the focused search mounted when overview fails and recovers", async () => {
+  const { overview } = setup();
+  await screen.findByRole("table");
+  const search = screen.getByRole("textbox", {
+    name: "Buscar loja, filial ou dispositivo",
+  });
+  search.focus();
+  overview.mockRejectedValueOnce(new StoreFailure(503));
+  fireEvent.change(search, { target: { value: "falha" } });
+  await screen.findByRole("alert");
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.getByRole("textbox")).toBe(search);
+  expect(search).toHaveFocus();
+  expect(search).toHaveValue("falha");
+  fireEvent.change(search, { target: { value: "" } });
+  await screen.findByRole("table");
+  expect(screen.getByRole("textbox")).toBe(search);
+  expect(search).toHaveFocus();
+});
+test("polling preserves the focused search through pending, error and recovery", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { overview } = setup();
+  await screen.findByRole("table");
+  const search = screen.getByRole("textbox", {
+    name: "Buscar loja, filial ou dispositivo",
+  });
+  search.focus();
+  fireEvent.change(search, { target: { value: "loja" } });
+  await screen.findByRole("table");
+  let fail!: (error: Error) => void;
+  overview.mockImplementationOnce(
+    () =>
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(15000);
+  });
+  expect(screen.getByRole("textbox")).toBe(search);
+  expect(search).toHaveFocus();
+  expect(search).toHaveValue("loja");
+  await act(async () => {
+    fail(new StoreFailure(503));
+  });
+  await screen.findByRole("alert");
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.getByRole("textbox")).toBe(search);
+  expect(search).toHaveFocus();
+  // Automatic polling, not a remount or filter reset, recovers the same query.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(15000);
+  });
+  await screen.findByRole("table");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("textbox")).toBe(search);
+  expect(search).toHaveFocus();
+  expect(search).toHaveValue("loja");
+});
 test("errors are distinct from empty pages and session expiry is propagated", async () => {
   const { overview, expired } = setup();
   await screen.findByRole("table");

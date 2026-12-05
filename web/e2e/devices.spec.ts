@@ -67,17 +67,47 @@ for (const width of [1440, 360])
         name: /Trocar servidor|Revogar|Gerar novo código/,
       }),
     ).toHaveCount(0);
+    // Fail the overview refetch on return, before typing into its filters.
+    model.failOverview = true;
     await page.getByRole("link", { name: "DISPOSITIVOS", exact: true }).click();
     await expect(page).toHaveURL(origin + "/devices");
-    model.failOverview = true;
     const search = page.getByRole("textbox", {
       name: "Buscar loja, filial ou dispositivo",
     });
-    await search.fill("falha");
-    await expect(page.getByRole("alert")).toHaveText(
+    const alert = page.getByRole("alert");
+    await expect(alert).toHaveText(
       "Não foi possível carregar os dispositivos.",
     );
     await expect(page.getByRole("table")).toHaveCount(0);
+    await expect(search).toBeEditable();
+    const searchNode = await search.elementHandle();
+    expect(searchNode).not.toBeNull();
+    const expectSameSearch = async () => {
+      expect(
+        await searchNode!.evaluate(
+          (node) =>
+            node ===
+            document.querySelector(
+              'input[aria-label="Buscar loja, filial ou dispositivo"]',
+            ),
+        ),
+      ).toBe(true);
+    };
+    const failedSearch = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === "/v1/hq/devices/overview" &&
+        url.searchParams.get("q") === "falha" &&
+        response.status() === 503
+      );
+    });
+    await search.fill("falha");
+    await failedSearch;
+    await expectSameSearch();
+    await expect(search).toBeFocused();
+    await expect(alert).toHaveText(
+      "Não foi possível carregar os dispositivos.",
+    );
     model.failOverview = false;
     await page
       .getByRole("button", { name: "Tentar de novo", exact: true })
@@ -87,6 +117,39 @@ for (const width of [1440, 360])
     ).toBeVisible();
     await search.fill("");
     await expect(row).toContainText(deviceName);
+    await expectSameSearch();
+    await search.focus();
+    model.failOverview = true;
+    const failedPoll = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === "/v1/hq/devices/overview" &&
+        url.searchParams.get("q") === "" &&
+        response.status() === 503
+      );
+    });
+    await page.clock.runFor(15000);
+    await failedPoll;
+    await expect(alert).toHaveText(
+      "Não foi possível carregar os dispositivos.",
+    );
+    await expect(page.getByRole("table")).toHaveCount(0);
+    await expectSameSearch();
+    await expect(search).toBeFocused();
+    model.failOverview = false;
+    const recoveredPoll = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === "/v1/hq/devices/overview" &&
+        url.searchParams.get("q") === "" &&
+        response.status() === 200
+      );
+    });
+    await page.clock.runFor(15000);
+    await recoveredPoll;
+    await expect(row).toContainText(deviceName);
+    await expectSameSearch();
+    await expect(search).toBeFocused();
     await page
       .getByRole("combobox", { name: "Rede dos dispositivos" })
       .selectOption(spareNetworkId);

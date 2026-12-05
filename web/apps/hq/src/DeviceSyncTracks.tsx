@@ -1,0 +1,270 @@
+import { useId, useState } from "react";
+import type { DeviceSync } from "./device-sync-client";
+import { dateTime } from "./DeviceSetupPanel";
+import {
+  civilDay,
+  cycleFailure,
+  historyFailure,
+  reasonLabel,
+  stageLabel,
+  type SyncFailure,
+} from "./device-sync-details";
+
+const labels: Record<string, string> = {
+  a: "Sem novidades",
+  p: "OK / lote aplicado",
+  r: "Atrasado ou repetido",
+  f: "Falhou",
+  empty: "Sem dados",
+  missing: "Sem dados",
+  pending: "Pendente",
+};
+function Block({
+  label,
+  tone,
+  children,
+  onFailure,
+}: {
+  label: string;
+  tone: string;
+  children: React.ReactNode;
+  onFailure?: () => void;
+}) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  return (
+    <span
+      className="sync-block-wrap"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        className={`device-cycle cycle-${tone}`}
+        aria-label={label}
+        aria-describedby={open ? id : undefined}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            setOpen(false);
+          }
+        }}
+        onClick={() => {
+          if (onFailure) {
+            setOpen(false);
+            onFailure();
+          } else setOpen(true);
+        }}
+      />
+      {open && (
+        <span role="tooltip" id={id} className="sync-tooltip">
+          {children}
+        </span>
+      )}
+    </span>
+  );
+}
+export type FailureSelection = {
+  title: string;
+  at?: string;
+  failure?: SyncFailure;
+  day?: string;
+};
+export function DeviceSyncTracks({
+  data,
+  timezone,
+  onFailure,
+}: {
+  data: DeviceSync;
+  timezone: string;
+  onFailure: (f: FailureSelection) => void;
+}) {
+  const days = [...(data.history_days ?? [])].sort((a, b) =>
+    a.day.localeCompare(b.day),
+  );
+  const latest = [...days].sort(
+    (a, b) => Date.parse(b.at) - Date.parse(a.at) || b.day.localeCompare(a.day),
+  )[0];
+  const lastError =
+    latest?.result === "failed" ? historyFailure(data, latest.day) : undefined;
+  const history = data.history;
+  const finished =
+    !!history &&
+    history.percent === 100 &&
+    history.months_done >= history.months_target;
+  return (
+    <div className="sync-tracks">
+      {history ? (
+        <div className="sync-history-summary">
+          <div>
+            <span>
+              <strong>
+                {latest?.result === "failed"
+                  ? "Histórico com erro"
+                  : finished
+                    ? "Histórico concluído"
+                    : "Histórico em andamento"}
+              </strong>{" "}
+              · {history.months_done} de {history.months_target} meses
+            </span>
+            <span>{history.percent}%</span>
+          </div>
+          <progress
+            aria-label="Progresso do histórico"
+            value={history.percent}
+            max={100}
+          />
+          {latest && (
+            <p>
+              {latest.result === "failed"
+                ? `Último erro: ${civilDay(latest.day)} · ${reasonLabel(lastError?.reason)}`
+                : !finished && latest.result === "pending"
+                  ? `Em andamento: ${civilDay(latest.day)}`
+                  : `Último dia tratado: ${civilDay(latest.day)}`}
+            </p>
+          )}
+        </div>
+      ) : (
+        <p className="device-note">Histórico: progresso não informado.</p>
+      )}
+      <p className="sync-track-label">Dia a dia · últimos 40 ciclos</p>
+      <div className="sync-track" aria-label="Últimos ciclos">
+        {data.cycles ? (
+          [...data.cycles].map((result, i) => {
+            const cycle = data.cycle_log?.[i];
+            const failure =
+              result === "f" ? cycleFailure(data, cycle?.at) : undefined;
+            return (
+              <Block
+                key={i}
+                label={`Ciclo ${i + 1}: ${labels[result]}`}
+                tone={result}
+                onFailure={
+                  result === "f"
+                    ? () =>
+                        onFailure({
+                          title: "Falha no ciclo",
+                          at: cycle?.at,
+                          failure,
+                        })
+                    : undefined
+                }
+              >
+                <strong>{labels[result]}</strong>
+                <span>
+                  {cycle
+                    ? dateTime(cycle.at, timezone)
+                    : "Horário não informado"}
+                </span>
+                <span>
+                  {cycle
+                    ? `Duração: ${cycle.ms / 1000} s`
+                    : "Duração não informada"}
+                </span>
+                {result === "f" && (
+                  <>
+                    <span>
+                      {failure
+                        ? stageLabel(failure.stage)
+                        : "Etapa não informada"}
+                    </span>
+                    <span>{reasonLabel(failure?.reason)}</span>
+                  </>
+                )}
+              </Block>
+            );
+          })
+        ) : (
+          <span className="device-note">Não informado</span>
+        )}
+      </div>
+      {data.cycles && (
+        <div className="sync-track-axis">
+          <span>
+            {data.cycle_log?.[0]
+              ? dateTime(data.cycle_log[0].at, timezone)
+              : "Mais antigo"}
+          </span>
+          <span>Mais recente</span>
+        </div>
+      )}
+      <p className="sync-track-label">Histórico · últimos 40 dias</p>
+      <div className="sync-track" aria-label="Últimos dias do histórico">
+        {days.length ? (
+          days.map((d) => {
+            const tone = {
+              applied: "p",
+              empty: "empty",
+              failed: "f",
+              pending: "r",
+            }[d.result];
+            const result = {
+              applied: "Lote aplicado",
+              empty: "Sem dados",
+              failed: "Falhou",
+              pending: "Pendente",
+            }[d.result];
+            const failure =
+              d.result === "failed" ? historyFailure(data, d.day) : undefined;
+            return (
+              <Block
+                key={d.day}
+                tone={tone}
+                label={`Dia ${civilDay(d.day)}: ${result}`}
+                onFailure={
+                  d.result === "failed"
+                    ? () =>
+                        onFailure({
+                          title: "Falha no histórico",
+                          day: d.day,
+                          at: d.at,
+                          failure,
+                        })
+                    : undefined
+                }
+              >
+                <strong>
+                  {civilDay(d.day)} · {result}
+                </strong>
+                <span>{dateTime(d.at, timezone)}</span>
+                <span>{d.rows.toLocaleString("pt-BR")} linhas</span>
+                <span>Duração não informada</span>
+                {d.result === "failed" && (
+                  <>
+                    <span>
+                      {failure
+                        ? stageLabel(failure.stage)
+                        : "Etapa não informada"}
+                    </span>
+                    <span>{reasonLabel(failure?.reason)}</span>
+                  </>
+                )}
+              </Block>
+            );
+          })
+        ) : (
+          <span className="device-note">Dias do histórico não informados.</span>
+        )}
+      </div>
+      {days.length > 0 && (
+        <div className="sync-track-axis">
+          <span>{civilDay(days[0].day)}</span>
+          <span>{civilDay(days[days.length - 1].day)}</span>
+        </div>
+      )}
+      <div className="device-cycle-legend">
+        {["a", "p", "r", "f", "empty"].map((c) => (
+          <span key={c}>
+            <i className={`device-cycle cycle-${c}`} />
+            {labels[c]}
+          </span>
+        ))}
+      </div>
+      <p className="sync-help">
+        Passe o mouse, use o foco ou toque em um bloco para ver o detalhe.
+      </p>
+    </div>
+  );
+}
