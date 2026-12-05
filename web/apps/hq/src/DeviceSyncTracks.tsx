@@ -23,11 +23,15 @@ const labels: Record<string, string> = {
 function Block({
   label,
   tone,
+  index,
+  count,
   children,
   onFailure,
 }: {
   label: string;
   tone: string;
+  index: number;
+  count: number;
   children: React.ReactNode;
   onFailure?: () => void;
 }) {
@@ -60,7 +64,15 @@ function Block({
         }}
       />
       {open && (
-        <span role="tooltip" id={id} className="sync-tooltip">
+        <span
+          role="tooltip"
+          id={id}
+          className="sync-tooltip"
+          // Clamp to the track edges even for a short strip on mobile.
+          style={{
+            left: `clamp(calc(-${index} * (100% + var(--sync-block-gap))), 0px, calc(${count - index} * (100% + var(--sync-block-gap)) - var(--sync-block-gap) - var(--sync-tooltip-width)))`,
+          }}
+        >
           {children}
         </span>
       )}
@@ -157,6 +169,8 @@ export function DeviceSyncTracks({
             return (
               <Block
                 key={i}
+                index={i}
+                count={activity.length}
                 label={`${cycle.source === "batch" ? "Lote" : "Ciclo"} ${i + 1}: ${resultLabel}`}
                 tone={result}
                 onFailure={
@@ -213,7 +227,7 @@ export function DeviceSyncTracks({
       <p className="sync-track-label">Histórico · últimos 40 dias</p>
       <div className="sync-track" aria-label="Últimos dias do histórico">
         {days.length ? (
-          days.map((d) => {
+          days.map((d, i) => {
             const tone = {
               applied: "p",
               empty: "a",
@@ -233,6 +247,8 @@ export function DeviceSyncTracks({
             return (
               <Block
                 key={d.day}
+                index={i}
+                count={days.length}
                 tone={tone}
                 label={`Dia ${civilDay(d.day)}: ${result}`}
                 onFailure={
@@ -280,17 +296,19 @@ export function DeviceSyncTracks({
           <span>{civilDay(days[days.length - 1].day)}</span>
         </div>
       )}
-      <div className="device-cycle-legend">
-        {["a", "p", "r", "f", "empty"].map((c) => (
-          <span key={c}>
-            <i className={`device-cycle cycle-${c}`} />
-            {labels[c]}
-          </span>
-        ))}
+      <div className="sync-track-footer">
+        <div className="device-cycle-legend">
+          {["a", "p", "r", "f", "empty"].map((c) => (
+            <span key={c}>
+              <i className={`device-cycle cycle-${c}`} />
+              {labels[c]}
+            </span>
+          ))}
+        </div>
+        <p className="sync-help">
+          Passe o mouse, use o foco ou toque em um bloco para ver o detalhe.
+        </p>
       </div>
-      <p className="sync-help">
-        Passe o mouse, use o foco ou toque em um bloco para ver o detalhe.
-      </p>
     </div>
   );
 }

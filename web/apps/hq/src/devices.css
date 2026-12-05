@@ -312,8 +312,21 @@
   width: 10px;
   height: 14px;
 }
+/* D2 092: keep the detail, heading actions and batches on one bounded column. */
+.device-detail {
+  width: 100%;
+  max-width: 1100px;
+  min-width: 0;
+}
 .device-detail .device-store-grid {
-  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+.device-detail > .plans-heading > .pairing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0 0 0 auto;
 }
 .device-detail-meta {
   display: flex;
@@ -549,9 +562,6 @@
 @media (max-width: 1000px) {
   .device-counters {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .device-detail .device-store-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 700px) {
