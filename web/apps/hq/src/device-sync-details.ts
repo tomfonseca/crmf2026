@@ -173,9 +173,12 @@ export function checkSyncDetails(p: DeviceSync) {
           (d) =>
             !d ||
             !day(d.day) ||
-            !time(d.at) ||
-            !count(d.rows) ||
-            !["applied", "empty", "failed", "pending"].includes(d.result),
+            (d.at !== undefined && !time(d.at)) ||
+            (d.rows !== undefined && !count(d.rows)) ||
+            (d.reason !== undefined && !code(d.reason)) ||
+            !["applied", "empty", "failed", "pending", "missing"].includes(
+              d.result,
+            ),
         )))
   )
     throw new StoreFailure(502);
@@ -233,5 +236,38 @@ export function cycleFailure(data: DeviceSync, at?: string) {
     : undefined;
 }
 export function historyFailure(data: DeviceSync, day: string) {
+  const central = data.history_days?.find((d) => d.day === day);
+  if (central?.reason && central.at)
+    return {
+      at: central.at,
+      track: "cold",
+      stage: "cold_receipt",
+      reason: central.reason,
+      day,
+    } satisfies SyncFailure;
   return data.failures?.find((f) => f.track === "cold" && f.day === day);
+}
+
+// No timestamps/durations can be inferred from the position of a v4 cycle.
+export function dailyActivity(data: DeviceSync) {
+  if (data.cycles)
+    return [...data.cycles].map((result, i) => ({
+      result,
+      at: data.cycle_log?.[i]?.at,
+      ms: data.cycle_log?.[i]?.ms,
+      source: "cycle" as const,
+      batch: undefined,
+    }));
+  return data.batches
+    .filter((b) => b.type === "delta" || b.type === "repair")
+    .slice(0, 40)
+    .reverse()
+    .map((b) => ({
+      result:
+        b.status === "applied" ? "p" : b.status === "rejected" ? "f" : "r",
+      at: b.received_at,
+      ms: undefined,
+      source: "batch" as const,
+      batch: b.id,
+    }));
 }

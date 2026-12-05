@@ -104,6 +104,70 @@ test("rejects invalid batch identifiers before a request", async () => {
   ).rejects.toMatchObject({ status: 400 });
   expect(fetch).not.toHaveBeenCalled();
 });
+test.each(["history", "initial", "delta"] as const)(
+  "accepts central %s with old omitted receipt metadata",
+  async (type) => {
+    const id = developmentStore.id,
+      at = "2026-12-01T12:00:00Z";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        reply({
+          id,
+          type,
+          created_at: at,
+          window_from: "2026-08-03",
+          window_to: "2026-08-03",
+          rows: 12800,
+          status: "rejected",
+          reason: "day_still_hot",
+          events_truncated: false,
+          events: [
+            {
+              at,
+              stage: "cold",
+              outcome: "rejected",
+              reason: "day_still_hot",
+              ms: 0,
+              scope: "generation",
+            },
+          ],
+        }),
+      ),
+    );
+    await expect(
+      createDeviceSyncClient("https://api.invalid").batch(
+        id,
+        developmentDevice.id,
+        id,
+        signal(),
+      ),
+    ).resolves.toMatchObject({ type, status: "rejected" });
+  },
+);
+test("accepts central missing days without inventing counts or requiring v5", async () => {
+  const data = {
+    ...developmentSync(),
+    cycles: "appafr",
+    cycle_log: undefined,
+    failures: undefined,
+    history_days: [{ day: "2026-08-03", result: "missing" }],
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => reply(data)),
+  );
+  await expect(
+    createDeviceSyncClient("https://api.invalid").sync(
+      developmentStore.id,
+      developmentDevice.id,
+      signal(),
+    ),
+  ).resolves.toMatchObject({
+    cycles: "appafr",
+    history_days: [{ result: "missing" }],
+  });
+});
 test("rejects impossible cycle strips", async () => {
   vi.stubGlobal(
     "fetch",

@@ -67,13 +67,14 @@ type SyncBatch struct {
 }
 type DeviceSyncDetail struct {
 	*agentcontrol.SyncTelemetry
-	SyncState       string      `json:"sync_state"`
-	DataAgeSeconds  *int64      `json:"data_age_seconds,omitempty"`
-	PlanName        *string     `json:"plan_name,omitempty"`
-	Realtime        *bool       `json:"realtime,omitempty"`
-	InspectionCount int         `json:"inspection_count"`
-	Batches         []SyncBatch `json:"batches"`
-	RevokedAt       *time.Time  `json:"revoked_at,omitempty"`
+	HistoryDays     []DeviceHistoryDay `json:"history_days"`
+	SyncState       string             `json:"sync_state"`
+	DataAgeSeconds  *int64             `json:"data_age_seconds,omitempty"`
+	PlanName        *string            `json:"plan_name,omitempty"`
+	Realtime        *bool              `json:"realtime,omitempty"`
+	InspectionCount int                `json:"inspection_count"`
+	Batches         []SyncBatch        `json:"batches"`
+	RevokedAt       *time.Time         `json:"revoked_at,omitempty"`
 }
 
 // SyncState is the sole priority rule for overview and detail. Unknown age is
@@ -410,5 +411,8 @@ func (s *StoreCatalog) DeviceSync(ctx context.Context, store, device uuid.UUID) 
 		status = "pending"
 	}
 	out.SyncState = SyncState(status, now, stamp(r.LastHeartbeatAt), n, out.DataAgeSeconds, out.InspectionCount, h)
+	if e := s.deviceHistoryDays(ctx, store, device, now, &out); e != nil {
+		return out, e
+	}
 	return out, nil
 }

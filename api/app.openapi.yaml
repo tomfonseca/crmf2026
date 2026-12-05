@@ -1546,10 +1546,12 @@ components:
     SyncDay:
       type: object
       additionalProperties: false
-      required: [day, result, rows, at]
+      description: Central daily evidence; missing days have no fabricated count or timestamp. Heartbeat v5 only supplements central results.
+      required: [day, result]
       properties:
         day: {type: string, format: date}
-        result: {type: string, enum: [applied, empty, failed, pending]}
+        reason: {type: string}
+        result: {type: string, enum: [applied, empty, failed, pending, missing]}
         rows: {type: integer, format: int64, minimum: 0, maximum: 9007199254740991}
         at: {type: string, format: date-time}
     DeviceBatchDetail:

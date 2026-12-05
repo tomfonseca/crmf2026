@@ -53,7 +53,7 @@ func (s *StoreCatalog) addColdEvidence(ctx context.Context, tenant uuid.UUID, st
 			status = "rejected"
 		}
 		kind := "history"
-		if a.WindowFrom[:7] == now.In(coldZone()).Format("2006-01") {
+		if a.WindowFrom[:7] == at.In(coldZone()).Format("2006-01") {
 			kind = "initial"
 		}
 		result.batches[device] = append(result.batches[device], SyncBatch{ID: batch, ReceivedAt: at, Type: kind, WindowFrom: a.WindowFrom, WindowTo: a.WindowTo, Rows: a.RowCount, Status: status})

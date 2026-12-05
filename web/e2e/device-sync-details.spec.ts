@@ -150,8 +150,11 @@ for (const width of [1440, 390])
     const shot = async (name: string) => {
       await page.screenshot({ path: `${evidence}/${name}-${width}.png` });
     };
-    await expect(page.locator(".sync-batch-link").first()).toHaveText(
-      "09:00:00",
+    await expect(page.locator(".sync-batch-link").first()).toContainText(
+      "01/12/2026",
+    );
+    await expect(page.locator(".sync-batch-link").first()).toContainText(
+      "09:00",
     );
     await expect(page.locator(".sync-batch-row").first()).toContainText(
       "12 vendas · 1 cancelamento",

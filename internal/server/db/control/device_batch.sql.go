@@ -21,7 +21,8 @@ WHERE r.store_id=$1::uuid AND r.device_id=$2::uuid AND r.id=$3::uuid
 UNION ALL
 SELECT p.batch_id,g.tenant_id,p.announcement,g.created_at,g.state,
  CASE WHEN g.state='applied' THEN g.finished_at END AS applied_at,COALESCE(g.reason,'')::text AS reason,
- p.received_at
+ -- Optional metadata: old conserved parts (and pre-00042 readers) have no receipt timestamp.
+ (to_jsonb(p)->>'received_at')::timestamptz AS received_at
 FROM core.cold_parts p JOIN core.cold_generations g USING(device_id,day,generation)
 WHERE g.store_id=$1::uuid AND g.device_id=$2::uuid AND p.batch_id=$3::uuid
 `

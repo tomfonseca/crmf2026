@@ -34,6 +34,89 @@ test("legacy cycles disclose unknown metadata, touch/focus and Escape work", () 
     "Duração não informada",
   );
 });
+test("v4 cycles render without v5 and disclose unknown time", () => {
+  render(
+    <DeviceSyncTracks
+      data={{
+        ...developmentSync(),
+        cycles: "aprf",
+        cycle_log: undefined,
+        failures: undefined,
+        history_days: [
+          { day: "2026-11-30", result: "missing" },
+          {
+            day: "2026-12-01",
+            result: "failed",
+            at,
+            rows: 3,
+            reason: "day_still_hot",
+          },
+        ],
+      }}
+      timezone="UTC"
+      onFailure={vi.fn()}
+    />,
+  );
+  expect(screen.getAllByRole("button", { name: /^Ciclo/ })).toHaveLength(4);
+  expect(
+    screen.getByRole("button", { name: "Ciclo 2: OK / lote aplicado" }),
+  ).toHaveClass("cycle-p");
+  fireEvent.focus(
+    screen.getByRole("button", { name: "Dia 01/12/2026: Falhou" }),
+  );
+  expect(screen.getByRole("tooltip")).toHaveTextContent(
+    "Dia ainda em atualização",
+  );
+  fireEvent.blur(
+    screen.getByRole("button", { name: "Dia 01/12/2026: Falhou" }),
+  );
+  fireEvent.focus(
+    screen.getByRole("button", { name: "Dia 30/11/2026: Sem dados" }),
+  );
+  expect(screen.getByRole("tooltip")).not.toHaveTextContent("0 linhas");
+});
+
+test.each(["applied", "rejected"] as const)(
+  "hot %s populates daily activity without cycles and opens its proven batch",
+  (status) => {
+    const onFailure = vi.fn(),
+      onBatch = vi.fn();
+    render(
+      <DeviceSyncTracks
+        data={{
+          ...developmentSync(),
+          cycles: "",
+          cycle_log: undefined,
+          batches: [
+            {
+              id: "hot",
+              type: "delta",
+              received_at: at,
+              window_from: "2026-12-01",
+              window_to: "2026-12-01",
+              rows: 2,
+              status,
+            },
+          ],
+        }}
+        timezone="UTC"
+        onFailure={onFailure}
+        onBatch={onBatch}
+      />,
+    );
+    fireEvent.focus(screen.getByRole("button", { name: /^Lote/ }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "Duração não informada",
+    );
+    expect(screen.getByRole("tooltip")).not.toHaveTextContent(
+      "Horário não informado",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Lote/ }));
+    expect(onBatch).toHaveBeenCalledWith("hot");
+    expect(onFailure).not.toHaveBeenCalled();
+  },
+);
+
 test("does not associate a nearby failure or fabricate a batch ID", () => {
   const onFailure = vi.fn();
   render(
@@ -83,8 +166,10 @@ test("history uses civil days, empty status and cold failure evidence only", () 
   );
   expect(screen.getByText("Histórico com erro")).toBeVisible();
   expect(
-    screen.getByRole("button", { name: "Dia 30/11/2026: Sem dados" }),
-  ).toHaveClass("cycle-empty");
+    screen.getByRole("button", {
+      name: "Dia 30/11/2026: Dia conferido sem linhas",
+    }),
+  ).toHaveClass("cycle-a");
   fireEvent.mouseEnter(
     screen.getByRole("button", { name: "Dia 01/12/2026: Falhou" })
       .parentElement!,

@@ -75,6 +75,7 @@ func TestDeviceAdministrationSyncOverviewAndRevoked(t *testing.T) {
 	exec("INSERT INTO core.plans(id,code,name,price_cents,sync_interval_seconds,max_stores,max_users,history_months,modules)VALUES($1,$2,'Sync fixture',0,30,300,15,12,ARRAY['core','realtime'])", plan, "sync_"+strings.ReplaceAll(plan.String(), "-", ""))
 	exec("INSERT INTO core.subscriptions(id,tenant_id,plan_id,status)VALUES($1,$2,$3,'active')", uuid.New(), f.tenant, plan)
 	exec("CREATE TEMP TABLE ingested_sales_batches(batch_id uuid,store_id uuid,processed_at timestamptz)")
+	exec("CREATE TEMP TABLE store_day_coverage(store_id uuid,business_date date,status text,source_row_count bigint,processed_at timestamptz,coverage_from timestamptz,coverage_until timestamptz)")
 	ledger := &syncLedgerFixture{conn: f.admin}
 	*f.stores = *f.stores.WithStoreReads(ledger)
 	stores := []uuid.UUID{f.store}
@@ -214,4 +215,5 @@ func TestDeviceAdministrationSyncOverviewAndRevoked(t *testing.T) {
 		t.Fatal("cross-store detail")
 	}
 	checkDeviceBatchDetail(t, f, stores[2], devices[2], reception)
+	checkDeviceBatchV4(t, f, stores[2], devices[2], reception)
 }

@@ -1185,15 +1185,17 @@ export interface components {
             /** @enum {string} */
             result: "a" | "p" | "r" | "f";
         };
+        /** @description Central daily evidence; missing days have no fabricated count or timestamp. Heartbeat v5 only supplements central results. */
         SyncDay: {
             /** Format: date */
             day: string;
+            reason?: string;
             /** @enum {string} */
-            result: "applied" | "empty" | "failed" | "pending";
+            result: "applied" | "empty" | "failed" | "pending" | "missing";
             /** Format: int64 */
-            rows: number;
+            rows?: number;
             /** Format: date-time */
-            at: string;
+            at?: string;
         };
         DeviceBatchDetail: {
             /** Format: uuid */
