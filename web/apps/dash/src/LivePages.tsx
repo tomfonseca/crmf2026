@@ -90,7 +90,7 @@ export function LivePerformance({
           value={percentText(m.share)}
           hint={
             storeBasis
-              ? "Exige vínculo individual de vendedor"
+              ? "Vendedor ainda não vem do ERP"
               : `Cupons: ${percentText(m.coupon_share)} · ${hint}`
           }
           icon="store"
@@ -122,8 +122,11 @@ export function LivePerformance({
               médio de <b>{moneyText(m.ticket)}</b>.
             </p>
             <p className="small muted">
-              A base de comparação entre períodos ainda precisa de homologação.
-              Lacunas não viram zero.
+              Comparação com o mesmo intervalo do mês anterior:{" "}
+              {report.net_change == null
+                ? "Sem base"
+                : percentText(report.net_change)}
+              . Lacunas não viram zero.
             </p>
           </div>
         </Panel>
@@ -193,10 +196,16 @@ export function LivePerformance({
                 <p className="chart-legend">
                   <span aria-hidden="true" />
                   {metric === "net"
-                    ? "Sua venda líquida"
+                    ? storeBasis
+                      ? "Venda líquida da loja"
+                      : "Sua venda líquida"
                     : metric === "coupons"
-                      ? "Seus cupons"
-                      : "Seu ticket médio"}{" "}
+                      ? storeBasis
+                        ? "Cupons da loja"
+                        : "Seus cupons"
+                      : storeBasis
+                        ? "Ticket médio da loja"
+                        : "Seu ticket médio"}{" "}
                   · Contorno tracejado: sem dados recebidos
                 </p>
                 <BarChart
@@ -257,7 +266,11 @@ export function LivePerformance({
       <Panel
         title="Eu × Loja"
         className="comparison-panel"
-        subtitle="Totais autorizados da mesma base recebida; não expõe colegas"
+        subtitle={
+          storeBasis
+            ? "Pessoal indisponível: vendedor ainda não vem do ERP"
+            : "Totais autorizados da mesma base recebida; não expõe colegas"
+        }
       >
         <div className="table-scroll">
           <table aria-label="Comparativo pessoal e loja">
@@ -271,17 +284,17 @@ export function LivePerformance({
             <tbody>
               <tr>
                 <th scope="row">Venda líquida</th>
-                <td>{moneyText(m.net)}</td>
+                <td>{moneyText(storeBasis ? null : m.net)}</td>
                 <td>{moneyText(m.store_net)}</td>
               </tr>
               <tr>
                 <th scope="row">Clientes atendidos (cupons)</th>
-                <td>{numberText(m.coupons)}</td>
+                <td>{numberText(storeBasis ? null : m.coupons)}</td>
                 <td>{numberText(m.store_coupons)}</td>
               </tr>
               <tr>
                 <th scope="row">Ticket médio</th>
-                <td>{moneyText(m.ticket)}</td>
+                <td>{moneyText(storeBasis ? null : m.ticket)}</td>
                 <td>{moneyText(m.store_ticket)}</td>
               </tr>
               <tr>
@@ -327,6 +340,13 @@ export function LiveGoals({ report }: { report: DashReport; theme: Theme }) {
         return compare || goalKey(a).localeCompare(goalKey(b));
       });
   }, [report.goals, search, sort]);
+  if (report.metric_basis === "store") {
+    return (
+      <EmptyState title="Metas pessoais indisponíveis">
+        Vendedor ainda não vem do ERP.
+      </EmptyState>
+    );
+  }
   const pages = Math.max(1, Math.ceil(rows.length / 6)),
     currentPage = Math.min(page, pages - 1),
     visible = rows.slice(currentPage * 6, (currentPage + 1) * 6);

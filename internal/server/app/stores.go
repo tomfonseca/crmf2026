@@ -34,7 +34,6 @@ type Store struct {
 	Fields                   StoreFields
 	NetworkName, NetworkSlug string
 	Version                  int32
-	ReceivedSales            *ReceivedSales
 }
 type StorePage struct {
 	Items      []Store
@@ -42,9 +41,19 @@ type StorePage struct {
 }
 type StoreCatalog struct {
 	pool        *pgxpool.Pool
-	received    *ReceivedSalesReader
 	enrollments *DeviceEnrollmentOptions
 	batchPools  StoreReadPools
+}
+
+// StoreReadPools provides tenant-bound reads for the QG sync/batch ledger.
+type StoreReadPools interface {
+	ReadStore(context.Context, uuid.UUID, func(pgx.Tx) error) error
+}
+
+func (s *StoreCatalog) WithStoreReads(pools StoreReadPools) *StoreCatalog {
+	copy := *s
+	copy.batchPools = pools
+	return &copy
 }
 
 func NewStoreCatalog(ctx context.Context, pool *pgxpool.Pool) (*StoreCatalog, error) {
@@ -101,7 +110,6 @@ func (s *StoreCatalog) Get(ctx context.Context, id uuid.UUID) (Store, error) {
 		return Store{}, ErrStoreUnavailable
 	}
 	item := storeRow(r)
-	item.ReceivedSales = s.received.Read(ctx, id)
 	return item, nil
 }
 

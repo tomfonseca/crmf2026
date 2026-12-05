@@ -129,13 +129,7 @@ func (h *handler) UpdateHQStore(w http.ResponseWriter, r *http.Request, id uuid.
 }
 func storeResponse(s app.Store) appcontract.HQStore {
 	f := s.Fields
-	return appcontract.HQStore{Id: s.ID, TenantId: s.TenantID, Code: f.Code, Name: f.Name, Cnpj: f.CNPJ, City: f.City, Uf: f.UF, Timezone: f.Timezone, Erp: appcontract.HQStoreErp(f.ERP), Status: appcontract.HQStoreStatus(f.Status), Version: s.Version, NetworkName: s.NetworkName, NetworkSlug: s.NetworkSlug, ReceivedSales: receivedSalesResponse(s.ReceivedSales)}
-}
-func receivedSalesResponse(s *app.ReceivedSales) *appcontract.ReceivedSales {
-	if s == nil {
-		return nil
-	}
-	return &appcontract.ReceivedSales{DataAsOf: &s.DataAsOf, State: appcontract.ReceivedSalesState(s.State), BatchId: s.BatchID, Date: s.Date, Gross: s.Gross, Discount: s.Discount, Net: s.Net, Quantity: s.Quantity, Coupons: s.Coupons}
+	return appcontract.HQStore{Id: s.ID, TenantId: s.TenantID, Code: f.Code, Name: f.Name, Cnpj: f.CNPJ, City: f.City, Uf: f.UF, Timezone: f.Timezone, Erp: appcontract.HQStoreErp(f.ERP), Status: appcontract.HQStoreStatus(f.Status), Version: s.Version, NetworkName: s.NetworkName, NetworkSlug: s.NetworkSlug}
 }
 func (h *handler) storeError(w http.ResponseWriter, e error) {
 	switch {

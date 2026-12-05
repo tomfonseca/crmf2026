@@ -15,6 +15,8 @@ test("received store data feed the native cards, annual series and period filter
       "Access-Control-Allow-Credentials": "true",
       "Cache-Control": "no-store",
     };
+    if (route.request().method() !== "GET")
+      throw new Error("Unexpected API method");
     if (url.pathname === "/v1/me")
       return route.fulfill({ headers, json: dashIdentity });
     if (url.pathname !== "/v1/dash/report")
@@ -27,16 +29,9 @@ test("received store data feed the native cards, annual series and period filter
       url.searchParams.get("store") ?? undefined,
     );
     report.metric_basis = "store";
-    report.stores[0].received_sales = {
-      state: "processed_unvalidated",
-      batch_id: "10000000-0000-4000-8000-000000000001",
-      date: "2026-04-01",
-      gross: "100.0000",
-      discount: "10.0000",
-      net: "90.0000",
-      quantity: "6.0000",
-      coupons: "4",
-    };
+    for (const s of [...report.store_options, ...report.stores])
+      s.today = "2026-12-04";
+    report.metrics.status = "partial";
     const amounts = {
       status: "partial" as const,
       net: "90.0000",
@@ -46,10 +41,10 @@ test("received store data feed the native cards, annual series and period filter
       quantity: "6.0000",
       ticket: "22.5000",
     };
-    if (from <= "2026-04-01" && to >= "2026-04-01")
+    if (from <= "2026-09-01" && to >= "2026-09-01")
       report.metrics = { ...report.metrics, ...amounts };
     report.series = report.series.map((s) =>
-      s.month === "2026-04" ? { ...s, ...amounts } : s,
+      s.month === "2026-09" ? { ...s, ...amounts } : s,
     );
     return route.fulfill({ headers, json: report });
   });
@@ -57,6 +52,9 @@ test("received store data feed the native cards, annual series and period filter
   await expect(
     page.getByRole("heading", { name: "Desempenho da loja", exact: true }),
   ).toBeVisible();
+  const month = page.getByRole("combobox", { name: "Mês", exact: true });
+  await expect(month).toHaveValue("12");
+  await month.selectOption("9");
   const card = (name: string) =>
     page
       .locator(".kpi")
@@ -76,7 +74,14 @@ test("received store data feed the native cards, annual series and period filter
   await expect(page.locator(".received-sales")).toHaveCount(0);
   await expect(
     page.getByRole("combobox", { name: "Mês", exact: true }),
-  ).toHaveValue("4");
+  ).toHaveValue("9");
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: /Vendedor ainda não vem do ERP/ }),
+  ).toBeVisible();
+  await expect(page.getByText("Dados parciais", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Comparação.*Sem base/)).toBeVisible();
   await page.screenshot({
     path: "test-results/native-store-indicators-desktop.png",
     fullPage: true,
@@ -98,7 +103,7 @@ test("received store data feed the native cards, annual series and period filter
     .selectOption("5");
   await expect(card("Venda líquida")).toHaveText("Indisponível");
   await expect(
-    page.getByText(/Não há vendas recebidas da loja neste período/),
+    page.getByText(/Não há totais disponíveis neste período/),
   ).toBeVisible();
   expect(errors).toEqual([]);
 });

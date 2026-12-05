@@ -65,10 +65,9 @@ removido ou aprovado nesta entrega.
   decodifica com a filial resolvida e importa pelo pool tenant restrito.
 - `GET /v1/batches/{id}/processing`: consulta o ledger sem reimportar SQL.
   Recibo raw e `processed` são separados; **nenhum autoriza exclusão**.
-- `CRMF_RECEIVED_SALES_LATEST=1`: opt-in da API humana para selecionar o último
-  lote processado da loja nas leituras existentes do Dash/QG. Mantém escopo e
-  transação somente leitura. Sem esse opt-in, seleção do protótipo permanece igual.
-  Sem agregados de venda elegíveis, não fabrica zeros, CMV ou desempenho pessoal.
+- O opt-in histórico `CRMF_RECEIVED_SALES_LATEST` foi aposentado pela
+  [leitura por período da loja](../data/linxbig-vendas-dash.md). A consulta de
+  lotes do QG continua independente.
 - WPF aceita perfil assistido sem `download_url` e oferece opt-in **desmarcado**
   para primeiro ciclo, com dia/trilha explícitos na ativação. Sem opt-in, apenas
   ativa o serviço; ativação não é exibida como confirmação de processamento.

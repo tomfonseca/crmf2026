@@ -158,12 +158,7 @@ function Workspace({
   const sourceToday =
     raw?.store_options.find((s) => s.id === store)?.today ??
     raw?.store_options[0]?.today;
-  const sourcePeriod =
-    raw?.metric_basis === "store"
-      ? (raw.stores.find(
-          (s) => s.received_sales?.state === "processed_unvalidated",
-        )?.received_sales?.date ?? sourceToday)
-      : sourceToday;
+  const sourcePeriod = sourceToday;
   const needsDefaultZone =
     !periodTouched.current &&
     sourcePeriod &&
@@ -522,7 +517,7 @@ function Workspace({
               {data?.metric_basis === "store" && !isUsers
                 ? path === "/meu-desempenho"
                   ? "Desempenho da loja"
-                  : "Metas da loja"
+                  : pageTitle
                 : pageTitle}
             </h1>
           </div>

@@ -35,8 +35,16 @@ describe("API-backed Dash pages", () => {
       screen.queryByRole("region", { name: /Dados recebidos/ }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText("Exige vínculo individual de vendedor"),
+      screen.getByText("Vendedor ainda não vem do ERP", { exact: true }),
     ).toBeVisible();
+    const comparison = screen.getByRole("table", {
+      name: "Comparativo pessoal e loja",
+    });
+    const net = within(comparison).getByRole("row", { name: /Venda líquida/ });
+    expect(within(net).getAllByRole("cell")[0]).toHaveTextContent(
+      "Indisponível",
+    );
+    expect(within(net).getAllByRole("cell")[1]).toHaveTextContent(/R\$\s90,00/);
   });
   it("shows truthful empty states without a fictitious person, sale, goal or offline claim", () => {
     const report = dashReport("2026-01-01", "2026-01-31");

@@ -110,6 +110,16 @@ A chave pessoal local pode ser desbloqueada pelo assistente existente
 
 ## Migrações e mudanças de infraestrutura
 
+**R1 (Dash):** a API não usa mais `CRMF_RECEIVED_SALES_LATEST` nem
+`CRMF_PROTOTYPE_BATCH_ID`. O overlay versionado
+[`compose.device-pipeline.yaml`](../../deploy/vps/compose.device-pipeline.yaml)
+não os injeta. Promova o overlay corrigido junto à release via gestão da
+configuração do host: o receptor de imagens não copia arquivos Compose.
+Não é necessário editar `cd.json` se o overlay for atualizado no mesmo
+caminho; revise `groups[].compose_files` se o caminho mudar. Se a instalação
+injeta as variáveis em outro arquivo, retire também essas entradas antes da
+recriação normal da API. A R1 não altera o inventário de migrações.
+
 Sem `migrations` no `cd.json`, o comportamento anterior é preservado: qualquer
 fingerprint SQL divergente bloqueia antes de carregar imagens. `schema_files`
 sozinho não habilita migração. Nunca atualizar fingerprint apenas para contornar

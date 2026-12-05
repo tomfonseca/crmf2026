@@ -18,6 +18,9 @@ local autorizado antes de implementar regras dependentes dessas evidências;
 não publique os arquivos para resolver referências ausentes. Nunca substitua
 dados indisponíveis por números inventados.
 
+A [fórmula de vendas e o roteiro de conferência do Dash](linxbig-vendas-dash.md)
+documentam o read model atual de loja, sem expor evidências privadas.
+
 O conector e o carregamento analítico automático de produção ainda não estão
 completos. A prévia/demo do dashboard continua usando dados sintéticos. O
 [protótipo assistido](../implementation/prototype-sales-ingestion.md) tem um

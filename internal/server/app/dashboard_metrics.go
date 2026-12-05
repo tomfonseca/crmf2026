@@ -121,6 +121,14 @@ func snapshotStatus(s DashStore) string {
 	return "complete"
 }
 func dashMetrics(from, to string, stores []DashStore) DashMetrics {
+	return periodMetrics(from, to, stores, false)
+}
+
+func storePeriodMetrics(stores []DashStore) DashMetrics {
+	return periodMetrics("", "", stores, true)
+}
+
+func periodMetrics(from, to string, stores []DashStore, storeBasis bool) DashMetrics {
 	m := DashMetrics{Status: "not_received"}
 	sums := map[string]*big.Rat{}
 	counts := map[string]int{}
@@ -144,14 +152,24 @@ func dashMetrics(from, to string, stores []DashStore) DashMetrics {
 		counts[key]++
 	}
 	for _, s := range stores {
-		complete = complete && snapshotStatus(s) == "complete" && s.From == from && s.To == to
-		target := approvedTarget(s.Targets, from, to)
-		if target == nil {
-			targetKnown = false
+		if storeBasis {
+			status := storeCoverage(s.Days)
+			if status == "partial" || m.Status == "not_received" {
+				m.Status = status
+			}
 		} else {
-			targetSum.Add(targetSum, exact(*target))
+			complete = complete && snapshotStatus(s) == "complete" && s.From == from && s.To == to
+			target := approvedTarget(s.Targets, from, to)
+			if target == nil {
+				targetKnown = false
+			} else {
+				targetSum.Add(targetSum, exact(*target))
+			}
 		}
 		for _, day := range s.Days {
+			if storeBasis && day.Net == nil {
+				continue
+			}
 			days++
 			add("net", day.Net)
 			add("store_net", day.StoreNet)
@@ -175,7 +193,7 @@ func dashMetrics(from, to string, stores []DashStore) DashMetrics {
 			}
 		}
 	}
-	if targetKnown {
+	if !storeBasis && targetKnown {
 		m.Target = decimal(targetSum)
 	}
 	m.StoreCoupons = decimal(sums["store_coupons"])
@@ -183,7 +201,7 @@ func dashMetrics(from, to string, stores []DashStore) DashMetrics {
 	m.Coupons = decimal(sums["coupons"])
 	m.Quantity = decimal(sums["quantity"])
 	m.StoreNet = decimal(sums["store_net"])
-	if m.Net != nil {
+	if !storeBasis && m.Net != nil {
 		m.Status = "partial"
 		if complete {
 			m.Status = "complete"
@@ -195,16 +213,16 @@ func dashMetrics(from, to string, stores []DashStore) DashMetrics {
 	if counts["quantity"] == days && counts["coupons"] == days {
 		m.UnitsPerCoupon = quotient(m.Quantity, m.Coupons, false)
 	}
-	if counts["net"] == days && counts["store_net"] == days {
+	if !storeBasis && counts["net"] == days && counts["store_net"] == days {
 		m.Share = quotient(m.Net, m.StoreNet, true)
 	}
-	if complete && costKnown && counts["cost"] == days {
+	if m.Status == "complete" && costKnown && counts["cost"] == days {
 		m.CMV = quotient(decimal(sums["cost"]), m.Net, true)
 	}
 	if counts["store_net"] == days && counts["store_coupons"] == days {
 		m.StoreTicket = quotient(m.StoreNet, m.StoreCoupons, false)
 	}
-	if counts["coupons"] == days && counts["store_coupons"] == days {
+	if !storeBasis && counts["coupons"] == days && counts["store_coupons"] == days {
 		m.CouponShare = quotient(m.Coupons, m.StoreCoupons, true)
 	}
 	m.Attainment = quotient(m.Net, m.Target, true)
@@ -214,10 +232,8 @@ func dashMetrics(from, to string, stores []DashStore) DashMetrics {
 	return m
 }
 func populateDashReport(r *DashReport) {
-	r.Metrics = dashMetrics(r.From, r.To, r.Stores)
-	if r.MetricBasis == "store" {
-		r.Metrics = storeBasisMetrics(r.Metrics)
-	}
+	storeBasis := r.MetricBasis == "store"
+	r.Metrics = periodMetrics(r.From, r.To, r.Stores, storeBasis)
 	r.Series = []DashMonth{}
 	r.Goals = []DashGoal{}
 	from, _ := time.Parse("2006-01-02", r.From)
@@ -238,11 +254,11 @@ func populateDashReport(r *DashReport) {
 			}
 			stores = append(stores, part)
 		}
-		metrics := dashMetrics(f, t, stores)
-		if r.MetricBasis == "store" {
-			metrics = storeBasisMetrics(metrics)
-		}
+		metrics := periodMetrics(f, t, stores, storeBasis)
 		r.Series = append(r.Series, DashMonth{Month: month.Format("2006-01"), DashMetrics: metrics})
+	}
+	if r.MetricBasis == "store" {
+		return
 	}
 	for _, s := range r.Stores {
 		metrics := dashMetrics(r.From, r.To, []DashStore{s})

@@ -43,7 +43,7 @@ function metrics(v: unknown): boolean {
   return (
     record(v) &&
     ["not_received", "partial", "complete"].includes(String(v.status)) &&
-    (v.status === "not_received" ? v.net === null : v.net !== null) &&
+    (v.status !== "not_received" || v.net === null) &&
     [
       "net",
       "store_net",
@@ -73,6 +73,13 @@ function validReport(v: unknown): v is DashReport {
     !calendarDate(v.from) ||
     !calendarDate(v.to) ||
     (v.metric_basis !== undefined && v.metric_basis !== "store") ||
+    (v.personal_unavailable_reason !== undefined &&
+      typeof v.personal_unavailable_reason !== "string") ||
+    (v.previous_metrics !== undefined &&
+      (!metrics(v.previous_metrics) ||
+        !record(v.previous_metrics) ||
+        v.previous_metrics.status !== "complete")) ||
+    (v.net_change !== undefined && !nullableDecimal(v.net_change)) ||
     v.projection_status !== "unvalidated" ||
     typeof v.export_allowed !== "boolean" ||
     !metrics(v.metrics) ||
