@@ -123,6 +123,10 @@ for (const width of [1440, 390])
         window_from: "2026-12-01",
         window_to: "2026-12-01",
         rows: model.batches[id].rows,
+        summary:
+          id === ids[0]
+            ? { new_sales: 12, cancellations: 1, adjusted: 0 }
+            : undefined,
         status: id === ids[1] ? "rejected" : "applied",
       })),
     };
@@ -146,6 +150,15 @@ for (const width of [1440, 390])
     const shot = async (name: string) => {
       await page.screenshot({ path: `${evidence}/${name}-${width}.png` });
     };
+    await expect(page.locator(".sync-batch-link").first()).toHaveText(
+      "09:00:00",
+    );
+    await expect(page.locator(".sync-batch-row").first()).toContainText(
+      "12 vendas · 1 cancelamento",
+    );
+    await expect(page.locator(".sync-batch-link").nth(2)).toContainText(
+      "01/12/2026",
+    );
     await shot("tracks");
     const ok = page.getByRole("button", {
       name: "Ciclo 1: OK / lote aplicado",
@@ -189,6 +202,47 @@ for (const width of [1440, 390])
         await expect(dialog).toContainText("Parte 3 de 4");
       if (name === "rejected") {
         await expect(dialog).toContainText("Conferência do dia não bateu");
+        await expect(
+          dialog.locator("dt").filter({ hasText: /^Etapa$/ }),
+        ).toBeVisible();
+        await expect(
+          dialog
+            .locator("dt")
+            .filter({ hasText: /^Aplicado$|^Tentativas$|^Período$/ }),
+        ).toHaveCount(0);
+        await expect(dialog.locator(".sync-batch-id code")).toHaveText(
+          "00000000…",
+        );
+        await expect(
+          dialog.getByRole("button", { name: "Copiar identificador do lote" }),
+        ).toHaveText("");
+        await expect(dialog.locator(".sync-batch-notice strong")).toHaveText(
+          "Lote recusado pela central.",
+        );
+        await expect(dialog.locator(".sync-event-meta")).toHaveText(
+          "09:00:00 · Recusado",
+        );
+        const geometry = await dialog.evaluate((el) => {
+          const box = (selector: string) =>
+            el.querySelector(selector)!.getBoundingClientRect();
+          return {
+            headerBottom: box("header").bottom,
+            sectionTop: box("section").top,
+            closeLeft: box(".sync-panel-close").left,
+            titleLeft: box("h2").left,
+            titleTop: box("h2").top,
+            badgeTop: box(".sync-panel-title .qg-pill").top,
+            valueAlign: getComputedStyle(el.querySelector("dd")!).textAlign,
+          };
+        });
+        expect(
+          Math.abs(geometry.headerBottom - geometry.sectionTop),
+        ).toBeLessThan(2);
+        expect(Math.abs(geometry.titleTop - geometry.badgeTop)).toBeLessThan(4);
+        if (width === 390) {
+          expect(geometry.closeLeft).toBeLessThan(geometry.titleLeft);
+          expect(geometry.valueAlign).toBe("right");
+        }
         await expect(dialog).toContainText("linha do tempo está incompleta");
       }
       await expect(dialog).not.toContainText(

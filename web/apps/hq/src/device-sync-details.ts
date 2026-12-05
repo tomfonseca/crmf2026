@@ -76,6 +76,57 @@ export const stageLabel = (code: string) =>
   stageLabels[code] ?? "Etapa não detalhada";
 export const civilDay = (day?: string) =>
   day ? day.split("-").reverse().join("/") : "—";
+export function batchClock(at: string, timezone: string, seconds = true) {
+  return new Date(at).toLocaleTimeString("pt-BR", {
+    timeZone: timezone,
+    hour: "2-digit",
+    minute: "2-digit",
+    ...(seconds ? { second: "2-digit" } : {}),
+  });
+}
+export function batchPeriod(
+  b: { type?: DeviceBatch["type"]; window_from: string; window_to: string },
+  timezone: string,
+) {
+  if (!b.window_from || !b.window_to) return undefined;
+  if (b.type === "history" || b.type === "initial")
+    return b.window_from === b.window_to
+      ? civilDay(b.window_from)
+      : `${civilDay(b.window_from)}–${civilDay(b.window_to)}`;
+  // Date-only metadata cannot prove a time window. Never manufacture midnight.
+  if (
+    ![b.window_from, b.window_to].every(
+      (v) => /^\d{4}-\d{2}-\d{2}T/.test(v) && Number.isFinite(Date.parse(v)),
+    )
+  )
+    return undefined;
+  return `${batchClock(b.window_from, timezone, false)}–${batchClock(b.window_to, timezone, false)}`;
+}
+export function batchSummary(
+  summary?: DeviceSync["batches"][number]["summary"],
+) {
+  if (
+    !summary ||
+    ![summary.new_sales, summary.cancellations, summary.adjusted].every(
+      (v) => Number.isSafeInteger(v) && v >= 0,
+    )
+  )
+    return undefined;
+  const parts: string[] = [];
+  if (summary.new_sales > 0)
+    parts.push(
+      `${summary.new_sales.toLocaleString("pt-BR")} ${summary.new_sales === 1 ? "venda" : "vendas"}`,
+    );
+  if (summary.cancellations > 0)
+    parts.push(
+      `${summary.cancellations.toLocaleString("pt-BR")} ${summary.cancellations === 1 ? "cancelamento" : "cancelamentos"}`,
+    );
+  if (summary.adjusted > 0)
+    parts.push(
+      `${summary.adjusted.toLocaleString("pt-BR")} ${summary.adjusted === 1 ? "venda ajustada" : "vendas ajustadas"}`,
+    );
+  return parts.join(" · ") || "0 vendas";
+}
 const time = (v: unknown) =>
   typeof v === "string" && Number.isFinite(Date.parse(v));
 const count = (v: unknown) =>
