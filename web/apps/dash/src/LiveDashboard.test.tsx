@@ -44,6 +44,7 @@ describe("live workspace lifecycle", () => {
       read: vi.fn(async (_scope, from, to, store) => {
         const report = dashReport(from, to, store);
         report.metric_basis = "store";
+        report.history_from = "2025-12-01";
         for (const storeOption of report.store_options)
           storeOption.today = "2026-12-04";
         return report;
@@ -75,6 +76,18 @@ describe("live workspace lifecycle", () => {
         expect.anything(),
         "2026-09-01",
         "2026-09-30",
+        undefined,
+        expect.anything(),
+      ),
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Ano" }), {
+      target: { value: "2025" },
+    });
+    await waitFor(() =>
+      expect(client.read).toHaveBeenCalledWith(
+        expect.anything(),
+        "2025-12-01",
+        "2025-12-31",
         undefined,
         expect.anything(),
       ),

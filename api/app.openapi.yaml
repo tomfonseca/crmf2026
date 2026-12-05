@@ -1290,6 +1290,10 @@ components:
       type: object
       required: [store_options, metrics, series, goals, export_allowed, user_id, from, to, projection_status, stores]
       properties:
+        history_from:
+          type: string
+          pattern: '^\d{4}-\d{2}-01$'
+          description: Inclusive plan history boundary, calculated in America/Sao_Paulo.
         personal_unavailable_reason: {type: string}
         previous_metrics: {$ref: '#/components/schemas/DashMetrics'}
         net_change: {type: [string, 'null']}
