@@ -325,7 +325,14 @@ export function DeviceDetail({
             <button onClick={() => void sync.refetch()}>Tentar de novo</button>
           </NetworkCard>
         ) : (
-          <DeviceSyncPanel data={sync.data} timezone={store.timezone} />
+          <DeviceSyncPanel
+            data={sync.data}
+            timezone={store.timezone}
+            client={syncClient}
+            store={store.id}
+            device={deviceId}
+            onExpired={onExpired}
+          />
         )}
         <div className="device-column">
           <NetworkCard title="Origem no ERP">

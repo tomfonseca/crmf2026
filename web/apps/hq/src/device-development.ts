@@ -158,6 +158,9 @@ export function createDevelopmentDevices() {
       revoked_at:
         items[0]?.status === "revoked" ? new Date().toISOString() : undefined,
     }),
+    batch: async () => {
+      throw new Error("Batch detail is not configured in this preview");
+    },
     history: async () => items,
   };
   const devices: DeviceClient = {
