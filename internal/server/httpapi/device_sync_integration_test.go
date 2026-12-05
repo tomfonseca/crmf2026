@@ -215,5 +215,6 @@ func TestDeviceAdministrationSyncOverviewAndRevoked(t *testing.T) {
 		t.Fatal("cross-store detail")
 	}
 	checkDeviceBatchDetail(t, f, stores[2], devices[2], reception)
+	checkDeviceBatchCORS(t, f, stores[2], devices[2], reception)
 	checkDeviceBatchV4(t, f, stores[2], devices[2], reception)
 }

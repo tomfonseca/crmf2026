@@ -3,7 +3,42 @@
 Base `99ee4ca`, branch `sync/f10d-qg-dados-reais`, worktree `crmf-f10d`.
 Sem push, deploy, alteração de banco persistente ou acesso ao ERP restaurado/produção.
 
-## Diagnóstico do detalhe, antes da correção
+## Causa real de produção: CORS
+
+Confirmado pelo dono em produção: o GET de
+`/v1/hq/stores/{id}/devices/{device_id}/batches/{batch_id}` respondia **HTTP 200**,
+mas sem `Access-Control-Allow-Origin`. O navegador bloqueava a resposta com
+`No 'Access-Control-Allow-Origin' header` / `net::ERR_FAILED 200`.
+**A causa do incidente não foi a 00042.**
+
+A rota faltava em `internal/server/httpapi/auth.go`, na função `authRoute`.
+Com isso, `authSecurity` não aplicava a política CORS/Origin nesse endpoint.
+O handler ainda validava a sessão, mas o navegador não conseguia ler seu HTTP 200.
+O diagnóstico inicial verificava status/JSON, sem exigir os headers CORS: esse
+sinal não bastava para reproduzir a falha real do navegador.
+
+Correção: entrada explícita **Platform / GET** para o detalhe de lote. A varredura
+do contrato também encontrou e corrigiu as entradas GET ausentes de
+`/v1/hq/batches` e `/v1/hq/batches/{id}`, além de restringir
+`/v1/hq/stores/freshness` a GET antes de cair no padrão genérico GET/PUT de loja.
+
+Regressões, ambas executadas primeiro em vermelho e depois em verde:
+
+- `TestAuthRoutesCoverApplicationOpenAPI` lê **diretamente** `api/app.openapi.yaml`
+  e percorre todas as rotas `/v1/*`, incluindo `/v1/hq/*`. Substitui os parâmetros
+  por valores concretos e compara o realm e o conjunto exato de métodos de
+  `authRoute` com o contrato. Não mantém uma lista manual de exceções/rotas.
+- `checkDeviceBatchCORS`, na integração QG com MFA/sessão e ledger reais da fixture:
+  Origin `https://qg.crmfarma.app.br` → **200**, corpo do lote aplicado,
+  `Access-Control-Allow-Origin` exato, `Access-Control-Allow-Credentials: true`
+  e `Vary: Origin`; origem estranha ou do Dash → **403** sem permissão CORS.
+  Também verifica preflight GET → 204 e preflight POST → 403.
+
+O nome público é apenas o valor do header Origin: todas as requisições dos testes
+continuam no servidor TLS local, com PostgreSQL descartável. A confirmação de
+produção veio do relato do dono, não de acesso remoto feito pelo agente.
+
+### Proteção adicional para schema antigo (00042)
 
 Executado primeiro o harness HTTP existente: verde. Acrescentada então a matriz
 realista em `device_batch_v4_integration_test.go`, dentro do mesmo PostgreSQL
@@ -20,7 +55,7 @@ realista em `device_batch_v4_integration_test.go`, dentro do mesmo PostgreSQL
 | Schema sem a coluna `cold_parts.received_at`                                         | **HTTP 503**, `store_unavailable`, SQLSTATE **42703** (`undefined_column`), em todos os tipos de lote |
 | Validação tipada: cold/initial/hot, datas civis, eventos da geração, horário omitido | Aceitos; não foi necessário desabilitar a validação                                                   |
 
-**Causa reproduzida:** a consulta `HQDeviceBatch` fazia `UNION ALL` entre raw e cold,
+**Falha distinta reproduzida em schema antigo:** a consulta `HQDeviceBatch` fazia `UNION ALL` entre raw e cold,
 referenciando diretamente `p.received_at`, introduzido na 00042. PostgreSQL resolve
 ambos os lados antes de aplicar os filtros: a coluna ausente derrubava inclusive
 um GET de lote hot. Isso é diferente de a coluna existir com valor nulo.
@@ -29,12 +64,11 @@ A reprodução do schema anterior renomeia temporariamente **somente na fixture*
 a coluna nova, restaurando-a ao terminar. Não executa Down de migração forward-only.
 O sinal vermelho foi registrado antes de alterar consulta/cliente.
 
-**Limite da conclusão:** não consultamos o schema nem os logs da central publicada.
-Logo, esta é uma causa comprovada localmente e compatível com a falha geral
-relatada, **não uma confirmação remota de que produção estava sem a 00042**.
-Não atribuímos o incidente a campos nulos, vínculo F4 ou banco errado sem evidência.
+Esse teste permanece como proteção para instalações antigas: o erro SQL 503
+reproduzido localmente **não explica o HTTP 200 bloqueado por CORS em produção**.
+Não há evidência de ausência da 00042 na central publicada.
 
-Correção: leitura opcional de `received_at` via `to_jsonb(p)`, com cast tipado.
+Proteção mantida: leitura opcional de `received_at` via `to_jsonb(p)`, com cast tipado.
 Coluna ausente ou valor nulo não inventam um recibo; eventos e ledger continuam
 sendo consultados nas fontes originais. O mesmo teste passa com/sem a coluna.
 A validação do cliente continua exigindo identidade, datas válidas, limites e
@@ -142,7 +176,8 @@ Execução sequencial dos checks web, como exige o runbook:
 - `pnpm --dir web build`
 - `CI=true pnpm --dir web test:e2e`: **69 testes Chromium**, incluindo os quatro
   cenários v4 claro/escuro e os cenários v5 anteriores.
-- `go test ./...`: **1492 testes / 61 pacotes**.
+- `go test ./...`: **1537 testes / 61 pacotes**, incluindo a checagem de realm e
+  métodos das 44 rotas de aplicação atuais diretamente do OpenAPI.
 - `python -m unittest discover -s tests -v`: **103 testes**, 23 skips condicionais.
 - `golangci-lint run --timeout 5m`.
 - `bash tests/integration/sales-ingestion.sh`: **113 testes de topo**, incluindo
@@ -150,11 +185,12 @@ Execução sequencial dos checks web, como exige o runbook:
 - Suíte completa equivalente ao alvo integration: `tests/integration`,
   `internal/server/auth` e `internal/server/httpapi`, compiladas com tag integration
   e executadas em PostgreSQL/MariaDB/Mailpit descartáveis, no mesmo namespace
-  **sem rede externa, portas publicadas ou volumes persistentes**: **139 testes
+  **sem rede externa, portas publicadas ou volumes persistentes**: **140 testes
   de topo**, oito skips opt-in (cursor Linx/projeção nativa), incluindo os testes
   de e-mail reais contra Mailpit. Não usamos o compose persistente da máquina.
 
 Logs locais: `D:/Dev/casa/f10d-{go,python,golint,integration,integration-full,lint,type,unit,build,e2e,v4-e2e}.log`.
-Diagnóstico vermelho: `D:/Dev/casa/f10d-diagnostic-red.log`; harness verde:
+Regressões CORS: `D:/Dev/casa/f10d-cors-{contract,http}-{red,green}.log`.
+Proteção adicional de schema antigo: `D:/Dev/casa/f10d-diagnostic-red.log` e
 `D:/Dev/casa/f10d-diagnostic-green.log`. Ferramenta de composição das comparações:
 `D:/Dev/casa/f10d-compare.py`.
