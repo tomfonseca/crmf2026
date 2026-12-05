@@ -76,7 +76,7 @@ func TestDeviceAdministrationSyncOverviewAndRevoked(t *testing.T) {
 	exec("INSERT INTO core.subscriptions(id,tenant_id,plan_id,status)VALUES($1,$2,$3,'active')", uuid.New(), f.tenant, plan)
 	exec("CREATE TEMP TABLE ingested_sales_batches(batch_id uuid,store_id uuid,processed_at timestamptz)")
 	ledger := &syncLedgerFixture{conn: f.admin}
-	*f.stores = *f.stores.WithReceivedSales(app.NewLatestReceivedSalesReader(ledger))
+	*f.stores = *f.stores.WithStoreReads(ledger)
 	stores := []uuid.UUID{f.store}
 	for i := 1; i < 300; i++ {
 		id := uuid.New()

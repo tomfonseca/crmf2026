@@ -54,9 +54,17 @@ export function reportNotice(r: DashReport): string {
   if (r.metric_basis === "store") {
     if (r.stores.some((s) => s.status === "invalid"))
       return "Não foi possível consultar todas as lojas. Os valores disponíveis são parciais; falha de consulta não significa venda zero.";
-    return r.metrics.net === null
-      ? "Não há vendas recebidas da loja neste período. Ausência de dados não significa zero."
-      : "Indicadores da loja · recorte recebido, parcial e não homologado. Não são vendas atribuídas a um vendedor. CMV, fidelidade, participação pessoal e metas permanecem indisponíveis.";
+    const coverage =
+      r.metrics.status === "complete"
+        ? "Cobertura completa"
+        : r.metrics.status === "partial"
+          ? "Dados parciais"
+          : "Fora do histórico disponível ou do calendário da loja";
+    const absence =
+      r.metrics.net === null
+        ? " Não há totais disponíveis neste período; ausência não significa zero."
+        : "";
+    return `Loja · ${coverage}.${absence} Pessoal indisponível: ${r.personal_unavailable_reason ?? "Vendedor ainda não vem do ERP"}. Metas pessoais indisponíveis.`;
   }
   if (r.stores.every((s) => s.status === "seller_link_missing"))
     return "Seu usuário ainda não tem vínculo de vendedor ERP nas lojas selecionadas. Contate o administrador.";

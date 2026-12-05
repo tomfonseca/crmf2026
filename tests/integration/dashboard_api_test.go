@@ -109,7 +109,7 @@ func assertDashboardService(t *testing.T, ctx context.Context, admin *pgx.Conn, 
 	}
 	empty := read()
 	scope, _ := auth.Principal(aCtx)
-	if empty.UserID != scope.UserID() || empty.Stores[0].Status != "not_received" || len(empty.Stores[0].Days) != 0 {
+	if empty.UserID != scope.UserID() || empty.Metrics.Status != "partial" || empty.Metrics.Net != nil || len(empty.Stores[0].Days) != 2 || empty.Stores[0].Days[0].Coverage != "none" {
 		t.Fatal("missing data was fabricated")
 	}
 	if _, err := d.Read(aCtx, from, to, bStore); !errors.Is(err, auth.ErrStoreNotFound) {
@@ -136,44 +136,17 @@ func assertDashboardService(t *testing.T, ctx context.Context, admin *pgx.Conn, 
 		run("INSERT INTO agg_store_seller_group_day(store_id,business_date,seller_code,group_key,net_amount,quantity,data_as_of)VALUES($1,$2,'own','own-group',$4,1,$3),($1,$2,'colleague','private-group',888888,1,$3)", aStore, end, stamp, net)
 		run("INSERT INTO seller_targets(store_id,seller_code,period_from,period_to,target_amount)VALUES($1,'own',$2,$3,100),($1,'colleague',$2,$3,888888)", aStore, day, end)
 	}
-	batch := uuid.New()
-	if _, e := pa.Exec(ctx, "INSERT INTO ingested_sales_batches(batch_id,store_id,source_filial,source_sha256,announcement,raw_rows,report)VALUES($1,$2,4,repeat('a',64),jsonb_build_object('window_from',$3::text),'[]','{}')", batch, aStore, end.Format("2006-01-02")); e != nil {
-		t.Fatal(e)
-	}
-	received := app.NewReceivedSalesReader(manager, batch)
-	native := d.WithReceivedSales(received)
-	nativeReport, nativeErr := native.Read(aCtx, from, to, aStore)
-	if nativeErr != nil || nativeReport.MetricBasis != "store" || nativeReport.Metrics.Net == nil || *nativeReport.Metrics.Net != "10.0000" || nativeReport.Metrics.Ticket == nil || *nativeReport.Metrics.Ticket != "10.0000" || nativeReport.Metrics.Share != nil {
-		t.Fatal("received batch did not feed native metrics", nativeErr)
-	}
-	excluded, nativeErr := native.Read(aCtx, from, from, aStore)
-	if nativeErr != nil || excluded.Metrics.Net != nil {
-		t.Fatal("native metrics ignored date filter", nativeErr)
-	}
-	foreign, nativeErr := native.Read(bCtx, from, to, bStore)
-	if nativeErr != nil || foreign.Metrics.Net != nil {
-		t.Fatal("foreign store exposed native metric", nativeErr)
-	}
 	report := read()
-	catalog, e := app.NewStoreCatalog(ctx, core)
-	if e != nil {
-		t.Fatal(e)
-	}
-	catalog = catalog.WithReceivedSales(received)
-	detail, e := catalog.Get(platformCtx, aStore)
-	if e != nil || detail.ReceivedSales == nil || detail.ReceivedSales.Net != "10.0000" {
-		t.Fatal("QG totals not attached", e)
-	}
-	other, e := catalog.Get(platformCtx, bStore)
-	if e != nil || other.ReceivedSales != nil {
-		t.Fatal("other store received prototype data", e)
-	}
 	s := report.Stores[0]
-	if s.Status != "partial" || len(s.Days) != 2 || s.Days[0].Net == nil || *s.Days[0].Net != "0.0000" || s.Days[1].Net == nil || *s.Days[1].Net != "-1.2345" || s.Days[1].Cost != nil {
-		t.Fatal("coverage/precision/unknown cost lost")
+	if report.MetricBasis != "store" || report.PersonalUnavailableReason == "" || s.SellerLinked ||
+		len(report.Goals) != 0 || len(s.Groups) != 0 || len(s.Targets) != 0 ||
+		report.Metrics.Share != nil || report.Metrics.CouponShare != nil || report.Metrics.Target != nil {
+		t.Fatal("personal projection leaked into store report")
 	}
-	if len(s.Groups) != 1 || s.Groups[0].GroupKey == nil || *s.Groups[0].GroupKey != "own-group" || len(s.Targets) != 1 || s.Targets[0].Validation != "unvalidated" || s.Targets[0].Amount != "100.0000" {
-		t.Fatal("colleague exposed or target validation lost")
+	if s.Status != "partial" || len(s.Days) != 2 ||
+		s.Days[0].Coverage != "complete" || s.Days[0].Net == nil || *s.Days[0].Net != "0.0000" ||
+		s.Days[1].Coverage != "partial" || s.Days[1].Net == nil || *s.Days[1].Net != "10.0000" || s.Days[1].Cost != nil {
+		t.Fatal("coverage/precision/unknown cost lost")
 	}
 	processed, parseErr := time.Parse(time.RFC3339Nano, s.Days[1].DataAsOf)
 	if parseErr != nil || !processed.Equal(stamp) {
@@ -181,36 +154,18 @@ func assertDashboardService(t *testing.T, ctx context.Context, admin *pgx.Conn, 
 	}
 	assertDashboardHTTPS(t, ctx, d, sessions, pa, token, from, to, aStore)
 	bReport, err := d.Read(bCtx, from, to, bStore)
-	if err != nil || len(bReport.Stores) != 1 || len(bReport.Stores[0].Days) != 0 {
+	if err != nil || len(bReport.Stores) != 1 || bReport.Metrics.Net != nil {
 		t.Fatal("schema isolation", err)
 	}
-	run := func(q string, args ...any) {
-		t.Helper()
-		if _, err := pa.Exec(ctx, q, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	run("UPDATE store_dataset_status SET status='invalid' WHERE store_id=$1", aStore)
-	if r := read(); r.Stores[0].Status != "invalid" || len(r.Stores[0].Days) != 0 {
-		t.Fatal("invalid data displayed as valid")
-	}
-	run("UPDATE store_dataset_status SET status='processed',validation_status='unvalidated' WHERE store_id=$1", aStore)
-	if r := read(); r.Stores[0].Status != "unvalidated" || len(r.Stores[0].Groups) != 0 {
-		t.Fatal("unvalidated sales became real")
-	}
-	run("UPDATE store_dataset_status SET validation_status='complete' WHERE store_id=$1", aStore)
-	run("UPDATE agg_store_seller_day SET data_as_of=$2 WHERE store_id=$1", aStore, stamp.Add(-time.Minute))
-	if r := read(); r.Stores[0].Days[0].Net != nil {
-		t.Fatal("stale rollup represented new coverage")
-	}
-	// A role without an ERP seller link remains explicitly unavailable, not another seller.
+	assertStoreHistory(t, ctx, aCtx, d, pa, aStore, stamp, day)
+	// A role without an ERP seller link sees the same store totals, not another seller.
 	exec("UPDATE auth.user_grants SET role='store_manager',seller_code=NULL WHERE user_id=$1", scope.UserID())
 	if _, err = sessions.Authenticate(ctx, token, auth.Tenant); err == nil {
 		t.Fatal("grant change did not revoke old session")
 	}
 	managerCtx, managerToken := actor(aID, aStore, true)
 	r, err := d.Read(managerCtx, from, to, aStore)
-	if err != nil || r.Stores[0].Status != "seller_link_missing" || len(r.Stores[0].Days) != 0 {
+	if err != nil || r.MetricBasis != "store" || r.Stores[0].SellerLinked || r.Metrics.Net == nil || *r.Metrics.Net != "10.0000" {
 		t.Fatal("missing link invented a seller", err)
 	}
 	exec("UPDATE core.plans SET modules=ARRAY['export'] WHERE id=$1", plan)
@@ -234,5 +189,67 @@ func assertDashboardService(t *testing.T, ctx context.Context, admin *pgx.Conn, 
 	// The read transaction must not silently turn an underlying database error into [].
 	if _, err = pa.Exec(ctx, "ALTER TABLE store_day_coverage RENAME TO unavailable_coverage"); err == nil {
 		t.Fatal("restricted role unexpectedly changed schema")
+	}
+}
+
+func assertStoreHistory(t *testing.T, ctx, authCtx context.Context, d *app.Dashboard, pool *pgxpool.Pool, id uuid.UUID, stamp, day time.Time) {
+	t.Helper()
+	first := time.Date(day.Year(), day.Month()-3, 1, 0, 0, 0, 0, time.UTC)
+	second, third := first.AddDate(0, 1, 0), first.AddDate(0, 2, 0)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO agg_store_day(store_id,business_date,gross_amount,discount_amount,net_amount,quantity,coupons,data_as_of)
+	VALUES ($1,$2,12,2,10,2,1,$5),($1,$3,25,5,20,4,2,$5),($1,$4,35,5,30,6,3,$5)`, id, first, second, third, stamp)
+	exec(`INSERT INTO store_day_coverage(store_id,business_date,coverage_from,coverage_until,status,source_row_count,source_batch_id,processed_at)
+	SELECT $1,d::date,d,d+interval '1 day','complete',0,$4,$5
+	FROM generate_series($2::timestamptz,$3::timestamptz - interval '1 day', interval '1 day') d`, id, second, third, uuid.New(), stamp)
+	read := func(from, to time.Time) app.DashReport {
+		t.Helper()
+		r, err := d.Read(authCtx, from.Format(time.DateOnly), to.Format(time.DateOnly), id)
+		if err != nil || len(r.Stores) != 1 {
+			t.Fatal("history read", err)
+		}
+		return r
+	}
+	outOfHistory := read(first.AddDate(-2, 0, 0), first.AddDate(-2, 1, -1))
+	if len(outOfHistory.Stores[0].Days) != 0 || outOfHistory.Metrics.Status != "not_received" || outOfHistory.Metrics.Net != nil {
+		t.Fatal("days invented beyond the plan history")
+	}
+	thirdEnd := third.AddDate(0, 1, -1)
+	r := read(first, thirdEnd)
+	if len(r.Series) != 3 || r.Series[0].Status != "partial" || r.Series[1].Status != "complete" || r.Series[2].Status != "partial" ||
+		r.Metrics.Status != "partial" || r.Metrics.Net == nil || *r.Metrics.Net != "60.0000" ||
+		r.Metrics.Coupons == nil || *r.Metrics.Coupons != "6.0000" || r.Metrics.Quantity == nil || *r.Metrics.Quantity != "12.0000" ||
+		r.Metrics.Ticket == nil || *r.Metrics.Ticket != "10.0000" {
+		t.Fatalf("multi-month projection: %+v", r.Metrics)
+	}
+	for i, amount := range []string{"10.0000", "20.0000", "30.0000"} {
+		if r.Series[i].Net == nil || *r.Series[i].Net != amount {
+			t.Fatal("wrong monthly sum", r.Series[i].Month)
+		}
+	}
+	days := r.Stores[0].Days
+	if days[0].Gross == nil || *days[0].Gross != "12.0000" || days[0].Discount == nil || *days[0].Discount != "2.0000" ||
+		days[1].Coverage != "none" || days[1].Net != nil || days[1].Gross != nil || days[1].Coupons != nil || days[1].Quantity != nil {
+		t.Fatal("missing data was invented or aggregate fields lost")
+	}
+	if current := read(third, third.AddDate(0, 0, 1)); current.PreviousMetrics == nil ||
+		current.PreviousMetrics.Net == nil || *current.PreviousMetrics.Net != "20.0000" ||
+		current.NetChange == nil || *current.NetChange != "50.0000" {
+		t.Fatal("complete previous period did not yield a comparison")
+	}
+	exec("UPDATE agg_store_day SET cost_amount=5,cost_status='complete' WHERE store_id=$1 AND business_date=$2::date", id, second)
+	known := read(second, second)
+	if known.Stores[0].Days[0].Cost == nil || *known.Stores[0].Days[0].Cost != "5.0000" ||
+		known.Metrics.CMV == nil || *known.Metrics.CMV != "25.0000" {
+		t.Fatal("validated store cost lost")
+	}
+	exec("DELETE FROM store_day_coverage WHERE store_id=$1 AND business_date=$2::date + 1", id, second)
+	if current := read(third, third.AddDate(0, 0, 1)); current.PreviousMetrics != nil || current.NetChange != nil {
+		t.Fatal("compared with an incomplete previous period")
 	}
 }

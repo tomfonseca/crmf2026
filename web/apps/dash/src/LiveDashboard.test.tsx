@@ -39,21 +39,13 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 describe("live workspace lifecycle", () => {
-  it("defaults store indicators to the received month and honors a subsequent period change", async () => {
+  it("defaults to the store calendar and honors a subsequent period change", async () => {
     const client: DashClient = {
       read: vi.fn(async (_scope, from, to, store) => {
         const report = dashReport(from, to, store);
         report.metric_basis = "store";
-        report.stores[0].received_sales = {
-          state: "processed_unvalidated",
-          batch_id: "10000000-0000-4000-8000-000000000001",
-          date: "2026-04-01",
-          net: "90.0000",
-          gross: "100.0000",
-          discount: "10.0000",
-          quantity: "6.0000",
-          coupons: "4",
-        };
+        for (const storeOption of report.store_options)
+          storeOption.today = "2026-12-04";
         return report;
       }),
     };
@@ -69,8 +61,20 @@ describe("live workspace lifecycle", () => {
     await waitFor(() =>
       expect(client.read).toHaveBeenCalledWith(
         expect.anything(),
-        "2026-04-01",
-        "2026-04-30",
+        "2026-12-01",
+        "2026-12-31",
+        undefined,
+        expect.anything(),
+      ),
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: /^Mês$/ }), {
+      target: { value: "9" },
+    });
+    await waitFor(() =>
+      expect(client.read).toHaveBeenCalledWith(
+        expect.anything(),
+        "2026-09-01",
+        "2026-09-30",
         undefined,
         expect.anything(),
       ),

@@ -2,14 +2,12 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"time"
 
 	"github.com/crmf/crmf/internal/server/auth"
 	"github.com/crmf/crmf/internal/server/db/control"
-	"github.com/crmf/crmf/internal/server/db/tenant"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -21,9 +19,8 @@ type TenantPools interface {
 	Pool(context.Context) (*pgxpool.Pool, error)
 }
 type Dashboard struct {
-	control  control.DBTX
-	pools    TenantPools
-	received *ReceivedSalesReader
+	control control.DBTX
+	pools   TenantPools
 }
 
 func NewDashboard(db control.DBTX, pools TenantPools) *Dashboard {
@@ -31,6 +28,8 @@ func NewDashboard(db control.DBTX, pools TenantPools) *Dashboard {
 }
 
 type DashDay struct {
+	Gross         *string `json:"gross"`
+	Discount      *string `json:"discount"`
 	CoverageFrom  string  `json:"coverage_from"`
 	CoverageUntil string  `json:"coverage_until"`
 	Date          string  `json:"date"`
@@ -66,15 +65,14 @@ type DashSnapshot struct {
 	GroupTargets    []DashTarget `json:"group_targets"`
 }
 type DashStore struct {
-	ReceivedSales *ReceivedSales `json:"received_sales,omitempty"`
-	Today         string         `json:"today"`
-	ID            uuid.UUID      `json:"id"`
-	Name          string         `json:"name"`
-	Timezone      string         `json:"timezone"`
-	From          string         `json:"from"`
-	To            string         `json:"to"`
-	SellerLinked  bool           `json:"seller_linked"`
-	Status        string         `json:"status"`
+	Today        string    `json:"today"`
+	ID           uuid.UUID `json:"id"`
+	Name         string    `json:"name"`
+	Timezone     string    `json:"timezone"`
+	From         string    `json:"from"`
+	To           string    `json:"to"`
+	SellerLinked bool      `json:"seller_linked"`
+	Status       string    `json:"status"`
 	DashSnapshot
 }
 type DashStoreOption struct {
@@ -84,17 +82,20 @@ type DashStoreOption struct {
 	Today    string    `json:"today"`
 }
 type DashReport struct {
-	MetricBasis      string            `json:"metric_basis,omitempty"`
-	StoreOptions     []DashStoreOption `json:"store_options"`
-	Metrics          DashMetrics       `json:"metrics"`
-	Series           []DashMonth       `json:"series"`
-	Goals            []DashGoal        `json:"goals"`
-	ExportAllowed    bool              `json:"export_allowed"`
-	UserID           uuid.UUID         `json:"user_id"`
-	From             string            `json:"from"`
-	To               string            `json:"to"`
-	ProjectionStatus string            `json:"projection_status"`
-	Stores           []DashStore       `json:"stores"`
+	PersonalUnavailableReason string            `json:"personal_unavailable_reason,omitempty"`
+	PreviousMetrics           *DashMetrics      `json:"previous_metrics,omitempty"`
+	NetChange                 *string           `json:"net_change,omitempty"`
+	MetricBasis               string            `json:"metric_basis,omitempty"`
+	StoreOptions              []DashStoreOption `json:"store_options"`
+	Metrics                   DashMetrics       `json:"metrics"`
+	Series                    []DashMonth       `json:"series"`
+	Goals                     []DashGoal        `json:"goals"`
+	ExportAllowed             bool              `json:"export_allowed"`
+	UserID                    uuid.UUID         `json:"user_id"`
+	From                      string            `json:"from"`
+	To                        string            `json:"to"`
+	ProjectionStatus          string            `json:"projection_status"`
+	Stores                    []DashStore       `json:"stores"`
 }
 
 func ParseDashboardDates(from, to string) (time.Time, time.Time, error) {
@@ -150,8 +151,9 @@ func (d *Dashboard) Read(ctx context.Context, from, to string, selected uuid.UUI
 	if len(rows) > 100 {
 		return DashReport{}, ErrPlanUnavailable
 	}
-	report := DashReport{ExportAllowed: limits.RequireModule("export") == nil, UserID: scope.UserID(), From: from, To: to, ProjectionStatus: "unvalidated", Stores: []DashStore{}, StoreOptions: []DashStoreOption{}}
-	totalRows := 0
+	report := DashReport{MetricBasis: "store", PersonalUnavailableReason: "Vendedor ainda não vem do ERP", ExportAllowed: limits.RequireModule("export") == nil, UserID: scope.UserID(), From: from, To: to, ProjectionStatus: "unvalidated", Stores: []DashStore{}, StoreOptions: []DashStoreOption{}}
+	previousStores := []DashStore{}
+	compareMonth := from[:7] == to[:7]
 	for _, r := range rows {
 		id := uuid.UUID(r.ID.Bytes)
 		if !slices.Contains(scope.StoreIDs(), id) {
@@ -166,60 +168,43 @@ func (d *Dashboard) Read(ctx context.Context, from, to string, selected uuid.UUI
 		if selected != uuid.Nil && id != selected {
 			continue
 		}
-		item := DashStore{Today: now.Format("2006-01-02"), ID: id, Name: r.Name, Timezone: r.Timezone, From: max(from, historyStart(now, limits.HistoryMonths())), To: min(to, now.Format("2006-01-02")), Status: "not_received", DashSnapshot: DashSnapshot{Days: []DashDay{}, Groups: []DashGroup{}, Targets: []DashTarget{}, GroupTargets: []DashTarget{}}}
-		if d.received.enabled() {
-			report.MetricBasis = "store"
-			applyReceivedStore(&item, d.received.Read(ctx, id), from, min(to, now.Format("2006-01-02")))
-			report.Stores = append(report.Stores, item)
-			continue
-		}
-		seller := ""
-		for _, g := range scope.Grants() {
-			if g.StoreID == id && g.Role == "employee" {
-				if seller != "" && seller != g.SellerCode {
-					return DashReport{}, auth.ErrForbidden
-				}
-				seller = g.SellerCode
-			}
-		}
-		item.SellerLinked = seller != ""
-		if !item.SellerLinked {
-			item.Status = "seller_link_missing"
-		} else if item.From <= item.To {
-			f, finish, e := ParseDashboardDates(item.From, item.To)
+		history := historyStart(now, limits.HistoryMonths())
+		item := DashStore{Today: now.Format("2006-01-02"), ID: id, Name: r.Name, Timezone: r.Timezone, From: max(from, history), To: min(to, now.Format("2006-01-02")), Status: "not_received", DashSnapshot: DashSnapshot{Days: []DashDay{}, Groups: []DashGroup{}, Targets: []DashTarget{}, GroupTargets: []DashTarget{}}}
+		if item.From <= item.To {
+			item.Days, e = ReadStorePeriod(ctx, pool, id, item.From, item.To)
 			if e != nil {
-				return DashReport{}, e
-			}
-			raw, e := readDashSnapshot(ctx, pool, tenant.DashboardSnapshotParams{StoreID: pgtype.UUID{Bytes: id, Valid: true}, SellerCode: pgtype.Text{String: seller, Valid: true}, FromDate: pgtype.Date{Time: f, Valid: true}, ToDate: pgtype.Date{Time: finish, Valid: true}})
-			if e != nil || json.Unmarshal(raw, &item.DashSnapshot) != nil {
 				return DashReport{}, ErrPlanUnavailable
 			}
-			totalRows += len(item.Days) + len(item.Groups) + len(item.Targets) + len(item.GroupTargets)
-			if len(item.Groups) > 5000 || len(item.Targets) > 200 || len(item.GroupTargets) > 5000 || totalRows > 10000 {
-				return DashReport{}, ErrDashboardFilter
-			}
-			if item.SalesState == nil || item.SalesValidation == nil {
-				return DashReport{}, ErrPlanUnavailable
-			}
-			if *item.SalesState == "invalid" || *item.SalesValidation == "unavailable" {
-				item.Status = "invalid"
-				item.Days = []DashDay{}
-				item.Groups = []DashGroup{}
-			} else if *item.SalesState != "processed" || *item.SalesValidation != "complete" {
-				if *item.SalesState != "not_received" {
-					item.Status = "unvalidated"
-				}
-				item.Days = []DashDay{}
-				item.Groups = []DashGroup{}
-			}
-			item.Status = snapshotStatus(item)
 		}
-		item.ReceivedSales = d.received.Read(ctx, id)
+		item.Status = storeCoverage(item.Days)
+		if compareMonth && item.From <= item.To {
+			previous := item
+			previousFrom, previousTo, comparable := previousPeriod(item.From, item.To)
+			// Never compare against a previous interval truncated by the plan.
+			if comparable && previousFrom >= history {
+				previous.From, previous.To = previousFrom, previousTo
+				previous.Days, e = ReadStorePeriod(ctx, pool, id, previous.From, previous.To)
+				if e != nil {
+					return DashReport{}, ErrPlanUnavailable
+				}
+				previous.Status = storeCoverage(previous.Days)
+				previousStores = append(previousStores, previous)
+			}
+		}
 		report.Stores = append(report.Stores, item)
 	}
 	if selected != uuid.Nil && len(report.Stores) == 0 {
 		return DashReport{}, auth.ErrStoreNotFound
 	}
 	populateDashReport(&report)
+	prior := storePeriodMetrics(previousStores)
+	if len(previousStores) == len(report.Stores) && prior.Status == "complete" {
+		report.PreviousMetrics = &prior
+		if report.Metrics.Net != nil && prior.Net != nil {
+			change := exact(*report.Metrics.Net)
+			change.Sub(change, exact(*prior.Net))
+			report.NetChange = quotient(decimal(change), prior.Net, true)
+		}
+	}
 	return report, nil
 }

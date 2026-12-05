@@ -64,7 +64,7 @@ func assertDashboardHTTPS(t *testing.T, ctx context.Context, d *app.Dashboard, s
 		return report
 	}
 	report := read(200)
-	if report.Metrics.Net == nil || *report.Metrics.Net != "-1.2345" || report.Metrics.CMV != nil || len(report.Goals) != 1 || report.Goals[0].Net == nil {
+	if report.Metrics.Net == nil || *report.Metrics.Net != "10.0000" || report.Metrics.CMV != nil || len(report.Goals) != 0 || report.MetricBasis != "store" {
 		t.Fatal("HTTPS/SQL derivation mismatch")
 	}
 	var schema, role string

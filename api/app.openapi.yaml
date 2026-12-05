@@ -1104,7 +1104,9 @@ components:
       required: [date, coverage, coverage_from, coverage_until, data_as_of, store_net, store_coupons, net, quantity, coupons, cost]
       properties:
         date: {type: string}
-        coverage: {type: string, enum: [partial, complete]}
+        coverage: {type: string, enum: [none, partial, complete]}
+        gross: {type: [string, 'null']}
+        discount: {type: [string, 'null']}
         coverage_from: {type: string}
         coverage_until: {type: string}
         data_as_of: {type: string}
@@ -1187,7 +1189,8 @@ components:
         sha256: {type: string}
     ReceivedSales:
       type: object
-      description: Operator-selected prototype batch; store totals, not personal KPIs or full-day coverage.
+      description: Legacy prototype payload. Retained for compatibility; no longer emitted by the server.
+      deprecated: true
       required: [state, batch_id, date, gross, discount, net, quantity, coupons]
       properties:
         data_as_of: {type: string}
@@ -1272,6 +1275,9 @@ components:
       type: object
       required: [store_options, metrics, series, goals, export_allowed, user_id, from, to, projection_status, stores]
       properties:
+        personal_unavailable_reason: {type: string}
+        previous_metrics: {$ref: '#/components/schemas/DashMetrics'}
+        net_change: {type: [string, 'null']}
         metric_basis: {type: string, enum: [store]}
         store_options: {type: array, items: {$ref: '#/components/schemas/DashStoreOption'}}
         metrics: {$ref: '#/components/schemas/DashMetrics'}

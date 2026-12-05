@@ -195,11 +195,6 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 				return enrollmentErr
 			}
 		}
-		selectedBatch, batchErr := prototypeBatch(os.Getenv("CRMF_PROTOTYPE_BATCH_ID"), cfg.DashCredentialsFile != "")
-		if batchErr != nil {
-			cancel()
-			return batchErr
-		}
 		var dashboard httpapi.DashboardBackend
 		if projection := cfg.DashCredentialsFile; projection != "" {
 			reader, readErr := tenancy.NewProjectedCredentials(projection)
@@ -213,12 +208,8 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 				return errors.New("initialize isolated dashboard pools")
 			}
 			defer manager.Close()
-			received := app.NewReceivedSalesReader(manager, selectedBatch)
-			if os.Getenv("CRMF_RECEIVED_SALES_LATEST") == "1" {
-				received = app.NewLatestReceivedSalesReader(manager)
-			}
-			stores = stores.WithReceivedSales(received)
-			dashboard = app.NewDashboard(control, manager).WithReceivedSales(received)
+			stores = stores.WithStoreReads(manager)
+			dashboard = app.NewDashboard(control, manager)
 		}
 		cancel()
 		firstAdmins, err := auth.NewFirstAdmins(engine, app.FirstAdminUserQuota)

@@ -65,7 +65,3 @@ services:
       timeout: 3s
       retries: 3
     logging: {driver: json-file, options: {max-size: 5m, max-file: "3"}}
-  api:
-    environment:
-      CRMF_RECEIVED_SALES_LATEST: "1"
-      CRMF_PROTOTYPE_BATCH_ID: ""

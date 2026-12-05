@@ -782,7 +782,9 @@ export interface components {
         DashDay: {
             date: string;
             /** @enum {string} */
-            coverage: "partial" | "complete";
+            coverage: "none" | "partial" | "complete";
+            gross?: string | null;
+            discount?: string | null;
             coverage_from: string;
             coverage_until: string;
             data_as_of: string;
@@ -863,7 +865,10 @@ export interface components {
             connector_version: string;
             sha256: string;
         };
-        /** @description Operator-selected prototype batch; store totals, not personal KPIs or full-day coverage. */
+        /**
+         * @deprecated
+         * @description Legacy prototype payload. Retained for compatibility; no longer emitted by the server.
+         */
         ReceivedSales: {
             data_as_of?: string;
             /** @enum {string} */
@@ -943,6 +948,9 @@ export interface components {
             today: string;
         };
         DashReport: {
+            personal_unavailable_reason?: string;
+            previous_metrics?: components["schemas"]["DashMetrics"];
+            net_change?: string | null;
             /** @enum {string} */
             metric_basis?: "store";
             store_options: components["schemas"]["DashStoreOption"][];

@@ -106,6 +106,9 @@ nos artefatos privados apontados por `.tools/prototype-source-current.txt` e
 
 ## Leitura e apresentação publicadas
 
+> Registro histórico. Os seletores de lote foram removidos na R1:
+> consulte a [leitura atual por período](../data/linxbig-vendas-dash.md).
+
 O operador pode definir `CRMF_PROTOTYPE_BATCH_ID` com o UUID canônico do lote
 autorizado. Por padrão fica vazio/desativado. Exige a projeção restrita já
 existente; não aceita tenant/schema selecionado pelo cliente e não consulta
