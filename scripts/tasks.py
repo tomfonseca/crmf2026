@@ -193,8 +193,8 @@ def agent():
 
 
 def installer():
-    run("python", "scripts/build_simple_installer.py", "--version", "0.4.3")
-    run("python", "scripts/build_simple_installer.py", "--version", "0.4.3", "--architecture", "386")
+    run("python", "scripts/build_simple_installer.py", "--version", "0.4.4")
+    run("python", "scripts/build_simple_installer.py", "--version", "0.4.4", "--architecture", "386")
 
 
 def build_backend():

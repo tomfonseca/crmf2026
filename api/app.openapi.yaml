@@ -1573,6 +1573,15 @@ components:
         applied_at: {type: string, format: date-time}
         status: {type: string, enum: [reserved, uploading, raw_received, pending, applied, rejected]}
         reason: {type: string}
+        validation:
+          type: object
+          additionalProperties: false
+          required: [code, field, row, part]
+          properties:
+            code: {type: string}
+            field: {type: string}
+            row: {type: integer, minimum: 0}
+            part: {type: integer, minimum: 0}
         events_truncated: {type: boolean}
         events:
           type: array
@@ -1636,6 +1645,16 @@ components:
         - type: object
           required: [sync_state, inspection_count, batches]
           properties:
+            history_oldest_day: {type: string, format: date}
+            history_last_error:
+              type: object
+              additionalProperties: false
+              required: [day, batch_id, at, reason]
+              properties:
+                day: {type: string, format: date}
+                batch_id: {type: string, format: uuid}
+                at: {type: string, format: date-time}
+                reason: {type: string}
             sync_state: {$ref: '#/components/schemas/DeviceSyncState'}
             data_age_seconds: {type: integer, format: int64, minimum: 0}
             plan_name: {type: string}

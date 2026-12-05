@@ -9,6 +9,7 @@ import (
 
 	"github.com/crmf/crmf/internal/batchmeta"
 	"github.com/crmf/crmf/internal/server/db/control"
+	"github.com/crmf/crmf/internal/shared/rawsales"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -23,22 +24,23 @@ type DeviceBatchEvent struct {
 	Scope   string    `json:"scope"`
 }
 type DeviceBatchDetail struct {
-	ID              uuid.UUID          `json:"id"`
-	Type            string             `json:"type,omitempty"`
-	Day             string             `json:"day,omitempty"`
-	WindowFrom      string             `json:"window_from"`
-	WindowTo        string             `json:"window_to"`
-	Generation      string             `json:"generation,omitempty"`
-	Part            int                `json:"part,omitempty"`
-	Parts           int                `json:"parts,omitempty"`
-	Rows            int64              `json:"rows"`
-	CreatedAt       time.Time          `json:"created_at"`
-	ReceivedAt      *time.Time         `json:"received_at,omitempty"`
-	AppliedAt       *time.Time         `json:"applied_at,omitempty"`
-	Status          string             `json:"status"`
-	Reason          string             `json:"reason,omitempty"`
-	Events          []DeviceBatchEvent `json:"events"`
-	EventsTruncated bool               `json:"events_truncated"`
+	ID              uuid.UUID                 `json:"id"`
+	Type            string                    `json:"type,omitempty"`
+	Day             string                    `json:"day,omitempty"`
+	WindowFrom      string                    `json:"window_from"`
+	WindowTo        string                    `json:"window_to"`
+	Generation      string                    `json:"generation,omitempty"`
+	Part            int                       `json:"part,omitempty"`
+	Parts           int                       `json:"parts,omitempty"`
+	Rows            int64                     `json:"rows"`
+	CreatedAt       time.Time                 `json:"created_at"`
+	ReceivedAt      *time.Time                `json:"received_at,omitempty"`
+	AppliedAt       *time.Time                `json:"applied_at,omitempty"`
+	Status          string                    `json:"status"`
+	Reason          string                    `json:"reason,omitempty"`
+	Events          []DeviceBatchEvent        `json:"events"`
+	EventsTruncated bool                      `json:"events_truncated"`
+	Validation      *rawsales.ValidationIssue `json:"validation,omitempty"`
 }
 
 func (s *StoreCatalog) DeviceBatch(ctx context.Context, store, device, batch uuid.UUID) (DeviceBatchDetail, error) {
@@ -75,6 +77,13 @@ func (s *StoreCatalog) DeviceBatch(ctx context.Context, store, device, batch uui
 	}
 	if a.Version == 3 {
 		if _, e := time.Parse(time.DateOnly, a.WindowFrom); e != nil {
+			return out, ErrStoreUnavailable
+		}
+		var diagnostic []byte
+		if e := s.pool.QueryRow(ctx, `SELECT validation FROM core.cold_generations WHERE store_id=$1 AND device_id=$2 AND day=$3::date AND generation=$4`, store, device, a.WindowFrom, a.Generation).Scan(&diagnostic); e != nil {
+			return out, ErrStoreUnavailable
+		}
+		if len(diagnostic) > 0 && json.Unmarshal(diagnostic, &out.Validation) != nil {
 			return out, ErrStoreUnavailable
 		}
 		out.Generation = a.Generation

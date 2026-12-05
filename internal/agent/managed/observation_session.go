@@ -16,16 +16,17 @@ import (
 // must retain the original Store/lease until Close. It neither owns nor closes
 // agent state and never persists a token/config sample. It has one loop owner.
 type ObservationSession struct {
-	mu       sync.Mutex
-	owner    *Store
-	api      *deviceclient.OperationalClient
-	identity rawprotocol.Identity
-	roots    *x509.CertPool
-	token    string
-	interval time.Duration
-	life     context.Context
-	cancel   context.CancelFunc
-	closed   bool
+	mu           sync.Mutex
+	owner        *Store
+	api          *deviceclient.OperationalClient
+	identity     rawprotocol.Identity
+	roots        *x509.CertPool
+	token        string
+	agentVersion string
+	interval     time.Duration
+	life         context.Context
+	cancel       context.CancelFunc
+	closed       bool
 }
 
 // NewObservations validates original local state without contacting the server.
@@ -110,6 +111,7 @@ func (o *ObservationSession) Observe(ctx context.Context, h agentcontrol.Heartbe
 	if e != nil {
 		return zero, e
 	}
+	o.agentVersion = h.AgentVersion
 	o.interval = selectQueueInterval(o.interval, c.HotInterval)
 	o.owner.mu.Lock()
 	o.owner.lastConfig = c

@@ -144,6 +144,10 @@ func newSalesReceiverHandler(service *rawreceive.Service, processor *salesingest
 				fail(w, e)
 				return
 			}
+			// Old clients validate an exact two-field rejection receipt.
+			if len(r.Header.Values("X-CRMF-Cold-Validation")) != 1 || r.Header.Get("X-CRMF-Cold-Validation") != "1" {
+				result.Validation = nil
+			}
 			writeJSON(w, 200, result)
 		})
 	}

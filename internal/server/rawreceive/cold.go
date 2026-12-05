@@ -13,6 +13,7 @@ import (
 	"github.com/crmf/crmf/internal/batchmeta"
 	"github.com/crmf/crmf/internal/rawbatch"
 	"github.com/crmf/crmf/internal/server/deviceauth"
+	"github.com/crmf/crmf/internal/shared/rawsales"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,8 +32,9 @@ type ColdPartReceipt struct {
 	State      string `json:"state"`
 }
 type ColdReceipt struct {
-	State  string `json:"state"`
-	Reason string `json:"reason,omitempty"`
+	State      string                    `json:"state"`
+	Reason     string                    `json:"reason,omitempty"`
+	Validation *rawsales.ValidationIssue `json:"validation,omitempty"`
 }
 type ColdPart struct {
 	Reference    rawbatch.Reference
@@ -183,7 +185,7 @@ func (s *ColdService) Receipt(ctx context.Context, token, day, generation string
 		return out, ErrInvalid
 	}
 	_, e = s.base.auth.WithSession(ctx, token, func(tx pgx.Tx, p deviceauth.Principal) error {
-		err := tx.QueryRow(ctx, `SELECT state,coalesce(reason,'') FROM core.cold_generations WHERE tenant_id=$1 AND store_id=$2 AND device_id=$3 AND day=$4::date AND generation=$5`, p.TenantID(), p.StoreID(), p.DeviceID(), day, generation).Scan(&out.State, &out.Reason)
+		err := tx.QueryRow(ctx, `SELECT state,coalesce(reason,''),validation FROM core.cold_generations WHERE tenant_id=$1 AND store_id=$2 AND device_id=$3 AND day=$4::date AND generation=$5`, p.TenantID(), p.StoreID(), p.DeviceID(), day, generation).Scan(&out.State, &out.Reason, &out.Validation)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -277,7 +279,7 @@ func (s *ColdService) WorkOne(ctx context.Context, apply func(context.Context, [
 	if result.State == "pending" {
 		return nil
 	}
-	_, e = tx.Exec(ctx, `UPDATE core.cold_generations SET state=$4,reason=nullif($5,''),finished_at=statement_timestamp() WHERE device_id=$1 AND day=$2::date AND generation=$3`, ref.DeviceID, day, generation, result.State, result.Reason)
+	_, e = tx.Exec(ctx, `UPDATE core.cold_generations SET state=$4,reason=nullif($5,''),validation=$6,finished_at=statement_timestamp() WHERE device_id=$1 AND day=$2::date AND generation=$3`, ref.DeviceID, day, generation, result.State, result.Reason, result.Validation)
 	if e != nil {
 		return e
 	}

@@ -893,6 +893,12 @@ export interface components {
             state: "pending" | "applied" | "rejected";
             /** @enum {string} */
             reason?: "checksum_mismatch" | "day_still_hot" | "superseded" | "invalid";
+            validation?: {
+                code: string;
+                field: string;
+                row: number;
+                part: number;
+            };
         };
         Health: {
             /** @enum {string} */
@@ -972,7 +978,10 @@ export interface operations {
     inspectColdDay: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Opt in to safe validation diagnostics; omitted for exact-field legacy clients. */
+                "X-CRMF-Cold-Validation"?: "1";
+            };
             path: {
                 day: string;
                 generation: string;

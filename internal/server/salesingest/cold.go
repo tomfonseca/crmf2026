@@ -36,7 +36,7 @@ func (r *Receiver) RunCold(ctx context.Context) {
 			}
 			err := r.cold.WorkOne(work, func(ctx context.Context, parts []rawreceive.ColdPart, today string, hot []uuid.UUID) (rawreceive.ColdReceipt, error) {
 				if len(parts) == 0 {
-					return rawreceive.ColdReceipt{State: "rejected", Reason: "invalid"}, nil
+					return rawreceive.ColdReceipt{State: "rejected", Reason: "invalid", Validation: validationIssue(invalid("parts_empty", "parts"), 0, 0)}, nil
 				}
 				pool, filial, e := r.resolve(ctx, parts[0].Reference)
 				if e != nil {
@@ -109,20 +109,26 @@ func applyCold(ctx context.Context, pool *pgxpool.Pool, filial int32, parts []ra
 	}
 	for i, p := range parts {
 		if p.Announcement.Part != i+1 || p.Announcement.Parts != len(parts) {
-			return reject("invalid")
+			return rawreceive.ColdReceipt{State: "rejected", Reason: "invalid", Validation: validationIssue(invalid("part_sequence", "part"), i+1, 0)}, nil
 		}
 		d, e := Decode(ctx, filial, p.Announcement, p.Data)
 		if e != nil {
-			return reject("invalid")
+			if ctx.Err() != nil {
+				return pending, ctx.Err()
+			}
+			return rawreceive.ColdReceipt{State: "rejected", Reason: "invalid", Validation: validationIssue(e, i+1, 0)}, nil
 		}
 		block := rawsales.Sum(d.rows)
 		sum.Count += block.Count
 		sum.Sum += block.Sum
 		sum.Xor ^= block.Xor
-		for _, row := range d.rows {
+		for rowIndex, row := range d.rows {
 			m, e := mapper.mapRow(row)
 			if e != nil || seen[m.movement] {
-				return reject("invalid")
+				if e == nil {
+					e = invalid("duplicate_movement", "movment_id")
+				}
+				return rawreceive.ColdReceipt{State: "rejected", Reason: "invalid", Validation: validationIssue(e, i+1, rowIndex+1)}, nil
 			}
 			seen[m.movement] = true
 			ids = append(ids, m.movement)
@@ -138,7 +144,7 @@ func applyCold(ctx context.Context, pool *pgxpool.Pool, filial int32, parts []ra
 		return pending, e
 	}
 	if collision {
-		return reject("invalid")
+		return rawreceive.ColdReceipt{State: "rejected", Reason: "invalid", Validation: validationIssue(invalid("movement_other_day", "movment_id"), 0, 0)}, nil
 	}
 	_, e = tx.Exec(ctx, `INSERT INTO cold_day_archives(store_id,business_date,replaced_by,raw_rows,facts,aggregate,coverage)
  SELECT $1,$2::date,$3,

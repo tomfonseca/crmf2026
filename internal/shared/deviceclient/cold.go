@@ -13,12 +13,14 @@ import (
 	"time"
 
 	"github.com/crmf/crmf/internal/batchmeta"
+	"github.com/crmf/crmf/internal/shared/rawsales"
 	"github.com/google/uuid"
 )
 
 type ColdReceipt struct {
-	State  string `json:"state"`
-	Reason string `json:"reason,omitempty"`
+	State      string                    `json:"state"`
+	Reason     string                    `json:"reason,omitempty"`
+	Validation *rawsales.ValidationIssue `json:"validation,omitempty"`
 }
 type ColdPartReceipt struct {
 	Day        string `json:"day"`
@@ -67,7 +69,18 @@ func decodeCold(data []byte, part bool) bool {
 	if p.State == "pending" || p.State == "applied" {
 		return exactFields(data, "state")
 	}
-	if p.State != "rejected" || !exactFields(data, "state", "reason") {
+	fields := []string{"state", "reason"}
+	if p.Validation != nil {
+		var raw map[string]json.RawMessage
+		if json.Unmarshal(data, &raw) != nil || !exactFields(raw["validation"], "code", "field", "row", "part") {
+			return false
+		}
+		if p.Reason != "invalid" || !p.Validation.Valid() {
+			return false
+		}
+		fields = append(fields, "validation")
+	}
+	if p.State != "rejected" || !exactFields(data, fields...) {
 		return false
 	}
 	switch p.Reason {

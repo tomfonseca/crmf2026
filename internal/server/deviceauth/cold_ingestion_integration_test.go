@@ -18,6 +18,7 @@ import (
 	"github.com/crmf/crmf/internal/server/httpapi"
 	"github.com/crmf/crmf/internal/server/rawreceive"
 	"github.com/crmf/crmf/internal/server/salesingest"
+	"github.com/crmf/crmf/internal/shared/rawsales"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -133,6 +134,41 @@ func TestColdSeparateQueueReceiptAndRestart(t *testing.T) {
 	var got rawreceive.ColdReceipt
 	if e = json.NewDecoder(response.Body).Decode(&got); e != nil || response.StatusCode != 200 || got.State != "applied" {
 		t.Fatal(got, response.StatusCode, e)
+	}
+	next, _ := uuid.NewV7()
+	a.Generation = next.String()
+	a.Part, a.Parts = 1, 1
+	a.DayRows = 1
+	a.DayChecksum = batchmeta.DayChecksum{Count: 1, Sum: 1, Xor: 1}
+	if _, e = cold.Receive(ctx, r.token, uuid.New(), a, bytes.NewReader(body)); e != nil {
+		t.Fatal(e)
+	}
+	issue := &rawsales.ValidationIssue{Code: "canonical_int32", Field: "produto_id", Part: 1, Row: 2}
+	if e = cold.WorkOne(ctx, func(context.Context, []rawreceive.ColdPart, string, []uuid.UUID) (rawreceive.ColdReceipt, error) {
+		return rawreceive.ColdReceipt{State: "rejected", Reason: "invalid", Validation: issue}, nil
+	}); e != nil {
+		t.Fatal(e)
+	}
+	got, e = cold.Receipt(ctx, r.token, a.WindowFrom, a.Generation)
+	if e != nil || got.Validation == nil || *got.Validation != *issue {
+		t.Fatalf("validation not durable: %+v %v", got, e)
+	}
+	for _, optIn := range []bool{false, true} {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, origin+"/v1/batches/cold/"+a.WindowFrom+"/"+a.Generation, nil)
+		req.Header.Set("Authorization", "Bearer "+r.token)
+		if optIn {
+			req.Header.Set("X-CRMF-Cold-Validation", "1")
+		}
+		response, e := client.Do(req)
+		if e != nil {
+			t.Fatal(e)
+		}
+		var receipt rawreceive.ColdReceipt
+		e = json.NewDecoder(response.Body).Decode(&receipt)
+		_ = response.Body.Close()
+		if e != nil || response.StatusCode != 200 || receipt.Reason != "invalid" || (receipt.Validation != nil) != optIn {
+			t.Fatalf("receipt negotiation failed optIn=%t: %+v %v", optIn, receipt, e)
+		}
 	}
 }
 func sha256Bytes(b []byte) []byte { h := sha256.Sum256(b); return h[:] }

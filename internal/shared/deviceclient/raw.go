@@ -256,6 +256,9 @@ func (w *wire) doRaw(req *http.Request) (*http.Response, error) {
 	outgoing.Header = req.Header.Clone()
 	outgoing.Header.Set("Accept", "application/json, application/problem+json")
 	outgoing.Header.Set("User-Agent", "CRMF-Raw/1")
+	if req.Method == http.MethodGet && coldRoute(req.Method, u.Path) {
+		outgoing.Header.Set("X-CRMF-Cold-Validation", "1")
+	}
 	return w.finish(ctx, outgoing, func(status int, data []byte) bool {
 		if status >= 400 {
 			return validResponse(u.Path, status, data)

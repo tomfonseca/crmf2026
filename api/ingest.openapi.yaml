@@ -47,6 +47,7 @@ paths:
       parameters:
         - {in: path, name: day, required: true, schema: {type: string, format: date}}
         - {in: path, name: generation, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: X-CRMF-Cold-Validation, description: Opt in to safe validation diagnostics; omitted for exact-field legacy clients., schema: {type: string, enum: ['1']}}
       responses:
         '200':
           description: Day status. day_still_hot checks store-local central date and all received but unapplied hot batches for the day.
@@ -1025,6 +1026,15 @@ components:
       properties:
         state: {type: string, enum: [pending, applied, rejected]}
         reason: {type: string, enum: [checksum_mismatch, day_still_hot, superseded, invalid]}
+        validation:
+          type: object
+          additionalProperties: false
+          required: [code, field, row, part]
+          properties:
+            code: {type: string, pattern: '^[a-z0-9_]{1,64}$'}
+            field: {type: string, pattern: '^[a-z_,]{1,80}$'}
+            row: {type: integer, minimum: 0, maximum: 5000}
+            part: {type: integer, minimum: 0, maximum: 100000}
     Health:
       type: object
       required: [status]

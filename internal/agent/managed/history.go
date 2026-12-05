@@ -37,7 +37,7 @@ func (o *ObservationSession) RunCold(ctx context.Context, pause time.Duration, r
 			report(reason)
 		}
 		delay := pause
-		if reason != "" {
+		if reason != "" && !strings.HasPrefix(reason, "day:") {
 			failures = min(failures+1, 7)
 			delay = coldRetryDelay(failures, rand.Float64())
 		} else {
@@ -91,6 +91,7 @@ func (o *ObservationSession) coldStep(ctx context.Context) (reason string) {
 	config := s.lastConfig
 	profile := s.config
 	token := o.token
+	version := o.agentVersion
 	if !config.Valid() || !config.CaptureAuthorized || config.HistoryFrom == nil {
 		s.mu.Unlock()
 		o.mu.Unlock()
@@ -165,7 +166,7 @@ func (o *ObservationSession) coldStep(ctx context.Context) (reason string) {
 		}
 		return "read"
 	}
-	runner := history.Runner{Local: local, Target: target, Sender: client, Token: token}
+	runner := history.Runner{Local: local, Target: target, Sender: client, Token: token, Version: version}
 	runner.Capture = func(ctx context.Context, day string, consume func([]rawsales.Row) error) (bool, error) {
 		readCtx, release, ok := s.erpGate.Cold(ctx)
 		if !ok {
@@ -211,6 +212,11 @@ func (o *ObservationSession) coldStep(ctx context.Context) (reason string) {
 		return e == nil, e
 	}
 	stepped = true
+	defer func() {
+		if reason != "" {
+			reason = "day:" + reason
+		}
+	}()
 	_, e = runner.Step(ctx, clock.LocalDate, *config.HistoryFrom)
 	days, de := local.HistoryDays(ctx)
 	if de == nil {

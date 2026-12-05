@@ -50,49 +50,52 @@ func Decode(ctx context.Context, filial int32, a batchmeta.Announcement, data []
 	defer func() {
 		if recover() != nil {
 			out = Decoded{}
-			err = ErrBatch
+			err = invalid("parquet_decode", "parquet")
 		}
 	}()
 	limit := rawsales.MaxRows
 	if a.Version == 3 {
 		limit = 5000
 	}
-	if ctx.Err() != nil || int64(len(data)) != a.Size || a.Size > rawsales.MaxFileBytes || a.RowCount > int64(limit) {
-		return out, ErrBatch
+	if ctx.Err() != nil {
+		return out, ctx.Err()
+	}
+	if int64(len(data)) != a.Size || a.Size > rawsales.MaxFileBytes || a.RowCount > int64(limit) {
+		return out, invalid("batch_limits", "size_bytes")
 	}
 	encoded, e := json.Marshal(a)
 	if e != nil {
-		return out, ErrBatch
+		return out, invalid("metadata", "announcement")
 	}
 	if _, e = batchmeta.Decode(bytes.NewReader(encoded)); e != nil || (a.Version == 1 && a.WindowFrom != a.WindowTo) || (a.Version == 2 && a.Mode != "delta") || (a.Version == 3 && (a.Track != "cold" || a.Mode != "snapshot")) {
-		return out, ErrBatch
+		return out, invalid("metadata", "announcement")
 	}
 	r := bytes.NewReader(data)
 	if _, e = parquetenvelope.Inspect(ctx, r, a.Size, a.SHA256); e != nil {
-		return out, ErrBatch
+		return out, invalid("parquet_envelope", "sha256")
 	}
 	f, e := parquet.OpenFile(r, a.Size)
 	if e != nil || f.NumRows() != a.RowCount || f.Schema().String() != parquet.SchemaOf(rawsales.Row{}).String() {
-		return out, ErrBatch
+		return out, invalid("parquet_schema_count", "parquet")
 	}
 	if a.Version == 3 {
 		for _, group := range f.Metadata().RowGroups {
 			for _, column := range group.Columns {
 				if column.MetaData.Codec != format.Zstd {
-					return out, ErrBatch
+					return out, invalid("parquet_codec", "compression")
 				}
 			}
 		}
 	}
 	mapper, e := newRowMapper(filial)
 	if e != nil {
-		return out, ErrBatch
+		return out, invalid("mapper_configuration", "filial_id")
 	}
 	reader := parquet.NewGenericReader[rawsales.Row](f)
 	defer func() {
 		if reader.Close() != nil {
 			out = Decoded{}
-			err = ErrBatch
+			err = invalid("parquet_close", "parquet")
 		}
 	}()
 	result := Decoded{announcement: a, filial: filial, rows: make([]rawsales.Row, 0, a.RowCount), items: []salesbatch.Item{}}
@@ -104,24 +107,30 @@ func Decode(ctx context.Context, filial int32, a batchmeta.Announcement, data []
 		var one [1]rawsales.Row
 		n, re := reader.Read(one[:])
 		if re != nil && !errors.Is(re, io.EOF) {
-			return Decoded{}, ErrBatch
+			return Decoded{}, invalid("parquet_read", "parquet")
 		}
 		if n == 0 {
 			if !errors.Is(re, io.EOF) {
-				return Decoded{}, ErrBatch
+				return Decoded{}, invalid("parquet_progress", "parquet")
 			}
 			break
 		}
 		if len(result.rows) >= limit {
-			return Decoded{}, ErrBatch
+			return Decoded{}, invalid("row_limit", "row_count")
 		}
 		row := one[0]
 		mapped, e := mapper.mapRow(row)
-		if e != nil || mapped.day < a.WindowFrom || mapped.day > a.WindowTo || (a.Version == 2 && mapped.movement > a.WatermarkTo) {
-			return Decoded{}, ErrBatch
+		if e != nil {
+			return Decoded{}, &validationError{*validationIssue(e, a.Part, len(result.rows)+1)}
+		}
+		if mapped.day < a.WindowFrom || mapped.day > a.WindowTo {
+			return Decoded{}, &validationError{*validationIssue(invalid("window", "data_hora"), a.Part, len(result.rows)+1)}
+		}
+		if a.Version == 2 && mapped.movement > a.WatermarkTo {
+			return Decoded{}, invalid("watermark", "movment_id")
 		}
 		if seen[mapped.key] {
-			return Decoded{}, ErrBatch
+			return Decoded{}, &validationError{*validationIssue(invalid("duplicate_movement", "movment_id"), a.Part, len(result.rows)+1)}
 		}
 		seen[mapped.key] = true
 		result.rows = append(result.rows, row)
@@ -130,11 +139,11 @@ func Decode(ctx context.Context, filial int32, a batchmeta.Announcement, data []
 		}
 	}
 	if int64(len(result.rows)) != a.RowCount {
-		return Decoded{}, ErrBatch
+		return Decoded{}, invalid("row_count", "row_count")
 	}
 	result.summary, e = salesbatch.Summarize(result.items)
 	if e != nil {
-		return Decoded{}, ErrBatch
+		return Decoded{}, invalid("summary", "amounts")
 	}
 	result.valid = true
 	return result, nil
