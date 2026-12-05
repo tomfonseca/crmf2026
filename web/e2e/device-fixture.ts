@@ -61,7 +61,13 @@ const network: Schema["Network"] = {
 /** Closed HTTP model shared by the device specs, never a production fallback. */
 export async function installDeviceFixture(
   page: Page,
-  { support = false, active = false } = {},
+  {
+    support = false,
+    active = false,
+    agentVersion = "1.4.2",
+    sourceStore = 12,
+    observedAt = deviceTime.toISOString(),
+  } = {},
 ) {
   let current: Schema["DeviceRegistration"] | undefined;
   const history: Schema["DeviceRegistration"][] = [];
@@ -83,23 +89,23 @@ export async function installDeviceFixture(
       current = {
         ...current!,
         status: "active",
-        paired_at: deviceTime.toISOString(),
-        last_contact_at: deviceTime.toISOString(),
-        agent_version: "1.4.2",
+        paired_at: observedAt,
+        last_contact_at: observedAt,
+        agent_version: agentVersion,
         inventory,
       };
     },
   };
   function reserve(): Schema["DeviceRegistration"] {
     issued++;
-    source = 12;
+    source = sourceStore;
     return {
       id: `00000000-0000-7000-8000-${String(issued + 1).padStart(12, "0")}`,
       store_id: storeId,
       name: deviceName,
       source_store: source,
       status: "pending",
-      created_at: deviceTime.toISOString(),
+      created_at: observedAt,
       pairing_expires_at: "2026-12-04T12:00:00Z",
     };
   }

@@ -3,6 +3,7 @@ import type { DeviceSync } from "./device-sync-client";
 import { dateTime } from "./DeviceSetupPanel";
 import {
   civilDay,
+  dailyActivity,
   cycleFailure,
   historyFailure,
   reasonLabel,
@@ -76,17 +77,24 @@ export function DeviceSyncTracks({
   data,
   timezone,
   onFailure,
+  onBatch,
 }: {
   data: DeviceSync;
   timezone: string;
   onFailure: (f: FailureSelection) => void;
+  onBatch?: (id: string) => void;
 }) {
   const days = [...(data.history_days ?? [])].sort((a, b) =>
     a.day.localeCompare(b.day),
   );
-  const latest = [...days].sort(
-    (a, b) => Date.parse(b.at) - Date.parse(a.at) || b.day.localeCompare(a.day),
-  )[0];
+  const activity = dailyActivity(data);
+  const latest = days
+    .filter((d) => d.result !== "missing")
+    .sort(
+      (a, b) =>
+        Date.parse(b.at ?? "") - Date.parse(a.at ?? "") ||
+        b.day.localeCompare(a.day),
+    )[0];
   const lastError =
     latest?.result === "failed" ? historyFailure(data, latest.day) : undefined;
   const history = data.history;
@@ -129,37 +137,49 @@ export function DeviceSyncTracks({
       ) : (
         <p className="device-note">Histórico: progresso não informado.</p>
       )}
-      <p className="sync-track-label">Dia a dia · últimos 40 ciclos</p>
+      <p className="sync-track-label">
+        {data.cycles
+          ? "Dia a dia · últimos 40 ciclos"
+          : "Dia a dia · lotes recebidos"}
+      </p>
       <div className="sync-track" aria-label="Últimos ciclos">
-        {data.cycles ? (
-          [...data.cycles].map((result, i) => {
-            const cycle = data.cycle_log?.[i];
+        {activity.length ? (
+          activity.map((cycle, i) => {
+            const { result, batch } = cycle;
+            const resultLabel =
+              cycle.source === "batch" && result === "r"
+                ? "Lote recebido / em inspeção"
+                : labels[result];
             const failure =
-              result === "f" ? cycleFailure(data, cycle?.at) : undefined;
+              result === "f" && cycle.source === "cycle"
+                ? cycleFailure(data, cycle.at)
+                : undefined;
             return (
               <Block
                 key={i}
-                label={`Ciclo ${i + 1}: ${labels[result]}`}
+                label={`${cycle.source === "batch" ? "Lote" : "Ciclo"} ${i + 1}: ${resultLabel}`}
                 tone={result}
                 onFailure={
-                  result === "f"
-                    ? () =>
-                        onFailure({
-                          title: "Falha no ciclo",
-                          at: cycle?.at,
-                          failure,
-                        })
-                    : undefined
+                  batch && onBatch
+                    ? () => onBatch(batch)
+                    : result === "f" && cycle.source === "cycle"
+                      ? () =>
+                          onFailure({
+                            title: "Falha no ciclo",
+                            at: cycle?.at,
+                            failure,
+                          })
+                      : undefined
                 }
               >
-                <strong>{labels[result]}</strong>
+                <strong>{resultLabel}</strong>
                 <span>
-                  {cycle
+                  {cycle.at
                     ? dateTime(cycle.at, timezone)
                     : "Horário não informado"}
                 </span>
                 <span>
-                  {cycle
+                  {cycle.ms !== undefined
                     ? `Duração: ${cycle.ms / 1000} s`
                     : "Duração não informada"}
                 </span>
@@ -180,7 +200,7 @@ export function DeviceSyncTracks({
           <span className="device-note">Não informado</span>
         )}
       </div>
-      {data.cycles && (
+      {activity.length > 0 && (
         <div className="sync-track-axis">
           <span>
             {data.cycle_log?.[0]
@@ -196,15 +216,17 @@ export function DeviceSyncTracks({
           days.map((d) => {
             const tone = {
               applied: "p",
-              empty: "empty",
+              empty: "a",
               failed: "f",
               pending: "r",
+              missing: "empty",
             }[d.result];
             const result = {
               applied: "Lote aplicado",
-              empty: "Sem dados",
+              empty: "Dia conferido sem linhas",
               failed: "Falhou",
               pending: "Pendente",
+              missing: "Sem dados",
             }[d.result];
             const failure =
               d.result === "failed" ? historyFailure(data, d.day) : undefined;
@@ -228,8 +250,12 @@ export function DeviceSyncTracks({
                 <strong>
                   {civilDay(d.day)} · {result}
                 </strong>
-                <span>{dateTime(d.at, timezone)}</span>
-                <span>{d.rows.toLocaleString("pt-BR")} linhas</span>
+                <span>
+                  {d.at ? dateTime(d.at, timezone) : "Horário não informado"}
+                </span>
+                {d.rows !== undefined && (
+                  <span>{d.rows.toLocaleString("pt-BR")} linhas</span>
+                )}
                 <span>Duração não informada</span>
                 {d.result === "failed" && (
                   <>

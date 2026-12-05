@@ -104,7 +104,7 @@ test("summary uses semantic counts only when provided", () => {
     batchSummary({ new_sales: -1, cancellations: 0, adjusted: 0 }),
   ).toBeUndefined();
 });
-test("batch table shows clocks for incremental/repair, dates for history, and supplied summaries", () => {
+test("batch table uses consistent date/time for every type and supplied summaries", () => {
   const sync = developmentSync();
   sync.batches = [
     {
@@ -137,9 +137,11 @@ test("batch table shows clocks for incremental/repair, dates for history, and su
     },
   ];
   render(<DeviceSyncPanel data={sync} timezone={tz} />);
-  expect(screen.getByRole("button", { name: "14:40:09" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "14:00:41" })).toBeVisible();
-  expect(screen.getByRole("button", { name: /04\/12\/2026/ })).toBeVisible();
+  expect(screen.getAllByRole("button", { name: /04\/12\/2026/ })).toHaveLength(
+    3,
+  );
+  expect(screen.getAllByRole("button", { name: /14:40/ })).toHaveLength(2);
+  expect(screen.getByRole("button", { name: /14:00/ })).toBeVisible();
   expect(screen.getByText("12 vendas · 1 cancelamento")).toBeVisible();
   expect(screen.queryByText("100 vendas")).toBeNull();
 });

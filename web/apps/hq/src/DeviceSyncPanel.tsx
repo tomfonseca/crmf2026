@@ -6,7 +6,7 @@ import "./device-sync.css";
 import { duration } from "./device-sync-client";
 import { NetworkCard } from "./NetworkPresentation";
 import { dateTime } from "./DeviceSetupPanel";
-import { batchClock, batchPeriod, batchSummary } from "./device-sync-details";
+import { batchPeriod, batchSummary } from "./device-sync-details";
 
 export function DeviceSyncPanel({
   data,
@@ -54,6 +54,7 @@ export function DeviceSyncPanel({
           data={data}
           timezone={timezone}
           onFailure={setSelection}
+          onBatch={(batch) => setSelection({ batch })}
         />
         <details className="sync-operational">
           <summary>Dados operacionais</summary>
@@ -154,9 +155,7 @@ export function DeviceSyncPanel({
                         className="sync-batch-link"
                         onClick={() => setSelection({ batch: b.id })}
                       >
-                        {b.type === "history"
-                          ? dateTime(b.received_at, timezone)
-                          : batchClock(b.received_at, timezone)}
+                        {dateTime(b.received_at, timezone)}
                       </button>
                     </th>
                     <td>

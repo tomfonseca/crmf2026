@@ -59,8 +59,14 @@ func NewAuthenticated(probes []Probe, logger *slog.Logger, options AuthOptions) 
 	return newRouter(probes, logger, &options), nil
 }
 func authRoute(path string) (auth.Realm, string, bool) {
-	if path == "/v1/hq/devices/overview" {
+	if path == "/v1/hq/devices/overview" || path == "/v1/hq/stores/freshness" || path == "/v1/hq/batches" {
 		return auth.Platform, "GET", true
+	}
+	if strings.HasPrefix(path, "/v1/hq/batches/") {
+		id := strings.TrimPrefix(path, "/v1/hq/batches/")
+		if id != "" && !strings.Contains(id, "/") {
+			return auth.Platform, "GET", true
+		}
 	}
 	if path == "/v1/hq/stores" {
 		return auth.Platform, "GET, POST", true
@@ -83,6 +89,9 @@ func authRoute(path string) (auth.Realm, string, bool) {
 			return auth.Platform, "GET, POST", true
 		}
 		if len(parts) == 4 && parts[0] != "" && parts[1] == "devices" && parts[2] != "" && parts[3] == "sync" {
+			return auth.Platform, "GET", true
+		}
+		if len(parts) == 5 && parts[0] != "" && parts[1] == "devices" && parts[2] != "" && parts[3] == "batches" && parts[4] != "" {
 			return auth.Platform, "GET", true
 		}
 		if len(parts) == 2 && parts[0] != "" && parts[1] == "devices" {
