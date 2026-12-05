@@ -14,7 +14,10 @@ import (
 	"github.com/google/uuid"
 )
 
-type HistoryDay struct{ Day, Generation, State string }
+type HistoryDay struct {
+	Day, Generation, State string
+	NextAttempt            int64
+}
 type HistoryPart struct {
 	ID           uuid.UUID
 	Announcement batchmeta.Announcement
@@ -36,7 +39,8 @@ func (s *Store) EnableHistory(ctx context.Context, target TransferTarget) error 
 		return ErrState
 	}
 	if s.schema >= 6 {
-		return nil
+		_, e := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS history_retries(day TEXT PRIMARY KEY, reason TEXT NOT NULL, agent_version TEXT NOT NULL, attempts INTEGER NOT NULL, next_attempt INTEGER NOT NULL, permanent INTEGER NOT NULL)`)
+		return e
 	}
 	tx, e := s.db.BeginTx(ctx, nil)
 	if e != nil {
@@ -46,6 +50,7 @@ func (s *Store) EnableHistory(ctx context.Context, target TransferTarget) error 
 	for _, q := range []string{
 		`CREATE TABLE history_days(day TEXT PRIMARY KEY,generation TEXT NOT NULL,state TEXT NOT NULL CHECK(state IN ('reading','pending','sent','confirmed')))`,
 		`CREATE TABLE history_parts(day TEXT NOT NULL,part INTEGER NOT NULL,request_id TEXT NOT NULL UNIQUE,announcement TEXT NOT NULL,body BLOB NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,received INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(day,part))`,
+		`CREATE TABLE history_retries(day TEXT PRIMARY KEY, reason TEXT NOT NULL, agent_version TEXT NOT NULL, attempts INTEGER NOT NULL, next_attempt INTEGER NOT NULL, permanent INTEGER NOT NULL)`,
 		`UPDATE identity SET version=6`,
 	} {
 		if _, e = tx.ExecContext(ctx, q); e != nil {
@@ -65,7 +70,7 @@ func (s *Store) HistoryDays(ctx context.Context) ([]HistoryDay, error) {
 	if s.closed || s.uncertain || s.schema < 6 {
 		return nil, ErrState
 	}
-	rows, e := s.db.QueryContext(ctx, "SELECT day,generation,state FROM history_days ORDER BY day DESC")
+	rows, e := s.db.QueryContext(ctx, "SELECT d.day,d.generation,CASE WHEN coalesce(r.permanent,0)=1 THEN 'failed' ELSE d.state END,coalesce(r.next_attempt,0) FROM history_days d LEFT JOIN history_retries r USING(day) ORDER BY d.day DESC")
 	if e != nil {
 		return nil, ErrState
 	}
@@ -73,7 +78,7 @@ func (s *Store) HistoryDays(ctx context.Context) ([]HistoryDay, error) {
 	var result []HistoryDay
 	for rows.Next() {
 		var d HistoryDay
-		if rows.Scan(&d.Day, &d.Generation, &d.State) != nil {
+		if rows.Scan(&d.Day, &d.Generation, &d.State, &d.NextAttempt) != nil {
 			return nil, ErrState
 		}
 		date, de := time.Parse(time.DateOnly, d.Day)

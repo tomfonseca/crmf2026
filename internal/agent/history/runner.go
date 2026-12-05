@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -24,15 +25,21 @@ var ErrDayHot = errors.New("cold day still hot")
 var ErrChecksum = errors.New("cold day checksum mismatch")
 var ErrInvalid = errors.New("cold generation rejected invalid")
 
+type RefusalError struct{ Validation *rawsales.ValidationIssue }
+
+func (e *RefusalError) Error() string { return ErrInvalid.Error() }
+func (e *RefusalError) Unwrap() error { return ErrInvalid }
+
 type Sender interface {
 	ColdPart(context.Context, string, uuid.UUID, batchmeta.Announcement, []byte) error
 	ColdStatus(context.Context, string, string, string) (deviceclient.ColdReceipt, error)
 }
 type Runner struct {
-	Local  *spool.Store
-	Target spool.TransferTarget
-	Sender Sender
-	Token  string
+	Local   *spool.Store
+	Target  spool.TransferTarget
+	Sender  Sender
+	Token   string
+	Version string
 	// Capture checks the hot frontier under the shared ERP gate before invoking read.
 	Capture func(context.Context, string, func([]rawsales.Row) error) (bool, error)
 }
@@ -47,7 +54,7 @@ func Next(today, from string, days []spool.HistoryDay) (string, error) {
 	}
 	done := map[string]bool{}
 	for _, day := range days {
-		done[day.Day] = day.State == "confirmed"
+		done[day.Day] = day.State == "confirmed" || day.State == "failed" || day.NextAttempt > time.Now().UTC().Unix()
 	}
 	first := time.Date(d.Year(), d.Month(), 1, 0, 0, 0, 0, time.UTC)
 	if f.After(first) {
@@ -85,6 +92,9 @@ func (r *Runner) Step(ctx context.Context, today, from string) (done bool, err e
 	if e := r.Local.EnableHistory(ctx, r.Target); e != nil {
 		return false, e
 	}
+	if e := r.Local.RetryHistoryVersion(ctx, r.Version); e != nil {
+		return false, e
+	}
 	days, e := r.Local.HistoryDays(ctx)
 	if e != nil {
 		return false, e
@@ -96,6 +106,23 @@ func (r *Runner) Step(ctx context.Context, today, from string) (done bool, err e
 	defer func() {
 		saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 		defer cancel()
+		if err != nil || !done {
+			reason := deviceclient.FailureReason(err)
+			if errors.Is(err, ErrInvalid) {
+				reason = "invalid"
+				var refusal *RefusalError
+				if errors.As(err, &refusal) && refusal.Validation != nil {
+					if b, e := json.Marshal(refusal.Validation); e == nil {
+						reason = string(b)
+					}
+				}
+			}
+			if e := r.Local.DeferHistory(saveCtx, day, reason, r.Version, errors.Is(err, ErrInvalid)); e != nil {
+				err = e
+			}
+		} else if e := r.Local.ClearHistoryRetry(saveCtx, day); e != nil {
+			err = e
+		}
 		at := time.Now().UTC().Format(time.RFC3339)
 		result := "pending"
 		rows := int64(0)
@@ -224,7 +251,7 @@ func (r *Runner) Step(ctx context.Context, today, from string) (done bool, err e
 		case "superseded":
 			return true, r.Local.SetHistoryState(ctx, day, "confirmed")
 		case "invalid":
-			return false, ErrInvalid
+			return false, &RefusalError{Validation: receipt.Validation}
 		case "day_still_hot", "checksum_mismatch":
 			if e = r.Local.SetHistoryState(ctx, day, "reading"); e != nil {
 				return false, e

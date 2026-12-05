@@ -258,6 +258,13 @@ export function DeviceBatchPanel({
                     {reason && (
                       <Field name="Motivo">{reasonLabel(reason)}</Field>
                     )}
+                    {b.validation && (
+                      <Field name="Código de validação">
+                        {b.validation.code} · campo {b.validation.field} · parte{" "}
+                        {b.validation.part || "—"} · linha{" "}
+                        {b.validation.row || "—"}
+                      </Field>
+                    )}
                   </dl>
                 </>
               )}

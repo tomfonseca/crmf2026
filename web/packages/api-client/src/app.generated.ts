@@ -1223,6 +1223,12 @@ export interface components {
             /** @enum {string} */
             status: "reserved" | "uploading" | "raw_received" | "pending" | "applied" | "rejected";
             reason?: string;
+            validation?: {
+                code: string;
+                field: string;
+                row: number;
+                part: number;
+            };
             events_truncated: boolean;
             events: {
                 /** Format: date-time */
@@ -1269,6 +1275,17 @@ export interface components {
             };
         };
         DeviceSyncDetail: components["schemas"]["DeviceSyncTelemetry"] & {
+            /** Format: date */
+            history_oldest_day?: string;
+            history_last_error?: {
+                /** Format: date */
+                day: string;
+                /** Format: uuid */
+                batch_id: string;
+                /** Format: date-time */
+                at: string;
+                reason: string;
+            };
             sync_state: components["schemas"]["DeviceSyncState"];
             /** Format: int64 */
             data_age_seconds?: number;

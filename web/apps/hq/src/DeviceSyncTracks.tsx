@@ -110,6 +110,8 @@ export function DeviceSyncTracks({
   const lastError =
     latest?.result === "failed" ? historyFailure(data, latest.day) : undefined;
   const history = data.history;
+  const recentError = data.history_last_error;
+  const oldestDay = data.history_oldest_day ?? latest?.day;
   const finished =
     !!history &&
     history.percent === 100 &&
@@ -121,7 +123,7 @@ export function DeviceSyncTracks({
           <div>
             <span>
               <strong>
-                {latest?.result === "failed"
+                {recentError || latest?.result === "failed"
                   ? "Histórico com erro"
                   : finished
                     ? "Histórico concluído"
@@ -136,14 +138,31 @@ export function DeviceSyncTracks({
             value={history.percent}
             max={100}
           />
-          {latest && (
+          {oldestDay && (
             <p>
-              {latest.result === "failed"
+              {!data.history_oldest_day && latest?.result === "failed"
                 ? `Último erro: ${civilDay(latest.day)} · ${reasonLabel(lastError?.reason)}`
-                : !finished && latest.result === "pending"
+                : !finished && latest?.result === "pending"
                   ? `Em andamento: ${civilDay(latest.day)}`
-                  : `Último dia tratado: ${civilDay(latest.day)}`}
+                  : `Último dia tratado: ${civilDay(oldestDay)}`}
             </p>
+          )}
+          {recentError && (
+            <button
+              type="button"
+              onClick={() => {
+                if (onBatch) onBatch(recentError.batch_id);
+                else
+                  onFailure({
+                    title: "Falha no histórico",
+                    day: recentError.day,
+                    at: recentError.at,
+                  });
+              }}
+            >
+              Último erro: {civilDay(recentError.day)} ·{" "}
+              {reasonLabel(recentError.reason)}
+            </button>
           )}
         </div>
       ) : (

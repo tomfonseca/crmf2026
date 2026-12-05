@@ -48,12 +48,18 @@ func TestLegacyExhaustedPartRetriesAfterReopen(t *testing.T) {
 			defer reopened.Close()
 			r.Local = reopened
 			for range 25 {
+				if e := r.Local.ClearHistoryRetry(t.Context(), "2026-12-02"); e != nil {
+					t.Fatal(e)
+				}
 				p.fail = true
 				_, _ = r.Step(t.Context(), "2026-12-04", "2026-12-01")
 			}
 			after, e := r.Local.ReadHistoryPart(t.Context(), "2026-12-02", 1)
 			if e != nil || after.ID != before.ID || after.Announcement.Generation != before.Announcement.Generation || p.calls != 26 || p.reads != 1 {
 				t.Fatalf("retry wedged/recreated: calls=%d reads=%d err=%v", p.calls, p.reads, e)
+			}
+			if e := r.Local.ClearHistoryRetry(t.Context(), "2026-12-02"); e != nil {
+				t.Fatal(e)
 			}
 			if done, e := r.Step(t.Context(), "2026-12-04", "2026-12-01"); e != nil || !done {
 				t.Fatal(done, e)

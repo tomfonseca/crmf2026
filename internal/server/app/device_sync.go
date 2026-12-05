@@ -67,14 +67,16 @@ type SyncBatch struct {
 }
 type DeviceSyncDetail struct {
 	*agentcontrol.SyncTelemetry
-	HistoryDays     []DeviceHistoryDay `json:"history_days"`
-	SyncState       string             `json:"sync_state"`
-	DataAgeSeconds  *int64             `json:"data_age_seconds,omitempty"`
-	PlanName        *string            `json:"plan_name,omitempty"`
-	Realtime        *bool              `json:"realtime,omitempty"`
-	InspectionCount int                `json:"inspection_count"`
-	Batches         []SyncBatch        `json:"batches"`
-	RevokedAt       *time.Time         `json:"revoked_at,omitempty"`
+	HistoryDays      []DeviceHistoryDay `json:"history_days"`
+	HistoryOldestDay *string            `json:"history_oldest_day,omitempty"`
+	HistoryLastError *HistoryLastError  `json:"history_last_error,omitempty"`
+	SyncState        string             `json:"sync_state"`
+	DataAgeSeconds   *int64             `json:"data_age_seconds,omitempty"`
+	PlanName         *string            `json:"plan_name,omitempty"`
+	Realtime         *bool              `json:"realtime,omitempty"`
+	InspectionCount  int                `json:"inspection_count"`
+	Batches          []SyncBatch        `json:"batches"`
+	RevokedAt        *time.Time         `json:"revoked_at,omitempty"`
 }
 
 // SyncState is the sole priority rule for overview and detail. Unknown age is

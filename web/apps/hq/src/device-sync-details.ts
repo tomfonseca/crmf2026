@@ -138,8 +138,18 @@ const day = (v: unknown) =>
   new Date(v).toISOString().slice(0, 10) === v;
 const code = (v: unknown) =>
   typeof v === "string" && /^[a-z0-9_]{1,64}$/.test(v);
+const uuid = (v: unknown) =>
+  typeof v === "string" &&
+  /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
 export function checkSyncDetails(p: DeviceSync) {
   if (
+    (p.history_oldest_day !== undefined && !day(p.history_oldest_day)) ||
+    (p.history_last_error !== undefined &&
+      (!p.history_last_error ||
+        !day(p.history_last_error.day) ||
+        !time(p.history_last_error.at) ||
+        !code(p.history_last_error.reason) ||
+        !uuid(p.history_last_error.batch_id))) ||
     (p.failures !== undefined &&
       (!Array.isArray(p.failures) ||
         p.failures.length > 5 ||
@@ -203,6 +213,15 @@ export function checkedDeviceBatch(
     (b.parts !== undefined && (!count(b.parts) || b.parts < 1)) ||
     (b.part !== undefined && b.parts !== undefined && b.part > b.parts) ||
     (b.reason !== undefined && !code(b.reason)) ||
+    (b.validation !== undefined &&
+      (!b.validation ||
+        !code(b.validation.code) ||
+        typeof b.validation.field !== "string" ||
+        !/^[a-z_,]{1,80}$/.test(b.validation.field) ||
+        !count(b.validation.part) ||
+        b.validation.part > 100000 ||
+        !count(b.validation.row) ||
+        b.validation.row > 5000)) ||
     typeof b.events_truncated !== "boolean" ||
     !Array.isArray(b.events) ||
     b.events.length > 200 ||

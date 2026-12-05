@@ -18,10 +18,32 @@ type DeviceHistoryDay struct {
 	Reason string     `json:"reason,omitempty"`
 }
 
+type HistoryLastError struct {
+	Day     string    `json:"day"`
+	BatchID uuid.UUID `json:"batch_id"`
+	At      time.Time `json:"at"`
+	Reason  string    `json:"reason"`
+}
+
 // The window ends at the newest known business day (not the reception date).
 // A backfill received in December for August must still be visible. Reads are
 // bounded to 40 distinct days per source and respect frozen revoked devices.
 func (s *StoreCatalog) deviceHistoryDays(ctx context.Context, store, device uuid.UUID, asOf time.Time, out *DeviceSyncDetail) error {
+	if e := s.pool.QueryRow(ctx, `SELECT min(day)::text FROM core.cold_generations WHERE store_id=$1 AND device_id=$2 AND created_at<=$3 AND finished_at<=$3 AND state IN ('applied','rejected')`, store, device, asOf).Scan(&out.HistoryOldestDay); e != nil {
+		return ErrStoreUnavailable
+	}
+	var last HistoryLastError
+	e := s.pool.QueryRow(ctx, `SELECT g.day::text,p.batch_id,g.finished_at,g.reason
+ FROM core.cold_generations g JOIN core.cold_parts p USING(device_id,day,generation)
+ WHERE g.store_id=$1 AND g.device_id=$2 AND g.finished_at<=$3 AND g.state='rejected' AND g.reason<>'superseded'
+ AND NOT EXISTS(SELECT 1 FROM core.cold_generations newer WHERE newer.device_id=g.device_id AND newer.day=g.day AND newer.created_at>g.created_at AND newer.created_at<=$3)
+ ORDER BY g.finished_at DESC,g.generation DESC,p.part LIMIT 1`, store, device, asOf).Scan(&last.Day, &last.BatchID, &last.At, &last.Reason)
+	if e != nil && e != pgx.ErrNoRows {
+		return ErrStoreUnavailable
+	}
+	if e == nil {
+		out.HistoryLastError = &last
+	}
 	days := map[string]DeviceHistoryDay{}
 	latest := ""
 	put := func(d DeviceHistoryDay) {

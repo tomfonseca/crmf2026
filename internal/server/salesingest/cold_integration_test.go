@@ -74,6 +74,14 @@ func TestColdAtomicReplacementAndBoundary(t *testing.T) {
 	if out := run(parts, "2026-04-03", uuid.New()); out.Reason != "day_still_hot" {
 		t.Fatal(out)
 	}
+	malformed := sourceRow("987")
+	malformed.Product = text("not-a-product")
+	if out := run(coldParts(t, store, sourceRow("3"), malformed), "2026-04-03"); out.Reason != "invalid" || out.Validation == nil || out.Validation.Code != "canonical_int32" || out.Validation.Field != "produto_id" || out.Validation.Part != 1 || out.Validation.Row != 2 {
+		t.Fatalf("lost validation position: %+v", out)
+	}
+	if snapshot(t, p) != before {
+		t.Fatal("invalid part changed facts")
+	}
 	bad := append([]rawreceive.ColdPart(nil), parts...)
 	bad[0].Announcement.DayChecksum.Sum++
 	if out := run(bad, "2026-04-03"); out.Reason != "checksum_mismatch" {

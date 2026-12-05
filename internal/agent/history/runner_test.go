@@ -103,6 +103,9 @@ func TestLostResponseRestartReusesGenerationAndPartKey(t *testing.T) {
 	}
 	defer reopened.Close()
 	r.Local = reopened
+	if e := r.Local.ClearHistoryRetry(t.Context(), "2026-04-01"); e != nil {
+		t.Fatal(e)
+	} // simulate an elapsed retry deadline
 	if done, e := r.Step(t.Context(), "2026-04-03", "2026-04-01"); e != nil || !done {
 		t.Fatal(done, e)
 	}
@@ -125,6 +128,9 @@ func TestPendingRejectedAndSuperseded(t *testing.T) {
 			}
 			days, _ := r.Local.HistoryDays(t.Context())
 			generation := days[0].Generation
+			if e := r.Local.ClearHistoryRetry(t.Context(), "2026-04-01"); e != nil {
+				t.Fatal(e)
+			}
 			p.receipt = deviceclient.ColdReceipt{State: "rejected", Reason: reason}
 			done, e = r.Step(t.Context(), "2026-04-03", "2026-04-01")
 			if reason == "invalid" {
@@ -137,6 +143,9 @@ func TestPendingRejectedAndSuperseded(t *testing.T) {
 				t.Fatal(done, e)
 			}
 			if reason != "superseded" {
+				if e := r.Local.ClearHistoryRetry(t.Context(), "2026-04-01"); e != nil {
+					t.Fatal(e)
+				}
 				p.receipt = deviceclient.ColdReceipt{State: "applied"}
 				_, e = r.Step(t.Context(), "2026-04-03", "2026-04-01")
 				if e != nil {
@@ -221,6 +230,9 @@ func TestInterruptedReadIsNeverSent(t *testing.T) {
 		t.Fatal(e, p.calls)
 	}
 	r.Capture = func(context.Context, string, func([]rawsales.Row) error) (bool, error) { return true, nil }
+	if e := r.Local.ClearHistoryRetry(t.Context(), "2026-04-01"); e != nil {
+		t.Fatal(e)
+	}
 	if done, e := r.Step(t.Context(), "2026-04-03", "2026-04-01"); e != nil || !done {
 		t.Fatal(done, e)
 	}

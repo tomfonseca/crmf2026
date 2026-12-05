@@ -115,6 +115,10 @@ func TestAgentHistoryTransferToCanonicalCentral(t *testing.T) {
 			defer func() { cancel(); <-exited }()
 			deadline := time.Now().Add(15 * time.Second)
 			for {
+				// Advance the per-day polling deadline without sleeping 30s.
+				if e := local.ClearHistoryRetry(ctx, day); e != nil {
+					t.Fatal(e)
+				}
 				done, e := runner.Step(ctx, today, day)
 				if e != nil {
 					t.Fatal(e)
