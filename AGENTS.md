@@ -1,3 +1,5 @@
+Consultas com `rg` + leitura de trecho; não gerar grafo do repo.
+
 # Project references
 
 - Architecture, stack and milestone order: read `CRMF — Spec de implementação (fase 1).md` before changing scope or architecture.
