@@ -1,3 +1,11 @@
+# Code navigation
+
+- For symbol definitions, references or structure, use Serena first: `find_symbol`, `find_referencing_symbols`, `get_symbols_overview` (via Pi codemode/tool search).
+- Read whole source files only when editing a substantial part; otherwise read symbol bodies or focused ranges.
+- Reserve broad `rg` searches for free text: messages, SQL and configuration keys.
+- Do not generate repository graphs.
+- If Serena is unavailable, continue with `rg` and normal reads; record the failure in the task report.
+
 # Project references
 
 - Architecture, stack and milestone order: read `CRMF — Spec de implementação (fase 1).md` before changing scope or architecture.

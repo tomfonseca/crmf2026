@@ -1,0 +1,199 @@
+# T1 — Serena/LSP no Pi e retirada do graphify
+
+Data: 2026-12-05 UTC (04/12 no horário local). Branch: `tooling/lsp-serena`.
+Worktree: `D:\Dev\casa\crmf-t1`, criada de `main` em `b0a4dd0`.
+
+## Resultado
+
+- Serena conectada via **MCP nativo do Pi 1.8.0**, stdio, com Go e TypeScript.
+- Definições/referências solicitadas passaram em uma sessão nova do Pi.
+- Skill/perfil ativos do graphify removidos. Históricos e metadados não executáveis foram preservados, conforme discriminado abaixo.
+- **Economia de tokens não comprovada:** nesta comparação, Serena consumiu **83,9% mais tokens**. Não confundir funcionamento semântico com ganho de custo.
+- Nenhuma alteração de aplicação, ERP/MariaDB, VPS ou credenciais. Sem push. Checkout principal e arquivos das outras worktrees não foram editados por esta tarefa.
+
+## Documentação consultada e diferenças do prompt
+
+Consultadas antes das respectivas instalações/configurações:
+
+- Pi instalado: `README.md`, `docs/packages.md`, `docs/mcp.md`, `docs/security.md`, ajuda de CLI, sob `~/.pi/agent/install/releases/1.8.0/node_modules/@earendil-works/pi-coding-agent/`.
+- [Instalação uv](https://docs.astral.sh/uv/getting-started/installation/); instalador oficial inspecionado antes de executar.
+- [Instalação gopls](https://go.dev/gopls/) e [Go](https://go.dev/doc/install).
+- Serena: documentação e configuração do código-fonte da tag **v2.1.0**, commit **`5e4f5cd173c7ff3eed37ee3f1de6c266b937c5dc`**, especialmente `docs/02-usage/{010_installation,020_running,050_configuration}.md`, contexto `ide`, template do projeto e adaptadores Go/TypeScript.
+- [pi-mcp-extension](https://github.com/irahardianto/pi-mcp-extension): README atual; metadados npm dos três candidatos abaixo. Nenhum pacote de terceiros foi instalado nesta tarefa.
+
+### Escolha da ponte
+
+| Opção consultada | Versão publicada encontrada | Decisão |
+| --- | --- | --- |
+| MCP nativo do Pi instalado | 1.8.0 | **Escolhido:** stdio, configuração por projeto confiável, descoberta por codemode e controle de exposição já existem. |
+| `pi-mcp-extension` | 1.16.8 | Implementa funções já disponíveis. Seu README pede desabilitar o MCP nativo no Pi 1.x; instalar adicionaria código/dependências e substituiria integração funcional. |
+| `@bacnh85/pi-serena` | 0.10.1 | Não necessário; não houve falha do transporte nativo no Windows. |
+| `pi-serena-mcp` | 0.1.0 | Mesmo motivo; evitado cliente específico adicional. |
+
+A premissa “Pi não traz MCP” diverge da versão instalada. Seguiu-se a documentação atual, como autorizado pelo prompt. Não foi necessário executar `pi install`/`pi remove`, nem auditar fonte de pacote novo antes de instalá-lo, pois nenhum foi instalado. O `pi list` antes/depois contém somente os três pacotes preexistentes: `@devkade/pi-plan`, `@spences10/pi-skills`, `pi-rtk-optimizer`.
+
+Outras diferenças da versão atual da Serena:
+
+- O template usa **`language_servers: [go, typescript]`**, não a antiga chave `languages`.
+- `ide` é o contexto genérico para agentes com leitura/edição/shell próprios e restringe a sessão a um projeto. `agent` não é a opção equivalente; `codex` também remove duplicações, mas não é necessário identificar Pi como Codex.
+- `--project-from-cwd` reconhece `.git` como arquivo de worktree; evita caminho absoluto fixo.
+- A documentação recomenda instalação persistente de `serena-agent`, mas ainda documenta `uvx`. Usamos `uvx -p 3.13 --from git+https://github.com/oraios/serena@<commit>` com **commit imutável**, cacheado na preparação, conforme a exigência de pin do prompt.
+- O adaptador TypeScript instala automaticamente `typescript` e `typescript-language-server`; nenhuma instalação npm global adicional.
+- Dashboard e abertura do navegador são opções distintas: ambas foram desligadas, junto com a janela GUI de logs. `--agent-interface tools` mantém as operações individuais, em vez do REPL introduzido em v2.
+
+## Inventário e remoção do graphify
+
+O inventário foi mostrado na sessão **antes** da remoção. A busca cobriu nomes de arquivos/diretórios e referências nas configurações, skills, commands/agents/hooks quando existentes, extensões/prompts, instruções e registros MCP dos escopos solicitados.
+
+### Removido no perfil do usuário
+
+1. `C:\Users\tomfo\.pi\agent\skills\graphify\` inteiro:
+   - `SKILL.md`, `SKILL.md.bak`, `.graphify_version`;
+   - `references/{add-watch,exports,extraction-spec,github-and-merge,hooks,query,transcribe,update}.md`.
+2. `C:\Users\tomfo\.pi\agent\my-pi-settings.json`: removido `graphify@pi-native` de `packages.skills.profiles.default.include`; demais propriedades preservadas.
+
+### Ausência de instalação/configuração ativa
+
+- `~/.claude/`, `~/.codex/`, `~/.agents/`: nenhuma skill, hook, comando, instrução ou configuração MCP ativa do graphify encontrada. Também conferidos `~/.claude.json`, `~/.claude/{settings.json,CLAUDE.md}` e `~/.codex/{config.toml,AGENTS.md}`. Os arquivos opcionais ausentes não foram criados.
+- O CLI `claude` não está no PATH desta sessão: `claude mcp list` não pôde ser executado. Os registros locais user/project em `.claude.json` e arquivos MCP/configuração dos repositórios foram pesquisados diretamente; nenhum registro graphify encontrado. Não se presume verificação de contas/instalações inacessíveis.
+- Pi: nenhum pacote graphify no `pi list`; nenhum servidor graphify em `~/.pi/agent/mcp.json`, extensões, settings ou `.pi/` dos repositórios.
+- `pip`/`pipx` não estavam no PATH. Verificação equivalente com `uv pip show --python <interpretador> graphifyy graphify` nos ambientes Python 3.11.16 gerenciado por uv e `.../uv/tools/versions/serena-agent/Scripts/python.exe`: **pacotes não encontrados**. `uv tool list --show-paths`: somente `serena-agent v2.1.0` preexistente; nenhum graphify. `pipx list` indisponível, não reportado como executado.
+- Repo principal, worktree T1 e diretórios irmãos `crmf-*`: nenhum `graphify-out/`, `.graphify*`, hook ativo, entrada de ignore ou instrução operacional a remover. Não foram modificadas worktrees de outras sessões.
+- Rebusca após remoção: nenhum caminho `*graphify*` nas áreas de instalação/configuração examinadas; nenhuma referência nos arquivos operacionais/skills/extensions pesquisados. `AGENTS.md` e `.gitignore` da T1 não contêm menção ao graphify.
+
+### Referências deliberadamente preservadas
+
+- Relatórios `E02-estado.md`, `E04-estado.md`, `F2-estado.md`, `E11-relatorio.md` e suas cópias nas worktrees; não foram reescritos.
+- Prompt `docs/design/especificacoes/prompts/P-T1-lsp-serena.md`, presente como arquivo não versionado no checkout principal, e este inventário.
+- Logs históricos `~/.codex/.sandbox/sandbox.2026-11-{27,29}.log`, transcrições/caches históricos de sessões e um texto de catálogo externo em `~/.claude/plugins/plugin-directory-cache-v2.json`: anúncio de **outro** projeto, `graph-query-mcp`, cuja descrição cita graphify. Não é instalação nem registro MCP do graphify; não se apagou plugin alheio ou histórico do usuário por coincidência textual.
+
+Assim, “remoção total” refere-se à instalação e instruções **ativas** encontradas. Não significa apagar toda ocorrência da palavra em dados históricos ou catálogos de terceiros.
+
+## Versões e mudanças locais
+
+| Componente | Estado verificado |
+| --- | --- |
+| Pi | 1.8.0 preexistente, MCP nativo |
+| Node.js | v24.16.0 preexistente |
+| uv/uvx | 0.13.13, instalados por instalador oficial em `~/.local/bin/` |
+| Go | go1.27.4 windows/amd64, runtime existente copiado de `.tools/go` para `~/.local/share/go` para não depender do checkout principal |
+| gopls | v0.24.0, instalado com `go install golang.org/x/tools/gopls@latest`, em `~/go/bin/` |
+| Serena em execução | v2.1.0, commit fixo acima, via uvx |
+| Python da Serena fixada | 3.13.18, gerenciado por uv |
+| TypeScript | 5.9.3, instalação gerenciada pela Serena |
+| typescript-language-server | 5.1.3, instalação gerenciada pela Serena |
+
+Os dois pacotes TS foram conferidos pelos `package.json` reais em `~/.serena/language_servers/static/TypeScriptLanguageServer/ts-lsp/node_modules/`.
+
+PATH **do usuário**, preservando demais entradas: adicionados `~/.local/bin`, `~/go/bin`, `~/.local/share/go/bin`. Os processos das provas herdaram essas três entradas; `go env GOROOT` apontou para o runtime global copiado. Processos/terminais já abertos não recebem retroativamente esse PATH. Somente `D:\Dev\casa\crmf-t1` foi acrescentado a `~/.pi/agent/trust.json`; nenhum trust amplo para outras worktrees.
+
+Estado/cache local esperado: `~/.serena/`, cache uv e `.serena/cache/` da worktree. Nada disso foi versionado. O `serena-agent` já listado em `uv tool list` não foi removido ou substituído; a configuração versionada não o usa sem pin.
+
+## Arquivos versionados
+
+| Arquivo | Mudança |
+| --- | --- |
+| `.pi/mcp.json` | Stdio por uvx fixado, `cwd: "."`, projeto pelo cwd, LSP, interface tools, dashboard/browser/GUI desligados, exposição codemode, timeout 180 s. Sem credenciais ou caminho de usuário. |
+| `.serena/project.yml` | Go + TypeScript; ignores requeridos; somente sete operações por símbolo, incluindo as três de navegação e quatro de edição/rename. |
+| `.gitignore` | Ignora estado local inteiro de `.serena/`, exceto `project.yml`. |
+| `AGENTS.md` | Seção de oito linhas: Serena primeiro, leitura delimitada, `rg` amplo para texto livre, sem grafos e fallback documentado. |
+| `docs/design/especificacoes/T1-estado.md` | Este relatório. |
+
+## Provas
+
+### Conexão e isolamento
+
+- `pi mcp list --json`, executado na T1 **depois de conceder trust só à T1**: `serena`, scope `project`, `state: connected`, sete ferramentas, `errors: []`.
+- Antes do trust persistente, esse comando avisou corretamente que ignorava `.pi/mcp.json`. As sessões de prova/benchmark usaram `--approve`, que é explícito e vale só para a execução. Abrir sessão nova sem trust não basta.
+- Sessão nova não interativa do Pi executou chamadas MCP reais. `/mcp` também foi invocado em print mode; não houve saída de status nesse modo. Não se declara inspeção visual do TUI; a evidência de conexão é a CLI e as chamadas reais abaixo.
+- A mesma função `serena.cli.find_project_root` utilizada por `--project-from-cwd` foi executada, somente leitura, a partir de cada uma das **11 worktrees registradas**; todas resolveram para si próprias. O log do servidor das provas registra `D:\Dev\casa\crmf-t1` como projeto ativo. Não foram inicializados servidores que escrevessem `.serena/` nas worktrees alheias.
+
+### Símbolos solicitados
+
+Sessão Pi nova `01a243b6-ebef-7757-a2a8-b2f3b3f0c500`, modelo `openai/gpt-6.1-sol`, instruída a trabalhar somente em leitura; nenhuma edição executada:
+
+| Prova | Resultado retornado pela Serena |
+| --- | --- |
+| `find_symbol NewReceivedSalesReader` | `internal/server/app/received_sales.go:32–34` |
+| Referências do construtor | `cmd/server/main.go:215`, dentro de `run` |
+| `find_symbol applyReceivedStore` | `internal/server/app/received_metrics.go:10–31` |
+| Referências de `applyReceivedStore` | `internal/server/app/dashboard.go:171` e `received_metrics_test.go:11,26` |
+| Componente TS do Dash | `App`, `web/apps/dash/src/App.tsx:56–59` |
+
+As primeiras consultas amplas/paralelas atingiram timeout; a Serena serializa trabalho e a descoberta fria do gopls carregou contextos adicionais, inclusive Darwin e módulo local de deploy. Consultas delimitadas por arquivo/diretório, repetidas individualmente, concluíram. Isso não significou acessar VPS: o módulo é código local. Evitar iniciar várias buscas globais em paralelo na primeira utilização.
+
+### Indexação e configuração
+
+- Comando: `uvx -p 3.13 --from git+https://github.com/oraios/serena@5e4f5cd173c7ff3eed37ee3f1de6c266b937c5dc serena project index` na raiz T1.
+- Primeira tentativa interrompida pelo limite de 300 s do executor, durante preparação do runtime Go global; a cópia inicial também havia excedido limite e foi concluída via robocopy antes da repetição.
+- Primeira indexação **concluída**: **8 min 31 s** de progresso, **869 arquivos (Go 711, TypeScript 158)**, mais aproximadamente 8 s de encerramento. Não é benchmark frio puro: a tentativa anterior deixou cache parcial e havia provas simultâneas.
+- Encerramento mostrou timeout ao parar os dois language servers e fallback de término forçado pela própria Serena no Windows, após imprimir a conclusão. As chamadas posteriores conectaram e passaram.
+- Smoke test com `Project.load(...).is_ignored_path(..., is_file=True)` confirmou os ignores de `node_modules`, `web/**/dist`, `dist`, `bin`, `.tools`, `experiments` e cache; confirmou inclusão dos dois fontes de prova e de `project.yml`.
+- A CLI `project is_ignored_path` inicialmente retornou “IS NOT” para caminhos fictícios: nessa versão, o método sem `is_file` ignora a verificação quando o caminho **não existe**. O smoke usa explicitamente `is_file=True`; não se alterou código da Serena nem se deixou arquivo de teste no repo.
+- `git check-ignore` confirmou cache/memórias ignorados e configuração compartilhada não ignorada. `git diff --check` passou.
+- Não houve mudanças QG/Dash de aplicação; testes frontend/Chromium não se aplicam a esta alteração de tooling. Não foram executados serviços nem consultas ERP.
+
+## Comparação de tokens
+
+Pergunta idêntica, sem dicas adicionais:
+
+> onde e como o Dash decide entre o leitor de lote recebido e o DashboardSnapshot?
+
+Duas sessões novas na mesma T1 e mesma base, modelo `openai/gpt-6.1-sol`, thinking `low`. Mesmas ferramentas `read,bash,codemode,mcp__serena__*`, mesmos arquivos de contexto, skills desativadas e somente extensões nativas MCP/codemode explicitamente carregadas, para não introduzir viés dos pacotes locais. A sessão sem Serena acrescentou somente `--no-mcp`. As ferramentas nativas `edit`/`write` não foram habilitadas; a allowlist MCP inclui também edição por símbolo, mas nenhuma operação de edição foi chamada. A instrução de fallback foi exercitada na sessão sem Serena.
+
+| Medida do Pi | Sem Serena | Com Serena |
+| --- | ---: | ---: |
+| Chamadas ao modelo | 5 | 7 |
+| Entrada, incluindo cache read/write | 24.056 | 44.585 |
+| Saída | 827 | 1.168 |
+| **Total de tokens** | **24.883** | **45.753** |
+| Custo informado pelo Pi (USD, estimativa do catálogo) | 0,0292249 | 0,0486720 |
+| Tempo de sessão | 21,299 s | 133,251 s |
+
+Soma de `usage` de mensagens assistant completas no JSONL do Pi, **não estimativa por caracteres**. Na ausência de painel TUI, esses são os números nativos registrados pelo Pi. Detalhe auditável dos contadores: sem Serena `input=15, cacheRead=16324, cacheWrite=7717, output=827`; com Serena `input=21, cacheRead=31025, cacheWrite=13539, output=1168`.
+
+- Sem Serena: sessão `01a243bc-acbc-726f-bc36-47a3b6945f18`, 01:06:08.192Z–01:06:29.491Z.
+- Com Serena: sessão `01a243bc-ae4b-7786-8cd2-903553ffaf57`, 01:06:08.588Z–01:08:21.839Z.
+- Ambas acertaram o ponto principal: reader habilitado toma o ramo exclusivo; ausência/erro do lote não provoca fallback ao snapshot. A resposta com Serena trouxe mais detalhes, portanto comprimentos de saída não são idênticos.
+- **Resultado: +20.870 tokens / +83,9%, não redução.** Descoberta de schemas, busca ampla de `DashboardSnapshot`, corpo grande de `Dashboard.Read` e mais rodadas ampliaram contexto. Uma amostra, sem seed determinística, com indexação simultânea: não permite concluir efeito geral de latência/custo. Não houve segunda rodada selecionada para substituir o resultado desfavorável.
+
+Comando reproduzível (PowerShell; omitir apenas `--no-mcp` para o caso com Serena e usar outro caminho de sessão):
+
+```powershell
+pi --approve --no-extensions --extension builtin:mcp --extension builtin:codemode `
+  --no-skills --no-mcp --tools 'read,bash,codemode,mcp__serena__*' `
+  --model openai/gpt-6.1-sol --thinking low --mode json `
+  --session "$env:TEMP\t1-sem-serena-nova.jsonl" --print `
+  'onde e como o Dash decide entre o leitor de lote recebido e o DashboardSnapshot?'
+```
+
+Artefatos brutos **locais, não versionados** em `%TEMP%`: `crmf-t1-{with,without}-final.jsonl`, `crmf-t1-proof-symbols.jsonl`, `crmf-t1-mcp-trusted.json`, `crmf-t1-index-retry.log`, `crmf-t1-config-smoke.{py,txt}`, `crmf-t1-worktree-detection.txt`. Mantidos para auditoria local; não publicar transcrições sem revisão. Tentativas inválidas de CLI/Git Bash foram descartadas do benchmark: `/mcp` sofreu conversão MSYS de caminho e `pi -a mcp list` foi interpretado como prompt, não subcomando. O comando correto é `pi mcp list`; no Git Bash, `MSYS2_ARG_CONV_EXCL='/mcp'` evita converter o slash command.
+
+## Uso nas outras worktrees
+
+Todas precisam receber os arquivos versionados pelo fluxo normal da respectiva sessão (merge/cherry-pick coordenado), **não executado por T1**:
+
+| Worktree registrada | Ação |
+| --- | --- |
+| `crmf` / main | Integrar T1; trust do projeto e sessão nova. |
+| `crmf-ci-integration` | Receber T1 na branch de integração; trust e sessão nova. |
+| `crmf-e16a` | Receber T1 após coordenação; trust e sessão nova. |
+| `crmf-f10` | Idem; sessão F10 já aberta não recarrega automaticamente. |
+| `crmf-f8` | Receber T1 após coordenação; trust e sessão nova. |
+| `crmf-f9` | Idem; sessão F9 já aberta não recarrega automaticamente. |
+| `crmf-r1` | Idem; sessão R1 já aberta não recarrega automaticamente. |
+| `crmf-v1` | Receber T1 após coordenação; trust e sessão nova. |
+| `crmf-v2` | Receber T1 após coordenação; trust e sessão nova. |
+| `crmf-v2-baseline` (detached) | Preservar baseline; só usar configuração nova em cópia/branch autorizada, sem alterar referência visual histórica. |
+
+Não há pacote Pi extra a instalar globalmente: usa-se o MCP que já vem no **Pi 1.8.0**. Para cada worktree que receber T1:
+
+1. Abrir terminal com PATH atualizado; em terminal antigo, antes de iniciar Pi:
+   ```powershell
+   $env:Path = "$env:USERPROFILE\.local\bin;$env:USERPROFILE\go\bin;$env:USERPROFILE\.local\share\go\bin;$env:Path"
+   ```
+2. Iniciar Pi **na raiz daquela worktree** e conceder trust (`/trust` para persistir; `--approve` para uma execução). Nenhuma outra worktree foi implicitamente confiada por T1.
+3. Conferir `pi mcp list`/`/mcp`. Se necessário, indexar localmente com o comando fixado acima; cache nunca é compartilhado por caminho de projeto. Cada sessão inicia sua própria Serena stdio apontada para o próprio cwd.
+4. Usar `find_symbol` com `relative_path` sempre que conhecido; evitar consultas globais simultâneas, especialmente a frio. Se iniciado em outro diretório, reiniciar na raiz correta; o contexto `ide` não permite trocar silenciosamente o projeto ativo.
+
+Em outro computador, além dos arquivos, são necessários Pi compatível, uv, Go/gopls e Node/npm no PATH; a Serena baixa seu Python/dependências e servidores TS na primeira execução. Um terminal novo no mesmo PC não exige reinstalar essas ferramentas.
