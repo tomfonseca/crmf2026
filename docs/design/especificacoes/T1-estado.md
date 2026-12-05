@@ -1,14 +1,17 @@
 # T1 — Serena/LSP no Pi e retirada do graphify
 
 Data: 2026-12-05 UTC (04/12 no horário local). Branch: `tooling/lsp-serena`.
-Worktree: `D:\Dev\casa\crmf-t1`, criada de `main` em `b0a4dd0` e rebased sobre `c71d0d8` no ajuste final abaixo.
+Worktree: `D:\Dev\casa\crmf-t1`, criada de `main` em `b0a4dd0` e rebased sobre `c71d0d8` no ajuste de navegação registrado abaixo.
 
-## Resultado
+## Resultado — decisão de fechamento
 
-- Serena conectada via **MCP nativo do Pi 1.8.0**, stdio, com Go e TypeScript.
-- Definições/referências solicitadas passaram em uma sessão nova do Pi.
+**Serena não adotada no projeto: aumentou tokens em 2 de 2 medições**.
+
+- Integração MCP e configuração Serena removidas do projeto; consultas com `rg` + leitura de trecho, sem grafos.
+- Serena (uv tool) e gopls continuam instalados no PC, sem registro global da Serena no Pi.
+- As seções de implantação e provas abaixo são registro histórico do experimento, não instruções de adoção. A ativação manual excepcional está no fechamento ao final.
 - Skill/perfil ativos do graphify removidos. Históricos e metadados não executáveis foram preservados, conforme discriminado abaixo.
-- **Economia de tokens não comprovada:** +83,9% no primeiro ensaio; **+56,4% na nova tarefa média de histórico**, após o ajuste final. Não confundir funcionamento semântico com ganho de custo.
+- **Economia de tokens não comprovada:** +83,9% no primeiro ensaio; **+56,4% na nova tarefa média de histórico**, após o ajuste de navegação. Não confundir funcionamento semântico com ganho de custo.
 - Nenhuma alteração de aplicação, ERP/MariaDB, VPS ou credenciais. Sem push. Checkout principal e arquivos das outras worktrees não foram editados por esta tarefa.
 
 ## Documentação consultada e diferenças do prompt
@@ -89,7 +92,7 @@ PATH **do usuário**, preservando demais entradas: adicionados `~/.local/bin`, `
 
 Estado/cache local esperado: `~/.serena/`, cache uv e `.serena/cache/` da worktree. Nada disso foi versionado. O `serena-agent` já listado em `uv tool list` não foi removido ou substituído; a configuração versionada não o usa sem pin.
 
-## Arquivos versionados
+## Arquivos da configuração experimental — removida no fechamento
 
 | Arquivo | Mudança |
 | --- | --- |
@@ -169,7 +172,7 @@ pi --approve --no-extensions --extension builtin:mcp --extension builtin:codemod
 
 Artefatos brutos **locais, não versionados** em `%TEMP%`: `crmf-t1-{with,without}-final.jsonl`, `crmf-t1-proof-symbols.jsonl`, `crmf-t1-mcp-trusted.json`, `crmf-t1-index-retry.log`, `crmf-t1-config-smoke.{py,txt}`, `crmf-t1-worktree-detection.txt`. Mantidos para auditoria local; não publicar transcrições sem revisão. Tentativas inválidas de CLI/Git Bash foram descartadas do benchmark: `/mcp` sofreu conversão MSYS de caminho e `pi -a mcp list` foi interpretado como prompt, não subcomando. O comando correto é `pi mcp list`; no Git Bash, `MSYS2_ARG_CONV_EXCL='/mcp'` evita converter o slash command.
 
-## Ajuste final antes do merge — histórico Go/web
+## Ajuste de navegação anterior ao fechamento — histórico Go/web
 
 Revisão de 2026-12-05 UTC, após o primeiro ensaio acima:
 
@@ -237,32 +240,87 @@ pi --approve --no-extensions --extension builtin:mcp --extension builtin:codemod
 
 Artefatos não versionados em `%TEMP%`: `crmf-t1-history-{with,without}.jsonl` (sessões), `.json` (eventos) e `.err`; `crmf-t1-final-adjust-mcp.json` (conexão/exposição) e `crmf-t1-final-adjust-worktrees.txt` (cwd). Todos os números acima vieram dessas duas sessões concluídas. As buscas de conferência da sessão principal não entram na medição.
 
-## Uso nas outras worktrees
+## Fechamento — Serena fora do projeto
 
-Todas precisam receber os arquivos versionados pelo fluxo normal da respectiva sessão (merge/cherry-pick coordenado), **não executado por T1**:
+**Serena não adotada no projeto: aumentou tokens em 2 de 2 medições**.
 
-| Worktree registrada | Ação |
-| --- | --- |
-| `crmf` / main | Integrar T1; trust do projeto e sessão nova. |
-| `crmf-ci-integration` | Receber T1 na branch de integração; trust e sessão nova. |
-| `crmf-e16a` | Receber T1 após coordenação; trust e sessão nova. |
-| `crmf-f10` | Idem; sessão F10 já aberta não recarrega automaticamente. |
-| `crmf-f8` | Receber T1 após coordenação; trust e sessão nova. |
-| `crmf-f9` | Idem; sessão F9 já aberta não recarrega automaticamente. |
-| `crmf-r1` | Idem; sessão R1 já aberta não recarrega automaticamente. |
-| `crmf-r1-1` | Receber T1 após coordenação; trust e sessão nova. |
-| `crmf-v1` | Receber T1 após coordenação; trust e sessão nova. |
-| `crmf-v2` | Receber T1 após coordenação; trust e sessão nova. |
-| `crmf-v2-baseline` (detached) | Preservar baseline; só usar configuração nova em cópia/branch autorizada, sem alterar referência visual histórica. |
+| Ensaio preservado | Sem Serena | Com Serena | Variação |
+| --- | ---: | ---: | ---: |
+| Escolha de reader no Dash | 24.883 | 45.753 | +83,9% |
+| Início do histórico em Go/web | 88.279 | 138.036 | +56,4% |
 
-Não há pacote Pi extra a instalar globalmente: usa-se o MCP que já vem no **Pi 1.8.0**. Para cada worktree que receber T1:
+A decisão é de adoção neste projeto, baseada nos dois ensaios registrados; não uma afirmação universal sobre a ferramenta. Metodologia, IDs, custos, limitações e resultados originais acima foram mantidos.
 
-1. Abrir terminal com PATH atualizado; em terminal antigo, antes de iniciar Pi:
-   ```powershell
-   $env:Path = "$env:USERPROFILE\.local\bin;$env:USERPROFILE\go\bin;$env:USERPROFILE\.local\share\go\bin;$env:Path"
-   ```
-2. Iniciar Pi **na raiz daquela worktree** e conceder trust (`/trust` para persistir; `--approve` para uma execução). Nenhuma outra worktree foi implicitamente confiada por T1.
-3. Conferir `pi mcp list`/`/mcp`. Se necessário, indexar localmente com o comando fixado acima; cache nunca é compartilhado por caminho de projeto. Cada sessão inicia sua própria Serena stdio apontada para o próprio cwd.
-4. Consultas pontuais: `rg` + leitura de trecho. Referências entre arquivos, visão geral de arquivo grande e refatoração por símbolo: Serena, delimitando `relative_path` sempre que conhecido; evitar consultas globais simultâneas, especialmente a frio. Se iniciado em outro diretório, reiniciar na raiz correta; o contexto `ide` não permite trocar silenciosamente o projeto ativo.
+### Estado final do repositório e do PC
 
-Em outro computador, além dos arquivos, são necessários Pi compatível, uv, Go/gopls e Node/npm no PATH; a Serena baixa seu Python/dependências e servidores TS na primeira execução. Um terminal novo no mesmo PC não exige reinstalar essas ferramentas.
+- Branch `tooling/lsp-serena`, ainda descendente de `c71d0d8`; novo commit de fechamento, sem rebase adicional e sem push.
+- Removidos `.pi/mcp.json`, todo o diretório `.serena/` desta worktree (incluindo caches/memórias locais do experimento) e o bloco Serena do `.gitignore`. Não foi criada outra configuração automática em substituição.
+- `AGENTS.md`: apenas **“Consultas com `rg` + leitura de trecho; não gerar grafo do repo.”** para navegação, preservando as referências do projeto.
+- Mantidos no PC: **`serena-agent v2.1.0`** em `uv tool list --show-paths` e **`gopls v0.24.0`** em `~/go/bin/`. Nenhum uninstall executado; uv, Go, caches globais e PATH também preservados.
+- `~/.pi/agent/mcp.json`, `settings.json`, `my-pi-settings.json` e extensões globais inspecionados: **nenhum registro da Serena**. Não era necessário removê-lo do escopo global, pois nunca havia sido adicionado. Mantido o MCP alheio `atlassian-rovo`; nenhum outro serviço foi desconfigurado.
+- Nova execução de `pi mcp list --json` na T1: somente `atlassian-rovo` global, conectado, sem erros; nenhuma Serena. `pi list` continua com os três pacotes preexistentes, nenhum cliente/extension Serena.
+- Conferidas as **12 worktrees registradas**: nenhuma contém `.pi/mcp.json` neste fechamento. Só a T1 foi alterada. Após integrar o fechamento, não há passo de ativação a realizar nas outras worktrees.
+- Sessões novas não carregam Serena por padrão. Sessões antigas que já a tivessem carregado devem ser encerradas ou usar `/reload`; remover o arquivo não altera retroativamente uma sessão viva. A entrada de trust da T1, sozinha, não instala nem registra MCP.
+- `git diff --check` e asserts de ausência da configuração/diretório/instruções Serena passaram. Nenhuma alteração de código da aplicação, ERP, VPS ou segredos; testes frontend não se aplicam.
+
+Artefato de verificação local: `%TEMP%\crmf-t1-closed-mcp.json`, não versionado. As referências anteriores a arquivos compartilhados, conexão automática e provas dizem respeito **somente ao experimento removido**, não ao estado final.
+
+### Ativação manual excepcional — somente para refatoração grande
+
+**Não executar como parte do fechamento.** A integração só deve voltar mediante decisão explícita para uma tarefa concreta, preferencialmente numa worktree descartável própria. A instalação uv tool não é um registro MCP e não inicia Serena sozinha.
+
+Receita opt-in local, baseada na ajuda atual de `pi mcp add/remove` e no comando fixado já testado. Usa `--local` para **nunca** registrar globalmente. Não versionar os arquivos temporários; não executar esta receita onde já houver configuração/estado local a preservar.
+
+PowerShell, na raiz da worktree escolhida:
+
+```powershell
+if ((Test-Path .pi/mcp.json) -or (Test-Path .serena)) {
+  throw "Use uma worktree sem configuração MCP/estado Serena preexistentes."
+}
+$env:Path = "$env:USERPROFILE\.local\bin;$env:USERPROFILE\go\bin;$env:USERPROFILE\.local\share\go\bin;$env:Path"
+New-Item -ItemType Directory .serena | Out-Null
+@'
+project_name: crmf-manual
+language_backend: LSP
+agent_interface: tools
+language_servers: [go, typescript]
+ignore_all_files_in_gitignore: true
+ignored_paths: ["**/node_modules/**", "web/**/dist/**", "dist/**", "bin/**", ".tools/**", "experiments/**"]
+fixed_tools:
+  - find_symbol
+  - find_referencing_symbols
+  - get_symbols_overview
+  - replace_symbol_body
+  - insert_after_symbol
+  - insert_before_symbol
+  - rename_symbol
+'@ | Set-Content -Encoding utf8 .serena/project.yml
+
+pi mcp add serena-manual --local --exposure codemode -- uvx -p 3.13 `
+  --from git+https://github.com/oraios/serena@5e4f5cd173c7ff3eed37ee3f1de6c266b937c5dc `
+  serena start-mcp-server --context ide --project-from-cwd `
+  --language-backend LSP --agent-interface tools `
+  --enable-web-dashboard false --open-web-dashboard false --enable-gui-log-window false
+pi --approve
+```
+
+A instância é stdio, limitada à worktree pelo cwd, com sete ferramentas por símbolo e dashboard/browser desligados. O pin é o mesmo commit v2.1.0 dos ensaios; não depende de atualizar a instalação uv tool existente. Dentro dessa sessão, `/mcp` permite conferir a conexão. A inicialização LSP a frio pode ser lenta; não se recomenda para consultas pontuais.
+
+**Ao terminar, sair do Pi e remover o opt-in local**:
+
+```powershell
+pi mcp remove serena-manual --local
+# Só remover o arquivo se não houver outro servidor adicionado durante a tarefa.
+if (Test-Path .pi/mcp.json) {
+  $config = Get-Content -Raw .pi/mcp.json | ConvertFrom-Json
+  if (-not $config.mcpServers -or @($config.mcpServers.PSObject.Properties).Count -eq 0) {
+    Remove-Item -LiteralPath .pi/mcp.json
+  }
+}
+# Exclusivamente o estado criado por esta receita, não dados locais preexistentes.
+Remove-Item -LiteralPath .serena -Recurse -Force
+pi mcp list
+git status --short
+```
+
+Conferir ausência de `serena-manual` antes de abrir outra sessão. Não executar `pi mcp add` sem `--local`, não colocar Serena em `~/.pi/agent/mcp.json` e não incluir o opt-in em commit. Os comandos de ativação acima foram **documentados, não executados** no fechamento.

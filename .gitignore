@@ -19,10 +19,6 @@ web/playwright-report/
 *.zip
 __pycache__/
 
-# Serena project config is shared; caches, memories and local state are not.
-/.serena/*
-!/.serena/project.yml
-
 # Private ERP evidence and local design exports; keep off public remotes.
 /db/
 /backups/
