@@ -334,25 +334,23 @@ export function DeviceDetail({
             onExpired={onExpired}
           />
         )}
-        <div className="device-column">
+        <div className="device-column device-detail-sidebar">
           <NetworkCard title="Origem no ERP">
             <dl className="networks-values">
-              <div>
-                <dt>Filial</dt>
-                <dd>{device.source_store ?? "—"}</dd>
-              </div>
-              <div>
-                <dt>Tipo de banco</dt>
-                <dd>Não informado</dd>
-              </div>
-              <div>
-                <dt>Último acesso ao ERP</dt>
-                <dd>{dateTime(sync.data?.erp_last_read_at, store.timezone)}</dd>
-              </div>
-              <div>
-                <dt>Acesso</dt>
-                <dd>Somente leitura</dd>
-              </div>
+              {device.source_store != null && (
+                <div>
+                  <dt>Filial</dt>
+                  <dd>{device.source_store}</dd>
+                </div>
+              )}
+              {sync.data?.erp_last_read_at && (
+                <div>
+                  <dt>Último acesso ao ERP</dt>
+                  <dd>
+                    {dateTime(sync.data.erp_last_read_at, store.timezone)}
+                  </dd>
+                </div>
+              )}
             </dl>
           </NetworkCard>
           <NetworkCard title="Máquina">
@@ -389,10 +387,12 @@ export function DeviceDetail({
                   </small>
                 </p>
               ))}
-            <p>
-              A filial {device.source_store ?? "—"} pertence a esta loja. Trocas
-              de servidor mantêm a filial.
-            </p>
+            {device.source_store != null && (
+              <p>
+                A filial {device.source_store} pertence a esta loja. Trocas de
+                servidor mantêm a filial.
+              </p>
+            )}
           </NetworkCard>
         </div>
       </div>

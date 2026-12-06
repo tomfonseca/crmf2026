@@ -312,14 +312,21 @@
   width: 10px;
   height: 14px;
 }
-/* D2 092: keep the detail, heading actions and batches on one bounded column. */
+/* Page grid from 079; D2 changes the sync card, not the page width. */
 .device-detail {
   width: 100%;
-  max-width: 1100px;
   min-width: 0;
 }
 .device-detail .device-store-grid {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+.device-detail-sidebar {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1000px) {
+  .device-detail .device-store-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .device-detail > .plans-heading > .pairing-actions {
   display: flex;

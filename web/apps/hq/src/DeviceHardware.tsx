@@ -1,3 +1,4 @@
+import { Fragment, type ReactNode } from "react";
 import type { DeviceRegistration } from "./device-setup-client";
 
 const missing = "Não informado";
@@ -26,47 +27,60 @@ export function DeviceHardware({
 }) {
   const inventory = device.inventory;
   const spool = inventory?.volumes?.find((v) => v.unit === spoolVolume);
+  function fields(rows: [string, ReactNode][]) {
+    return rows
+      .filter(([, value]) => !compact || value !== missing)
+      .map(([label, value]) => (
+        <Fragment key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </Fragment>
+      ));
+  }
   return (
     <section
       className="device-hardware"
       aria-label="Informações do agente e servidor"
     >
       <dl>
-        <dt>Versão do agente</dt>
-        <dd>{device.agent_version ?? missing}</dd>
-        <dt>Último contato confirmado</dt>
-        <dd>
-          {device.last_contact_at
-            ? new Date(device.last_contact_at).toLocaleString("pt-BR", {
-                timeZone: timezone,
-              })
-            : missing}
-        </dd>
+        {fields([
+          ["Versão do agente", device.agent_version ?? missing],
+          [
+            "Último contato confirmado",
+            device.last_contact_at
+              ? new Date(device.last_contact_at).toLocaleString("pt-BR", {
+                  timeZone: timezone,
+                })
+              : missing,
+          ],
+        ])}
       </dl>
       {compact && inventory && (
         <dl>
-          <dt>Sistema</dt>
-          <dd>
-            {inventory.os
-              ? `${inventory.os.name} · ${inventory.os.version} · ${inventory.os.architecture}`
-              : missing}
-          </dd>
-          <dt>Memória</dt>
-          <dd>{capacity(inventory.memory_bytes)}</dd>
-          <dt>Processador</dt>
-          <dd>{inventory.processor?.model ?? missing}</dd>
+          {fields([
+            [
+              "Sistema",
+              inventory.os
+                ? `${inventory.os.name} · ${inventory.os.version} · ${inventory.os.architecture}`
+                : missing,
+            ],
+            ["Memória", capacity(inventory.memory_bytes)],
+            ["Processador", inventory.processor?.model ?? missing],
+          ])}
         </dl>
       )}
       <p className={compact ? "device-note" : undefined}>
         Contato e inventário são informações operacionais; não confirmam coleta
         nem processamento de vendas.
       </p>
-      <p>
-        Disco do spool:{" "}
-        {spool
-          ? `${spool.unit} · ${capacity(spool.free_bytes)} livres de ${capacity(spool.total_bytes)}`
-          : "Não informado"}
-      </p>
+      {(!compact || spool) && (
+        <p>
+          Disco do spool:{" "}
+          {spool
+            ? `${spool.unit} · ${capacity(spool.free_bytes)} livres de ${capacity(spool.total_bytes)}`
+            : missing}
+        </p>
+      )}
       {spool && spool.free_bytes / spool.total_bytes < 0.1 && (
         <p className="qg-banner warn" role="alert">
           {Math.floor((100 * spool.free_bytes) / spool.total_bytes)}% livre no
@@ -74,7 +88,7 @@ export function DeviceHardware({
         </p>
       )}
       {!inventory ? (
-        <p>Inventário do servidor ainda não informado.</p>
+        !compact && <p>Inventário do servidor ainda não informado.</p>
       ) : (
         <details open={expanded}>
           <summary>
@@ -83,31 +97,35 @@ export function DeviceHardware({
               : "Inventário do servidor"}
           </summary>
           <dl>
-            <dt>Sistema operacional</dt>
-            <dd>
-              {inventory.os
-                ? `${inventory.os.name} · ${inventory.os.version}`
-                : missing}
-            </dd>
-            <dt>Arquitetura do sistema</dt>
-            <dd>
-              {inventory.os
-                ? inventory.os.architecture === "amd64"
-                  ? "64 bits"
-                  : "32 bits"
-                : missing}
-            </dd>
-            <dt>Processador</dt>
-            <dd>{inventory.processor?.model ?? missing}</dd>
-            <dt>Núcleos físicos</dt>
-            <dd>{inventory.processor?.physical_cores ?? missing}</dd>
-            <dt>Processadores lógicos</dt>
-            <dd>{inventory.processor?.logical_processors ?? missing}</dd>
-            <dt>Memória RAM instalada</dt>
-            <dd>{capacity(inventory.memory_bytes)}</dd>
+            {fields([
+              [
+                "Sistema operacional",
+                inventory.os
+                  ? `${inventory.os.name} · ${inventory.os.version}`
+                  : missing,
+              ],
+              [
+                "Arquitetura do sistema",
+                inventory.os
+                  ? inventory.os.architecture === "amd64"
+                    ? "64 bits"
+                    : "32 bits"
+                  : missing,
+              ],
+              ["Processador", inventory.processor?.model ?? missing],
+              [
+                "Núcleos físicos",
+                inventory.processor?.physical_cores ?? missing,
+              ],
+              [
+                "Processadores lógicos",
+                inventory.processor?.logical_processors ?? missing,
+              ],
+              ["Memória RAM instalada", capacity(inventory.memory_bytes)],
+            ])}
           </dl>
           {inventory.volumes === null ? (
-            <p>Capacidade das unidades locais não informada.</p>
+            !compact && <p>Capacidade das unidades locais não informada.</p>
           ) : inventory.volumes.length === 0 ? (
             <p>Nenhuma unidade local montada informada.</p>
           ) : (

@@ -155,7 +155,10 @@ for (const width of [1440, 360])
     await expect(page.getByText(/Disco do spool: C:/)).toBeVisible();
     await expect(
       page.getByText("Somente leitura", { exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(0);
+    await expect(page.getByText("Tipo de banco", { exact: true })).toHaveCount(
+      0,
+    );
     await expect(
       page.getByRole("columnheader", { name: "Período", exact: true }),
     ).toBeVisible();

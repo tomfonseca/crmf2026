@@ -3,7 +3,7 @@ import { deviceOrigin, installDeviceFixture, storeId } from "./device-fixture";
 
 for (const width of [1440, 1920, 2560, 390])
   for (const theme of ["light", "dark"]) {
-    test(`H1 refusal preserves F10E layout ${width}px ${theme}`, async ({
+    test(`H1 refusal preserves F10F layout ${width}px ${theme}`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 1069 });
@@ -68,9 +68,19 @@ for (const width of [1440, 1920, 2560, 390])
       const heading = (await detail
         .locator(":scope > .plans-heading")
         .boundingBox())!;
-      expect(card.width).toBeLessThanOrEqual(1101);
+      const grid = (await detail.locator(".device-store-grid").boundingBox())!;
+      const sidebar = (await detail
+        .locator(".device-detail-sidebar")
+        .boundingBox())!;
       expect(Math.abs(heading.x - card.x)).toBeLessThanOrEqual(1);
-      expect(Math.abs(heading.width - card.width)).toBeLessThanOrEqual(1);
+      expect(Math.abs(heading.width - grid.width)).toBeLessThanOrEqual(1);
+      if (width >= 1440) {
+        expect(sidebar.x).toBeGreaterThanOrEqual(card.x + card.width);
+        expect(Math.abs(card.width / sidebar.width - 2)).toBeLessThan(0.01);
+      } else {
+        expect(sidebar.y).toBeGreaterThanOrEqual(card.y + card.height);
+        expect(Math.abs(sidebar.width - card.width)).toBeLessThanOrEqual(1);
+      }
       const track = detail.locator(".sync-track").last();
       const rect = (await track.boundingBox())!;
       expect(rect.width / card.width).toBeGreaterThanOrEqual(0.9);
