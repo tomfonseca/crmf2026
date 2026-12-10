@@ -70,5 +70,27 @@ após releitura; o resultado representa apenas os dados já entregues/processado
 A consulta de fatos é o recorte transitório deste endpoint para obter horas e
 cupons distintos, sem criar migrações ou novo agregado horário. Não implementa o
 read model horário agregado alvo da spec nem comprova sua meta de latência sob
-carga. Não há frontend, deploy, ativação de plano ou homologação financeira
-implícitos nesta implementação.
+carga. Não há ativação de plano ou homologação financeira implícitas.
+
+## Tela no Dash
+
+No workspace autenticado, abra **Hoje** no menu lateral ou acesse `/hoje`.
+A tela consome somente este endpoint, sem consultas aos relatórios históricos.
+Exibe quatro cartões, barras de hoje com linha D-7, tabela alternativa de valores
+horários e resumo por loja com data/fuso, recebimento e processamento.
+
+O filtro de loja é compartilhável por `/hoje?store=<uuid>` e respeita a navegação
+voltar/avançar. A consulta se repete a cada 60 segundos enquanto a página está
+ativa; sair da tela cancela a consulta. Também há atualização manual. Durante
+uma consulta ou após erro, valores anteriores não continuam sendo apresentados
+como atuais. Dados de negócio não são persistidos no armazenamento do navegador.
+
+Resposta `403 module_not_in_plan` mostra o estado bloqueado, sem alterar planos
+ou prometer ativação automática. No Essencial sem `realtime`, esse bloqueio é
+esperado. Indisponibilidade, ausência, sessão expirada e payload incompatível
+são estados distintos; nenhum usa dados de demonstração.
+
+A apresentação segue as referências locais D03/202 e 204, com adaptação dos
+textos ao contrato real: recebimento recente/atrasado não é saúde do agente nem
+completude; sem heartbeat, não há status offline ou sincronizando. A data de cada
+loja é fornecida pela API, não calculada pelo relógio do navegador.

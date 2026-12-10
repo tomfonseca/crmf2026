@@ -15,6 +15,10 @@ import {
 } from "./live-data";
 import { LivePerformance, LiveGoals } from "./LivePages";
 import { NetworkUsers } from "./NetworkUsers";
+import { TodayPage } from "./TodayPage";
+import type { TodayClient } from "./today-client";
+import { OverviewPage } from "./OverviewPage";
+import { canOverview, type OverviewClient } from "./overview-client";
 import { canReadUsers, type UsersClient } from "./users-client";
 import "@crmf/ui/styles.css";
 import "./dashboard.css";
@@ -23,6 +27,8 @@ import "./live.css";
 type Actions = { onAccount: () => void; onLogout: () => void; busy: boolean };
 type Props = {
   client: DashClient;
+  today?: TodayClient;
+  overview?: OverviewClient;
   users?: UsersClient;
   theme: "dark" | "light";
   toggleTheme: () => void;
@@ -30,6 +36,13 @@ type Props = {
   onExpired: () => void;
 };
 const pages = [
+  {
+    path: "/visao-geral",
+    label: "Visão geral",
+    menu: "Visão geral",
+    icon: "dashboard",
+  },
+  { path: "/hoje", label: "Hoje", menu: "Hoje", icon: "clock" },
   {
     path: "/meu-desempenho",
     label: "Meu desempenho",
@@ -49,8 +62,12 @@ const pages = [
     icon: "users",
   },
 ] as const;
-const allowedPath = (path: string) =>
-  path === "/minhas-metas" || path === "/usuarios" ? path : "/meu-desempenho";
+const allowedPath = (path: string, overview = false) =>
+  path === "/" && overview
+    ? "/visao-geral"
+    : ["/minhas-metas", "/usuarios", "/hoje", "/visao-geral"].includes(path)
+      ? path
+      : "/meu-desempenho";
 function firstRange() {
   const today = civilTodayUTC();
   return monthRange(Number(today.slice(0, 4)), Number(today.slice(5, 7)));
@@ -78,6 +95,8 @@ export function LiveDashboard(props: Props) {
 }
 function Workspace({
   client,
+  today,
+  overview,
   users,
   theme,
   toggleTheme,
@@ -86,18 +105,27 @@ function Workspace({
   cache,
 }: Props & { cache: QueryClient }) {
   const scope = useScope();
-  const [path, setPath] = useState(() => allowedPath(window.location.pathname));
+  const canSeeOverview = canOverview(scope);
+  const landing = canSeeOverview ? "/visao-geral" : "/meu-desempenho";
+  const [path, setPath] = useState(() =>
+    allowedPath(window.location.pathname, canSeeOverview),
+  );
   const isUsers = path === "/usuarios";
+  const isToday = path === "/hoje";
+  const isOverview = path === "/visao-geral";
+  const isReport = !isUsers && !isToday && !isOverview;
   const visiblePages = pages.filter(
-    (p) => p.path !== "/usuarios" || (!!users && canReadUsers(scope)),
+    (p) =>
+      (p.path !== "/usuarios" || (!!users && canReadUsers(scope))) &&
+      (p.path !== "/visao-geral" || canSeeOverview),
   );
   const pageTitle = pages.find((p) => p.path === path)!.label;
   useEffect(() => {
-    if (isUsers) {
+    if (!isReport) {
       void cache.cancelQueries({ queryKey: ["dash"] });
       void cache.cancelQueries({ queryKey: ["dash-year"] });
     }
-  }, [isUsers, cache]);
+  }, [isReport, cache]);
   const [range, setRange] = useState(firstRange),
     [store, setStore] = useState("");
   const [draft, setDraft] = useState(range),
@@ -133,7 +161,7 @@ function Workspace({
     ],
     queryFn: ({ signal }) =>
       client.read(scope, range.from, range.to, store || undefined, signal),
-    enabled: !concealed && !isUsers && validRange(range.from, range.to),
+    enabled: !concealed && isReport && validRange(range.from, range.to),
   });
   const annual = useQuery({
     queryKey: [
@@ -190,12 +218,12 @@ function Workspace({
   useEffect(() => setDraft(range), [range]);
   useEffect(() => {
     const pop = () => {
-      setPath(allowedPath(window.location.pathname));
+      setPath(allowedPath(window.location.pathname, canSeeOverview));
       setDrawer(false);
     };
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
-  }, []);
+  }, [canSeeOverview]);
   useEffect(() => {
     if (
       (query.error instanceof AuthFailure && query.error.status === 401) ||
@@ -260,7 +288,7 @@ function Workspace({
   }, [help]);
   function navigate(next: string) {
     if (next === "/meu-desempenho") setRange(monthRange(year, month));
-    setPath(allowedPath(next));
+    setPath(allowedPath(next, canSeeOverview));
     window.history.pushState(null, "", next);
     window.dispatchEvent(new PopStateEvent("popstate"));
     setDrawer(false);
@@ -336,10 +364,10 @@ function Workspace({
       >
         <a
           className="brand"
-          href="/meu-desempenho"
+          href={landing}
           onClick={(e) => {
             e.preventDefault();
-            navigate("/meu-desempenho");
+            navigate(landing);
           }}
           aria-label="CRM Farma — início"
         >
@@ -358,7 +386,7 @@ function Workspace({
         </button>
         <nav className="main-nav" aria-label="Menu principal">
           <span className="sidebar-label nav-caption">
-            {canReadUsers(scope) ? "Análises" : "Meu espaço"}
+            {canSeeOverview ? "Análises" : "Meu espaço"}
           </span>
           {visiblePages.map((p) => (
             <div key={p.path}>
@@ -464,7 +492,7 @@ function Workspace({
               <Icon name={theme === "dark" ? "sun" : "moon"} />
             </button>
             <Notifications />
-            {!isUsers && (
+            {isReport && (
               <label className="live-store">
                 <span className="live-store-icon">
                   <Icon name="store" />
@@ -529,12 +557,12 @@ function Workspace({
             <nav className="breadcrumb" aria-label="Trilha">
               {isUsers
                 ? "Administração"
-                : canReadUsers(scope)
+                : canSeeOverview
                   ? "Análises"
                   : "Meu espaço"}
             </nav>
             <h1 id="page-title">
-              {data?.metric_basis === "store" && !isUsers
+              {data?.metric_basis === "store" && isReport
                 ? path === "/meu-desempenho"
                   ? "Desempenho da loja"
                   : pageTitle
@@ -542,7 +570,7 @@ function Workspace({
             </h1>
           </div>
           <div className="page-actions">
-            {isUsers ? null : path === "/meu-desempenho" ? (
+            {!isReport ? null : path === "/meu-desempenho" ? (
               <div className="filters-row">
                 <label className="sr-only" htmlFor="live-month">
                   Mês
@@ -648,7 +676,7 @@ function Workspace({
                 </button>
               </form>
             )}
-            {!isUsers && (
+            {isReport && (
               <button
                 className="button button--primary"
                 disabled={busy}
@@ -666,12 +694,20 @@ function Workspace({
           aria-labelledby="page-title"
           tabIndex={-1}
         >
-          {!isUsers && filterError && (
+          {isReport && filterError && (
             <div className="alert alert--error" role="alert">
               {filterError}
             </div>
           )}
-          {isUsers ? (
+          {isOverview ? (
+            <OverviewPage
+              client={overview}
+              theme={theme}
+              onExpired={onExpired}
+            />
+          ) : isToday ? (
+            <TodayPage client={today} theme={theme} onExpired={onExpired} />
+          ) : isUsers ? (
             <NetworkUsers client={users} onExpired={onExpired} />
           ) : query.isError ? (
             <div className="alert alert--error" role="alert">

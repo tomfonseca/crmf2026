@@ -33,6 +33,7 @@ type AuthOptions struct {
 	FirstAdmins *auth.FirstAdmins
 	Dashboard   DashboardBackend
 	DashToday   DashTodayBackend
+	Overview    OverviewBackend
 	Invitations InvitationBackend
 	Recovery    RecoveryRequestBackend
 	Backend     AuthBackend
@@ -131,7 +132,7 @@ func authRoute(path string) (auth.Realm, string, bool) {
 		return auth.Platform, "PUT, DELETE", true
 	}
 	switch path {
-	case "/v1/dash/report", "/v1/dash/today":
+	case "/v1/dash/report", "/v1/dash/today", "/v1/dash/overview":
 		return auth.Tenant, "GET", true
 	case "/v1/users":
 		return auth.Tenant, "GET, POST", true

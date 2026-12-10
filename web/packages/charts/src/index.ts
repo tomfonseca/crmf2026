@@ -1,1 +1,7 @@
-export { LineChart, BarChart, Donut } from "./charts";
+export {
+  LineChart,
+  BarChart,
+  Donut,
+  HourlySalesChart,
+  DailySalesChart,
+} from "./charts";
