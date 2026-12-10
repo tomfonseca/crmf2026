@@ -196,6 +196,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 			}
 		}
 		var dashboard httpapi.DashboardBackend
+		var dashToday httpapi.DashTodayBackend
 		if projection := cfg.DashCredentialsFile; projection != "" {
 			reader, readErr := tenancy.NewProjectedCredentials(projection)
 			if readErr != nil {
@@ -210,6 +211,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 			defer manager.Close()
 			stores = stores.WithStoreReads(manager)
 			dashboard = app.NewDashboard(control, manager)
+			dashToday = app.NewDashToday(control, manager)
 		}
 		cancel()
 		firstAdmins, err := auth.NewFirstAdmins(engine, app.FirstAdminUserQuota)
@@ -220,7 +222,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		if recovery != nil {
 			probes = append(probes, recovery.Ping)
 		}
-		router, err = httpapi.NewAuthenticated(probes, logger, httpapi.AuthOptions{Backend: engine, FirstAdmins: firstAdmins, Dashboard: dashboard, Invitations: invitations, Recovery: recovery, Plans: catalog, Networks: networks, Stores: stores, Companies: app.NewCompanyLookup(), TenantOrigin: cfg.Auth.TenantOrigin, PlatformOrigin: cfg.Auth.PlatformOrigin, Development: cfg.Auth.Development, TrustedProxies: cfg.Auth.TrustedProxies})
+		router, err = httpapi.NewAuthenticated(probes, logger, httpapi.AuthOptions{Backend: engine, FirstAdmins: firstAdmins, Dashboard: dashboard, DashToday: dashToday, Invitations: invitations, Recovery: recovery, Plans: catalog, Networks: networks, Stores: stores, Companies: app.NewCompanyLookup(), TenantOrigin: cfg.Auth.TenantOrigin, PlatformOrigin: cfg.Auth.PlatformOrigin, Development: cfg.Auth.Development, TrustedProxies: cfg.Auth.TrustedProxies})
 		if err != nil {
 			return errors.New("initialize authentication routes")
 		}
