@@ -110,6 +110,7 @@ func assertDashboardToday(t *testing.T, ctx context.Context, admin *pgx.Conn, co
 		run(pa, "INSERT INTO store_dataset_status(store_id,dataset,status,validation_status,last_received_at,last_processed_at)VALUES($1,'sales','processed','unvalidated',$2,$2)", s, received)
 		run(pa, "INSERT INTO agg_store_day(store_id,business_date,gross_amount,discount_amount,net_amount,quantity,coupons,data_as_of)VALUES($1,'2026-12-09',1,0,1,1,1,$2)", s, asOf)
 	}
+	run(pa, "INSERT INTO store_day_coverage(store_id,business_date,coverage_from,coverage_until,status,source_row_count,source_batch_id)VALUES($1,'2026-12-09',$2,$3,'complete',3,$4)", sp, at("2026-12-09T03:00:00Z"), asOf, uuid.New())
 	run(pa, "INSERT INTO store_day_coverage(store_id,business_date,coverage_from,coverage_until,status,source_row_count,source_batch_id)VALUES($1,'2026-12-02',$2,$3,'complete',3,$4)", sp, at("2026-12-02T03:00:00Z"), at("2026-12-03T03:00:00Z"), uuid.New())
 	run(pa, "INSERT INTO store_day_coverage(store_id,business_date,coverage_from,coverage_until,status,source_row_count,source_batch_id)VALUES($1,'2026-12-02',$2,$3,'partial',1,$4)", am, at("2026-12-02T04:00:00Z"), at("2026-12-02T20:00:00Z"), uuid.New())
 	// Another tenant's schema must never be visible.
@@ -198,9 +199,25 @@ func assertDashboardToday(t *testing.T, ctx context.Context, admin *pgx.Conn, co
 		t.Fatal("network hour 08")
 	}
 
+	for _, hour := range nw.Hours {
+		if hour.PreviousNet != nil {
+			t.Fatal("partial network must not expose a comparison series")
+		}
+	}
+	// Recent processing alone is not proof that an empty hour had no sales.
+	run(pa, "UPDATE store_day_coverage SET status='partial' WHERE store_id=$1 AND business_date='2026-12-09'", sp)
+	r, err = late.Read(onlySP, sp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h(r.Stores[0], 9).Net != nil || r.Stores[0].KPIs.Net == nil {
+		t.Fatal("partial coverage invented zero or discarded delivered sales")
+	}
+
 	// Midday 12:30 local: later rows are excluded, and the delivered data only
 	// reaches 10:40 local, so hours past that are unknown (null), not zero.
 	run(pa, "UPDATE agg_store_day SET data_as_of=$2 WHERE store_id=$1 AND business_date='2026-12-09'", sp, at("2026-12-09T13:40:00Z"))
+	run(pa, "UPDATE store_day_coverage SET status='complete',coverage_until=$2 WHERE store_id=$1 AND business_date='2026-12-09'", sp, at("2026-12-09T13:40:00Z"))
 	r, err = svc.WithClock(clock("2026-12-09T15:30:00Z")).Read(onlySP, sp)
 	if err != nil {
 		t.Fatal(err)

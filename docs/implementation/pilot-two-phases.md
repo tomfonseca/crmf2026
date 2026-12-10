@@ -383,4 +383,4 @@ Operador solicitou execução contínua, sem issues por incremento: registrar im
 
 </details>
 
-10/12/2026: trabalho extra aprovado pelo usuário, "Só consulta e API, sem agente": [`GET /v1/dash/today`](../data/dash-hoje.md).
+10/12/2026: trabalho extra aprovado pelo usuário, "Só consulta e API, sem agente": [`GET /v1/dash/today`](dash-today.md).

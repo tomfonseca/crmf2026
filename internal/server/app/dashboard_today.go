@@ -15,7 +15,7 @@ import (
 
 // Dash "Hoje" (D03). Read-only view over data already in the tenant database.
 //
-// Honest limits of this read model (see docs/data/dash-hoje.md):
+// Honest limits of this read model (see docs/implementation/dash-today.md):
 //   - It is NOT real time. The numbers are what the agent has delivered so far;
 //     DashTodayFreshness.DataAsOf/LastReceivedAt say how far that is.
 //   - movment.data_hora may be the item time or the receipt-closing time and a
@@ -124,6 +124,9 @@ type DashTodayRaw struct {
 	PreviousCoverage  string // none|partial|complete
 	AggDataAsOf       *time.Time
 	LastReceivedAt    *time.Time
+	// Only an explicit complete coverage interval can prove an empty hour.
+	TodayCoverageFrom  *time.Time
+	TodayCoverageUntil *time.Time
 }
 
 // DashTodayReader is the narrow database port, replaceable in tests.
@@ -210,8 +213,10 @@ func (PgxDashTodayReader) ReadToday(ctx context.Context, tx pgx.Tx, store uuid.U
 	if err = tx.QueryRow(ctx, `SELECT
  (SELECT status FROM store_day_coverage WHERE store_id=$1 AND business_date=$2::date),
  (SELECT data_as_of FROM agg_store_day WHERE store_id=$1 AND business_date=$3::date),
- (SELECT last_received_at FROM store_dataset_status WHERE store_id=$1 AND dataset='sales')`,
-		store, w.Previous, w.Today).Scan(&cov, &raw.AggDataAsOf, &raw.LastReceivedAt); err != nil {
+ (SELECT last_received_at FROM store_dataset_status WHERE store_id=$1 AND dataset='sales'),
+ (SELECT coverage_from FROM store_day_coverage WHERE store_id=$1 AND business_date=$3::date AND status='complete'),
+ (SELECT coverage_until FROM store_day_coverage WHERE store_id=$1 AND business_date=$3::date AND status='complete')`,
+		store, w.Previous, w.Today).Scan(&cov, &raw.AggDataAsOf, &raw.LastReceivedAt, &raw.TodayCoverageFrom, &raw.TodayCoverageUntil); err != nil {
 		return raw, err
 	}
 	raw.PreviousCoverage = "none"
@@ -354,7 +359,8 @@ func BuildDashTodayStore(id uuid.UUID, name string, w DashTodayWindow, history s
 		k.CouponsChange = pctChange(k.Coupons, k.PreviousCoupons)
 		k.TicketChange = pctChange(k.Ticket, k.PreviousTicket)
 	}
-	// Hours. Today's empty past hour is zero only if delivered data covers it.
+	// Hours. Processing timestamps are not extraction watermarks. Only an
+	// explicit complete interval can prove that an empty past hour is zero.
 	local := w.AsOf.In(w.TodayStart.Location())
 	cur := local.Hour()
 	s.Hours = make([]DashTodayHour, 0, DashTodayLastHour-DashTodayFirstHour+1)
@@ -363,7 +369,7 @@ func BuildDashTodayStore(id uuid.UUID, name string, w DashTodayWindow, history s
 		if h <= cur {
 			if v, ok := raw.HourlyNet[h]; ok {
 				row.Net = &v
-			} else if raw.AggDataAsOf != nil && !w.TodayStart.Add(time.Duration(h+1)*time.Hour).After(*raw.AggDataAsOf) && h < cur {
+			} else if h < cur && dashTodayHourCovered(w, raw, h) {
 				z := "0.0000"
 				row.Net = &z
 			}
@@ -390,6 +396,17 @@ func BuildDashTodayStore(id uuid.UUID, name string, w DashTodayWindow, history s
 	s.OutsideWindowNet = decimal(outside)
 	s.Freshness = dashTodayFreshness(w.AsOf, raw)
 	return s
+}
+
+func dashTodayHourCovered(w DashTodayWindow, raw DashTodayRaw, hour int) bool {
+	if raw.TodayCoverageFrom == nil || raw.TodayCoverageUntil == nil {
+		return false
+	}
+	local := w.AsOf.In(w.TodayStart.Location())
+	y, m, d := local.Date()
+	start := time.Date(y, m, d, hour, 0, 0, 0, local.Location())
+	end := time.Date(y, m, d, hour+1, 0, 0, 0, local.Location())
+	return !start.Before(*raw.TodayCoverageFrom) && !end.After(*raw.TodayCoverageUntil)
 }
 
 func dashTodayFreshness(now time.Time, raw DashTodayRaw) DashTodayFreshness {
@@ -466,7 +483,10 @@ func BuildDashTodayNetwork(stores []DashTodayStore) *DashTodayNetwork {
 	}
 	for h := DashTodayFirstHour; h <= DashTodayLastHour; h++ {
 		hr := hours[h]
-		hr.Net, hr.PreviousNet = decimal(sums[h][0]), decimal(sums[h][1])
+		hr.Net = decimal(sums[h][0])
+		if allCompare {
+			hr.PreviousNet = decimal(sums[h][1])
+		}
 		n.Hours = append(n.Hours, *hr)
 	}
 	if haveNet {

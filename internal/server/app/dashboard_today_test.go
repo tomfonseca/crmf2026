@@ -36,7 +36,7 @@ func TestDashTodayWindowUsesStoreZoneAcrossMidnight(t *testing.T) {
 	}
 	// One hour later the local day has turned.
 	w = newDashTodayWindow(time.Date(2026, 12, 10, 3, 30, 0, 0, time.UTC), loc, "America/Sao_Paulo")
-	if w.Today != "2026-12-10" || w.Previous != "2026-12-03" || w.PreviousCut.Hour() != 0 && !w.PreviousCut.Equal(time.Date(2026, 12, 3, 3, 30, 0, 0, time.UTC)) {
+	if w.Today != "2026-12-10" || w.Previous != "2026-12-03" || !w.PreviousCut.Equal(time.Date(2026, 12, 3, 3, 30, 0, 0, time.UTC)) {
 		t.Fatal("day did not turn in store zone", w.Today)
 	}
 	// UTC would still be the same day as the server; the store must not follow it.
@@ -73,6 +73,7 @@ func TestBuildDashTodayStoreNominal(t *testing.T) {
 		Net:               sp("127.0000"), Coupons: sp("4"),
 		PreviousNet: sp("100.0000"), PreviousCoupons: sp("5"),
 		LastSaleAt: &last, PreviousCoverage: "complete", AggDataAsOf: &asOf, LastReceivedAt: &asOf,
+		TodayCoverageFrom: &w.TodayStart, TodayCoverageUntil: &asOf,
 	})
 	k := s.KPIs
 	if *k.Ticket != "31.7500" || *k.PreviousTicket != "20.0000" {
@@ -170,7 +171,7 @@ func TestBuildDashTodayStoreZeroCouponsAndCompleteEmptyPrevious(t *testing.T) {
 func TestBuildDashTodayPastHourWithoutDeliveredDataIsNull(t *testing.T) {
 	w := todayWindow(t, 12, 0)
 	stale := w.TodayStart.Add(9*time.Hour + 10*time.Minute) // delivered up to 09:10 local
-	s := BuildDashTodayStore(uuid.New(), "x", w, "2026-06-01", DashTodayRaw{HourlyNet: map[int]string{8: "1.0000"}, Net: sp("1.0000"), Coupons: sp("1"), PreviousCoverage: "none", AggDataAsOf: &stale, LastReceivedAt: &stale})
+	s := BuildDashTodayStore(uuid.New(), "x", w, "2026-06-01", DashTodayRaw{HourlyNet: map[int]string{8: "1.0000"}, Net: sp("1.0000"), Coupons: sp("1"), PreviousCoverage: "none", AggDataAsOf: &stale, LastReceivedAt: &stale, TodayCoverageFrom: &w.TodayStart, TodayCoverageUntil: &stale})
 	if h := hourOf(t, s, 8); h.Net == nil || *h.Net != "1.0000" {
 		t.Fatal(h)
 	}
@@ -182,6 +183,28 @@ func TestBuildDashTodayPastHourWithoutDeliveredDataIsNull(t *testing.T) {
 	}
 	if s.Freshness.State != FreshnessStale || *s.Freshness.AgeSeconds <= int64(DashTodayStaleAfter.Seconds()) {
 		t.Fatal("stale freshness", s.Freshness)
+	}
+}
+
+func TestDashTodayProcessingTimeDoesNotProveEmptyHours(t *testing.T) {
+	w := todayWindow(t, 12, 0)
+	processed := w.AsOf
+	raw := DashTodayRaw{AggDataAsOf: &processed, LastReceivedAt: &processed}
+	for _, from := range []*time.Time{nil, &w.TodayStart} {
+		raw.TodayCoverageFrom = from // an incomplete interval is not evidence either
+		s := BuildDashTodayStore(uuid.New(), "x", w, "2026-06-01", raw)
+		for _, h := range s.Hours {
+			if h.Net != nil {
+				t.Fatal("processing time invented zero for hour", h.Hour)
+			}
+		}
+	}
+	// An interval starting in the middle of an hour does not cover that hour.
+	from := w.TodayStart.Add(8*time.Hour + 30*time.Minute)
+	raw.TodayCoverageFrom, raw.TodayCoverageUntil = &from, &processed
+	s := BuildDashTodayStore(uuid.New(), "x", w, "2026-06-01", raw)
+	if hourOf(t, s, 8).Net != nil || hourOf(t, s, 9).Net == nil {
+		t.Fatal("empty hours must be fully contained in coverage")
 	}
 }
 
@@ -237,6 +260,11 @@ func TestBuildDashTodayNetwork(t *testing.T) {
 	n = BuildDashTodayNetwork([]DashTodayStore{a, b, c})
 	if *n.KPIs.Net != "150.0000" || n.StoresWithData != 2 || n.StoresTotal != 3 || n.KPIs.NetChange != nil || n.KPIs.PreviousNet != nil {
 		t.Fatal("partial network must not compare", n.KPIs)
+	}
+	for _, h := range n.Hours {
+		if h.PreviousNet != nil {
+			t.Fatal("partial network compared unlike store sets", h.Hour)
+		}
 	}
 	// Nobody has data: everything is null, not zero.
 	n = BuildDashTodayNetwork([]DashTodayStore{c})
