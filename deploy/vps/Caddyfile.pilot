@@ -63,7 +63,7 @@
 		file_server
 	}
 	# The real build has no DEV demo; business reads still require API auth.
-	@dashboard path /meu-desempenho /minhas-metas /usuarios
+	@dashboard path /meu-desempenho /minhas-metas /usuarios /visao-geral /hoje
 	handle @dashboard {
 		try_files {path} /index.html
 		file_server

@@ -47,6 +47,21 @@ Se o CI falhar, a VPS permanece na release anterior, e é preciso corrigir o err
   inversa. Nunca executa `down`, remove volumes ou reverte dados.
 - Pode haver uma breve indisponibilidade ao recriar containers; não é blue/green.
 
+## Permalinks autenticados do Dash
+
+A lista explícita `@dashboard` do edge deve incluir `/visao-geral` e `/hoje`,
+além de `/meu-desempenho`, `/minhas-metas` e `/usuarios`. Ela serve somente o
+shell da SPA; as APIs continuam exigindo sessão e grants. Validar acesso direto
+**e recarregamento** dessas páginas, não apenas navegação pelo menu.
+
+O CD preserva o Caddy instalado: alterar `Caddyfile.pilot` no Git não promove
+novas rotas. Na operação autorizada, acrescentar somente os caminhos faltantes
+à configuração vigente, preservando as rotas de dispositivos/instalador e todas
+as demais regras. Não substituir o arquivo instalado pelo template inteiro.
+Validar a configuração, registrar imagens de rollback e o override ativo sob o
+lock do CD, e conferir HTTPS, autenticação e preservação de assets/processos.
+Depois disso, novas releases herdam a base corrigida pela exportação normal.
+
 ## Habilitação única — acesso autorizado à VPS necessário
 
 O código não adivinha nomes/arquivos da instalação real. Obtenha o inventário
