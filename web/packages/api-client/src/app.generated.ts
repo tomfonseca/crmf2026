@@ -58,6 +58,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/dash/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read-only monthly overview for network administrators and store managers. Authorized stores only; foreign stores return 404. Requires core, not realtime. Missing data and unsupported metrics are null. Comparisons require complete matching periods. All decimals and coupon counts are strings. */
+        get: operations["getDashOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dash/today": {
         parameters: {
             query?: never;
@@ -1001,6 +1018,64 @@ export interface components {
             projection_status: "unvalidated";
             stores: components["schemas"]["DashStore"][];
         };
+        OverviewMetrics: {
+            net_sales: string | null;
+            coupons: string | null;
+            ticket: string | null;
+            items_per_coupon: string | null;
+        };
+        OverviewTotals: components["schemas"]["OverviewMetrics"] & {
+            prev: components["schemas"]["OverviewMetrics"] | null;
+        };
+        OverviewDay: {
+            day: string;
+            net_sales: string | null;
+            prev_net_sales: string | null;
+            /** @enum {string} */
+            coverage: "none" | "partial" | "complete";
+            stores_with_data: number;
+        };
+        OverviewStore: components["schemas"]["OverviewTotals"] & {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            locality: string | null;
+            timezone: string;
+            today: string;
+            from: string;
+            to: string;
+            changes: components["schemas"]["OverviewMetrics"] | null;
+            /** @enum {string} */
+            sync_state: "ok" | "late" | "no_contact" | "inspection" | "initial" | "pending" | "none";
+            /** @enum {string} */
+            coverage: "none" | "partial" | "complete";
+            margin: null;
+        };
+        DashOverview: {
+            from: string;
+            to: string;
+            history_from: string;
+            as_of: string;
+            /** @description Oldest per-store latest processing timestamp among displayed sales; not extraction coverage */
+            data_through: string | null;
+            stores_total: number;
+            stores_ok: number;
+            stores_with_data: number;
+            /** @enum {string} */
+            coverage: "none" | "partial" | "complete";
+            totals: components["schemas"]["OverviewTotals"];
+            changes: components["schemas"]["OverviewMetrics"] | null;
+            daily: components["schemas"]["OverviewDay"][];
+            store_options: components["schemas"]["DashStoreOption"][];
+            stores: components["schemas"]["OverviewStore"][];
+            complete_days: number;
+            best_day: components["schemas"]["OverviewDay"] | null;
+            average_day: string | null;
+            categories: null;
+            margin: null;
+            cmv: null;
+            actions: null;
+        };
         DashTodayKPIs: {
             net: string | null;
             coupons: string | null;
@@ -1788,6 +1863,40 @@ export interface operations {
                 };
             };
             /** @description Rejected or unavailable, never a synthetic success */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getDashOverview: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                /** @description Optional comma-separated canonical store UUIDs */
+                stores?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized monthly overview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashOverview"];
+                };
+            };
+            /** @description Rejected or unavailable */
             default: {
                 headers: {
                     [name: string]: unknown;

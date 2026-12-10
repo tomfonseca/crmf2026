@@ -22,6 +22,18 @@ func ReadStorePeriod(ctx context.Context, pool *pgxpool.Pool, store uuid.UUID, f
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	days, err := readStorePeriodTx(ctx, tx, store, from, to)
+	if err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return days, nil
+}
+
+// The caller supplies a read-only snapshot and an authorized, clamped range.
+func readStorePeriodTx(ctx context.Context, tx pgx.Tx, store uuid.UUID, from, to string) ([]DashDay, error) {
 	rows, err := tx.Query(ctx, `SELECT d::date::text,
  CASE WHEN c.status='complete' THEN 'complete' WHEN a.store_id IS NOT NULL THEN 'partial' ELSE 'none' END,
  COALESCE(to_char(c.coverage_from AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),''), COALESCE(to_char(c.coverage_until AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),''),
@@ -48,9 +60,6 @@ func ReadStorePeriod(ctx context.Context, pool *pgxpool.Pool, store uuid.UUID, f
 	err = rows.Err()
 	rows.Close()
 	if err != nil {
-		return nil, err
-	}
-	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	return days, nil

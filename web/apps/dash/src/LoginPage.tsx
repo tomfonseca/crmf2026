@@ -6,6 +6,8 @@ import {
   useScope,
 } from "@crmf/auth";
 import { createDashClient } from "./live-client";
+import { createTodayClient } from "./today-client";
+import { createOverviewClient } from "./overview-client";
 import { createUsersClient } from "./users-client";
 import { LiveDashboard } from "./LiveDashboard";
 import loginCover from "./assets/login-cover.webp";
@@ -16,6 +18,8 @@ function configuredClients() {
     return {
       auth: createAuthClient(base, "tenant", import.meta.env.DEV),
       dash: createDashClient(base, import.meta.env.DEV),
+      today: createTodayClient(base, import.meta.env.DEV),
+      overview: createOverviewClient(base, import.meta.env.DEV),
       users: createUsersClient(base, import.meta.env.DEV),
     };
   } catch {
@@ -48,6 +52,8 @@ export function LoginPage() {
       renderWorkspace={(actions) => (
         <Workspace
           client={clients.dash}
+          today={clients.today}
+          overview={clients.overview}
           users={clients.users}
           actions={actions}
           theme={theme}

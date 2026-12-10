@@ -168,6 +168,125 @@ export function BarChart({
     />
   );
 }
+type ComparisonHour = {
+  hour: number;
+  net: string | null;
+  previous_net: string | null;
+  in_progress: boolean;
+};
+export function HourlySalesChart({
+  hours,
+  theme,
+}: {
+  hours: ComparisonHour[];
+  theme: Props["theme"];
+}) {
+  return (
+    <SalesComparisonChart
+      hours={hours}
+      theme={theme}
+      label="Venda por hora: hoje e D-7. Valores exatos na tabela alternativa."
+      labels={hours.map((h) => `${h.hour}h${h.in_progress ? "*" : ""}`)}
+      names={["Hoje", "D-7"]}
+    />
+  );
+}
+export function DailySalesChart({
+  days,
+  theme,
+}: {
+  days: {
+    day: string;
+    net_sales: string | null;
+    prev_net_sales: string | null;
+  }[];
+  theme: Props["theme"];
+}) {
+  return (
+    <SalesComparisonChart
+      theme={theme}
+      label="Venda líquida por dia e mês anterior. Valores exatos na tabela alternativa."
+      names={["Mês selecionado", "Mês anterior"]}
+      labels={days.map((d) => d.day.slice(8))}
+      hours={days.map((d, i) => ({
+        hour: i,
+        net: d.net_sales,
+        previous_net: d.prev_net_sales,
+        in_progress: false,
+      }))}
+    />
+  );
+}
+function SalesComparisonChart({
+  hours,
+  theme,
+  label,
+  labels,
+  names,
+}: {
+  hours: ComparisonHour[];
+  theme: Props["theme"];
+  label: string;
+  labels: string[];
+  names: [string, string];
+}) {
+  return (
+    <Chart
+      label={label}
+      option={{
+        ...base(theme),
+        grid: { top: 50, right: 20, bottom: 30, left: 70 },
+        legend: {
+          data: names,
+          top: 0,
+          left: 0,
+          textStyle: { color: theme === "dark" ? "#a3a3a3" : "#737373" },
+        },
+        tooltip: {
+          trigger: "axis",
+          valueFormatter: (v) =>
+            typeof v === "number" ? format(v, true) : "Indisponível",
+        },
+        xAxis: {
+          type: "category",
+          data: labels,
+          axisLabel: { color: theme === "dark" ? "#a3a3a3" : "#737373" },
+        },
+        yAxis: {
+          type: "value",
+          axisLabel: {
+            color: theme === "dark" ? "#a3a3a3" : "#737373",
+            formatter: (v: number) => format(v, true),
+          },
+          splitLine: {
+            lineStyle: { color: theme === "dark" ? "#333333" : "#f0f0f0" },
+          },
+        },
+        series: [
+          {
+            name: names[0],
+            type: "bar",
+            barMaxWidth: 38,
+            itemStyle: { color: "#066fd1", borderRadius: [2, 2, 0, 0] },
+            data: hours.map((h) => (h.net === null ? null : Number(h.net))),
+          },
+          {
+            name: names[1],
+            type: "line",
+            connectNulls: false,
+            symbol: "none",
+            lineStyle: { type: "dashed", color: "#737373" },
+            itemStyle: { color: "#737373" },
+            data: hours.map((h) =>
+              h.previous_net === null ? null : Number(h.previous_net),
+            ),
+          },
+        ],
+      }}
+    />
+  );
+}
+
 export function Donut({
   data,
   label,

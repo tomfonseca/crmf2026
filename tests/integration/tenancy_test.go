@@ -225,6 +225,9 @@ func TestTenantProvisioningAndDatabaseIsolation(t *testing.T) {
 	t.Run("dashboard_service", func(t *testing.T) {
 		assertDashboardService(t, ctx, admin, core, pa, pb, sessions, manager, a.ID, b.ID, plan, principal(uuid.Nil, true))
 	})
+	t.Run("dashboard_overview", func(t *testing.T) {
+		assertOverviewService(t, ctx, admin, core, pa, sessions, manager, a.ID, b.ID, plan)
+	})
 	t.Run("dashboard_today", func(t *testing.T) {
 		assertDashboardToday(t, ctx, admin, core, pa, pb, sessions, manager, a.ID, b.ID, plan)
 	})

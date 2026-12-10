@@ -84,6 +84,26 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /v1/dash/overview:
+    get:
+      operationId: getDashOverview
+      security: [{TenantSession: []}]
+      description: Read-only monthly overview for network administrators and store managers. Authorized stores only; foreign stores return 404. Requires core, not realtime. Missing data and unsupported metrics are null. Comparisons require complete matching periods. All decimals and coupon counts are strings.
+      parameters:
+        - {in: query, name: from, required: true, schema: {type: string}}
+        - {in: query, name: to, required: true, schema: {type: string}}
+        - {in: query, name: stores, schema: {type: string}, description: Optional comma-separated canonical store UUIDs, no duplicates}
+      responses:
+        '200':
+          description: Authorized monthly overview
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DashOverview'}
+        default:
+          description: Rejected or unavailable
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /v1/dash/today:
     get:
       operationId: getDashToday
@@ -1326,6 +1346,84 @@ components:
         to: {type: string}
         projection_status: {type: string, enum: [unvalidated]}
         stores: {type: array, items: {$ref: '#/components/schemas/DashStore'}}
+    OverviewMetrics:
+      type: object
+      required: [net_sales, coupons, ticket, items_per_coupon]
+      properties:
+        net_sales: {type: [string, 'null']}
+        coupons: {type: [string, 'null']}
+        ticket: {type: [string, 'null']}
+        items_per_coupon: {type: [string, 'null']}
+    OverviewTotals:
+      allOf:
+        - {$ref: '#/components/schemas/OverviewMetrics'}
+        - type: object
+          required: [prev]
+          properties:
+            prev:
+              anyOf:
+                - {$ref: '#/components/schemas/OverviewMetrics'}
+                - {type: 'null'}
+    OverviewDay:
+      type: object
+      required: [day, net_sales, prev_net_sales, coverage, stores_with_data]
+      properties:
+        day: {type: string}
+        net_sales: {type: [string, 'null']}
+        prev_net_sales: {type: [string, 'null']}
+        coverage: {type: string, enum: [none, partial, complete]}
+        stores_with_data: {type: integer}
+    OverviewStore:
+      allOf:
+        - {$ref: '#/components/schemas/OverviewTotals'}
+        - type: object
+          required: [id, name, locality, timezone, today, from, to, changes, sync_state, coverage, margin]
+          properties:
+            id: {type: string, format: uuid}
+            name: {type: string}
+            locality: {type: [string, 'null']}
+            timezone: {type: string}
+            today: {type: string}
+            from: {type: string}
+            to: {type: string}
+            changes:
+              anyOf:
+                - {$ref: '#/components/schemas/OverviewMetrics'}
+                - {type: 'null'}
+            sync_state: {type: string, enum: [ok, late, no_contact, inspection, initial, pending, none]}
+            coverage: {type: string, enum: [none, partial, complete]}
+            margin: {type: 'null'}
+    DashOverview:
+      type: object
+      required: [from, to, history_from, as_of, data_through, stores_total, stores_ok, stores_with_data, coverage, totals, changes, daily, store_options, stores, complete_days, best_day, average_day, categories, margin, cmv, actions]
+      properties:
+        from: {type: string}
+        to: {type: string}
+        history_from: {type: string}
+        as_of: {type: string}
+        data_through: {type: [string, 'null'], description: Oldest per-store latest processing timestamp among displayed sales; not extraction coverage}
+        stores_total: {type: integer}
+        stores_ok: {type: integer}
+        stores_with_data: {type: integer}
+        coverage: {type: string, enum: [none, partial, complete]}
+        totals: {$ref: '#/components/schemas/OverviewTotals'}
+        changes:
+          anyOf:
+            - {$ref: '#/components/schemas/OverviewMetrics'}
+            - {type: 'null'}
+        daily: {type: array, items: {$ref: '#/components/schemas/OverviewDay'}}
+        store_options: {type: array, items: {$ref: '#/components/schemas/DashStoreOption'}}
+        stores: {type: array, items: {$ref: '#/components/schemas/OverviewStore'}}
+        complete_days: {type: integer}
+        best_day:
+          anyOf:
+            - {$ref: '#/components/schemas/OverviewDay'}
+            - {type: 'null'}
+        average_day: {type: [string, 'null']}
+        categories: {type: 'null'}
+        margin: {type: 'null'}
+        cmv: {type: 'null'}
+        actions: {type: 'null'}
     DashTodayKPIs:
       type: object
       required: [net, coupons, ticket, last_sale_at, previous_net, previous_coupons, previous_ticket, net_change, coupons_change, ticket_change]
