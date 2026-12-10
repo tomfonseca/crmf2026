@@ -114,3 +114,70 @@ func TestDashUnconfiguredIsNotEmptySuccess(t *testing.T) {
 		t.Fatal("unconfigured read model returned success", r.StatusCode)
 	}
 }
+
+type dashTodayFunc func(context.Context, uuid.UUID) (app.DashToday, error)
+
+func (f dashTodayFunc) Read(c context.Context, id uuid.UUID) (app.DashToday, error) { return f(c, id) }
+
+func TestDashTodayHTTPSScopeFiltersAndErrors(t *testing.T) {
+	f := newHTTPFixture(t, false)
+	calls := 0
+	var failure error
+	backend := dashTodayFunc(func(ctx context.Context, id uuid.UUID) (app.DashToday, error) {
+		calls++
+		scope, ok := auth.Principal(ctx)
+		if !ok || scope.Realm() != auth.Tenant || scope.UserID() != f.user || scope.TenantID() != f.tenant {
+			t.Fatal("untrusted principal supplied to today")
+		}
+		if failure != nil {
+			return app.DashToday{}, failure
+		}
+		if id != uuid.Nil && scope.RequireStore(id) != nil {
+			return app.DashToday{}, auth.ErrStoreNotFound
+		}
+		return app.DashToday{Stores: []app.DashTodayStore{}}, nil
+	})
+	router, err := NewAuthenticated(nil, slog.New(slog.NewTextHandler(io.Discard, nil)), AuthOptions{Backend: f.engine, DashToday: backend, Development: true, TenantOrigin: "http://localhost:5174", PlatformOrigin: "http://localhost:5173"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.server.Close()
+	f.server = httptest.NewTLSServer(router)
+	t.Cleanup(f.server.Close)
+	f.client.Transport = f.server.Client().Transport
+	path := "/v1/dash/today"
+	if r, _ := f.request(t, "GET", path, nil, false); r.StatusCode != 401 || calls != 0 {
+		t.Fatal("anonymous today")
+	}
+	f.login(t)
+	r, body := f.request(t, "GET", path, nil, false)
+	var out app.DashToday
+	if r.StatusCode != 200 || r.Header.Get("Cache-Control") != "no-store" || calls != 1 || json.Unmarshal(body, &out) != nil || out.Realtime || out.Stores == nil {
+		t.Fatal("today headers/auth", r.StatusCode, string(body))
+	}
+	for _, bad := range []string{path + "?from=2026-01-01", path + "?store=", path + "?store=" + uuid.Nil.String(), path + "?store=x", path + "?store=" + uuid.NewString() + "&store=" + uuid.NewString(), path + "?seller=colleague"} {
+		before := calls
+		if r, _ := f.request(t, "GET", bad, nil, false); r.StatusCode != 400 || calls != before {
+			t.Fatal("invalid filter reached backend", bad, r.StatusCode)
+		}
+	}
+	if r, _ := f.request(t, "GET", path, map[string]string{"seller": "colleague"}, false); r.StatusCode != 400 {
+		t.Fatal("GET body accepted")
+	}
+	if r, _ := f.request(t, "GET", path+"?store="+uuid.NewString(), nil, false); r.StatusCode != 404 {
+		t.Fatal("foreign store not hidden")
+	}
+	for err, status := range map[error]int{app.ErrModuleNotInPlan: 403, app.ErrPlanUnavailable: 503, tenancy.ErrUnavailable: 503} {
+		failure = err
+		if r, body := f.request(t, "GET", path, nil, false); r.StatusCode != status || !json.Valid(body) {
+			t.Fatal("error mapping", err, r.StatusCode)
+		}
+	}
+}
+
+func TestDashTodayUnconfiguredIsNotEmptySuccess(t *testing.T) {
+	f := newHTTPFixture(t, false)
+	if r, _ := f.request(t, "GET", "/v1/dash/today", nil, false); r.StatusCode != 503 {
+		t.Fatal("unconfigured read model returned success", r.StatusCode)
+	}
+}

@@ -225,6 +225,9 @@ func TestTenantProvisioningAndDatabaseIsolation(t *testing.T) {
 	t.Run("dashboard_service", func(t *testing.T) {
 		assertDashboardService(t, ctx, admin, core, pa, pb, sessions, manager, a.ID, b.ID, plan, principal(uuid.Nil, true))
 	})
+	t.Run("dashboard_today", func(t *testing.T) {
+		assertDashboardToday(t, ctx, admin, core, pa, pb, sessions, manager, a.ID, b.ID, plan)
+	})
 	for _, in := range []tenancy.ProvisionInput{aIn, bIn} {
 		query := "CREATE TABLE " + pgx.Identifier{"t_" + in.Slug, "isolation_fixture"}.Sanitize() + "(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,value text)"
 		if _, err := analytics.Exec(ctx, query); err != nil {

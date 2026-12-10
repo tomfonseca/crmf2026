@@ -84,6 +84,24 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /v1/dash/today:
+    get:
+      operationId: getDashToday
+      security: [{TenantSession: []}]
+      description: Read-only "Hoje" view (D03) over sales already delivered to the tenant database, per authorized store (store local day and time zone) plus a network sum when no store filter is given. Requires the realtime module. NOT a live feed, expose freshness.data_as_of. Missing data is null, never zero; D-7 comparisons are null without complete coverage. Decimals are strings.
+      parameters:
+        - {in: query, name: store, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized store snapshots including truthful missing-data states
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DashToday'}
+        default:
+          description: Rejected or unavailable, never a synthetic success
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /v1/users:
     post:
       operationId: createNetworkInvitation
@@ -1308,6 +1326,76 @@ components:
         to: {type: string}
         projection_status: {type: string, enum: [unvalidated]}
         stores: {type: array, items: {$ref: '#/components/schemas/DashStore'}}
+    DashTodayKPIs:
+      type: object
+      required: [net, coupons, ticket, last_sale_at, previous_net, previous_coupons, previous_ticket, net_change, coupons_change, ticket_change]
+      properties:
+        net: {type: [string, 'null']}
+        coupons: {type: [string, 'null']}
+        ticket: {type: [string, 'null']}
+        last_sale_at: {type: [string, 'null']}
+        previous_net: {type: [string, 'null']}
+        previous_coupons: {type: [string, 'null']}
+        previous_ticket: {type: [string, 'null']}
+        net_change: {type: [string, 'null'], description: Percentage vs D-7 up to the same local time of day}
+        coupons_change: {type: [string, 'null']}
+        ticket_change: {type: [string, 'null']}
+    DashTodayHour:
+      type: object
+      required: [hour, net, in_progress, previous_net]
+      properties:
+        hour: {type: integer, minimum: 7, maximum: 22}
+        net: {type: [string, 'null'], description: Null for future hours and hours not proven by delivered data}
+        in_progress: {type: boolean}
+        previous_net: {type: [string, 'null'], description: D-7 same hour; null without complete D-7 coverage}
+    DashTodayFreshness:
+      type: object
+      required: [state, last_received_at, data_as_of, age_seconds, stale_after_seconds]
+      properties:
+        state: {type: string, enum: [ok, stale, no_data]}
+        last_received_at: {type: [string, 'null']}
+        data_as_of: {type: [string, 'null']}
+        age_seconds: {type: [integer, 'null']}
+        stale_after_seconds: {type: integer}
+    DashTodayLastSale:
+      type: object
+      required: [at, store_id, store_name]
+      properties:
+        at: {type: string}
+        store_id: {type: string, format: uuid}
+        store_name: {type: string}
+    DashTodayStore:
+      type: object
+      required: [id, name, timezone, today, previous, previous_coverage, as_of, kpis, hours, freshness, outside_window_net]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        timezone: {type: string}
+        today: {type: string}
+        previous: {type: string}
+        previous_coverage: {type: string, enum: [none, partial, complete, outside_plan]}
+        as_of: {type: string}
+        kpis: {$ref: '#/components/schemas/DashTodayKPIs'}
+        hours: {type: array, items: {$ref: '#/components/schemas/DashTodayHour'}}
+        freshness: {$ref: '#/components/schemas/DashTodayFreshness'}
+        outside_window_net: {type: [string, 'null']}
+    DashTodayNetwork:
+      type: object
+      required: [stores_total, stores_with_data, stores_stale, kpis, hours]
+      properties:
+        stores_total: {type: integer}
+        stores_with_data: {type: integer}
+        stores_stale: {type: integer}
+        last_sale: {$ref: '#/components/schemas/DashTodayLastSale'}
+        kpis: {$ref: '#/components/schemas/DashTodayKPIs'}
+        hours: {type: array, items: {$ref: '#/components/schemas/DashTodayHour'}}
+    DashToday:
+      type: object
+      required: [realtime, stores]
+      properties:
+        realtime: {type: boolean, description: Always false, delivered data and not a live feed}
+        network: {$ref: '#/components/schemas/DashTodayNetwork'}
+        stores: {type: array, items: {$ref: '#/components/schemas/DashTodayStore'}}
     InvitationInput:
       type: object
       additionalProperties: false

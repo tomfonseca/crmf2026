@@ -58,6 +58,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/dash/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read-only "Hoje" view (D03) over sales already delivered to the tenant database, per authorized store (store local day and time zone) plus a network sum when no store filter is given. Requires the realtime module. NOT a live feed, expose freshness.data_as_of. Missing data is null, never zero; D-7 comparisons are null without complete coverage. Decimals are strings. */
+        get: operations["getDashToday"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/users": {
         parameters: {
             query?: never;
@@ -984,6 +1001,70 @@ export interface components {
             projection_status: "unvalidated";
             stores: components["schemas"]["DashStore"][];
         };
+        DashTodayKPIs: {
+            net: string | null;
+            coupons: string | null;
+            ticket: string | null;
+            last_sale_at: string | null;
+            previous_net: string | null;
+            previous_coupons: string | null;
+            previous_ticket: string | null;
+            /** @description Percentage vs D-7 up to the same local time of day */
+            net_change: string | null;
+            coupons_change: string | null;
+            ticket_change: string | null;
+        };
+        DashTodayHour: {
+            hour: number;
+            /** @description Null for future hours and hours not proven by delivered data */
+            net: string | null;
+            in_progress: boolean;
+            /** @description D-7 same hour; null without complete D-7 coverage */
+            previous_net: string | null;
+        };
+        DashTodayFreshness: {
+            /** @enum {string} */
+            state: "ok" | "stale" | "no_data";
+            last_received_at: string | null;
+            data_as_of: string | null;
+            age_seconds: number | null;
+            stale_after_seconds: number;
+        };
+        DashTodayLastSale: {
+            at: string;
+            /** Format: uuid */
+            store_id: string;
+            store_name: string;
+        };
+        DashTodayStore: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            timezone: string;
+            today: string;
+            previous: string;
+            /** @enum {string} */
+            previous_coverage: "none" | "partial" | "complete" | "outside_plan";
+            as_of: string;
+            kpis: components["schemas"]["DashTodayKPIs"];
+            hours: components["schemas"]["DashTodayHour"][];
+            freshness: components["schemas"]["DashTodayFreshness"];
+            outside_window_net: string | null;
+        };
+        DashTodayNetwork: {
+            stores_total: number;
+            stores_with_data: number;
+            stores_stale: number;
+            last_sale?: components["schemas"]["DashTodayLastSale"];
+            kpis: components["schemas"]["DashTodayKPIs"];
+            hours: components["schemas"]["DashTodayHour"][];
+        };
+        DashToday: {
+            /** @description Always false */
+            realtime: boolean;
+            network?: components["schemas"]["DashTodayNetwork"];
+            stores: components["schemas"]["DashTodayStore"][];
+        };
         InvitationInput: {
             email: string;
             name: string;
@@ -1704,6 +1785,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashReport"];
+                };
+            };
+            /** @description Rejected or unavailable, never a synthetic success */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getDashToday: {
+        parameters: {
+            query?: {
+                store?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized store snapshots including truthful missing-data states */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashToday"];
                 };
             };
             /** @description Rejected or unavailable, never a synthetic success */

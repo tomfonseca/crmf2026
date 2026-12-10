@@ -382,3 +382,5 @@ Operador solicitou execução contínua, sem issues por incremento: registrar im
 - Mudanças de schema são forward-only; nenhuma migração aplicada é reescrita.
 
 </details>
+
+10/12/2026: trabalho extra aprovado pelo usuário, "Só consulta e API, sem agente": [`GET /v1/dash/today`](../data/dash-hoje.md).
