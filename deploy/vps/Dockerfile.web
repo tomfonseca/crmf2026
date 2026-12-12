@@ -12,6 +12,7 @@ COPY web/packages/charts ./packages/charts
 COPY web/apps/hq ./apps/hq
 COPY web/apps/dash ./apps/dash
 ENV VITE_API_BASE_URL=https://api.crmfarma.app.br
+ENV VITE_DASH_BASE_URL=https://dash.crmfarma.app.br
 RUN pnpm install --frozen-lockfile && pnpm -r build
 
 # Upstream v2.11.9 bundles x/net v0.60.0 (CVE-2026-78661).
