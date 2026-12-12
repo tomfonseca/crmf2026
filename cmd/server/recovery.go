@@ -33,10 +33,21 @@ func localRecovery(engine *auth.Engine, cfg config.Auth) (recoveryService, func(
 	}
 	return service, mailer.Close, nil
 }
+func recoveryIntake(engine *auth.Engine, cfg config.Auth) (recoveryService, func(), error) {
+	if !cfg.RecoveryResend {
+		return localRecovery(engine, cfg)
+	}
+	queue, err := auth.NewRecoveryIntake(engine)
+	if err != nil {
+		return nil, nil, errors.New("initialize production recovery intake")
+	}
+	return queue, func() {}, nil
+}
+
 func runAuthMail(ctx context.Context, logger *slog.Logger) error {
 	cfg, err := config.LoadAuth(os.Getenv)
-	if err != nil || !cfg.Enabled || !cfg.Development || cfg.RecoveryMailpitURL == "" {
-		return errors.New("auth-mail requires explicit development capture configuration")
+	if err != nil || !cfg.Enabled || (!cfg.RecoveryResend && cfg.RecoveryMailpitURL == "") {
+		return errors.New("auth-mail requires explicit recovery delivery configuration")
 	}
 	start, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -54,7 +65,13 @@ func runAuthMail(ctx context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return errors.New("initialize authentication mail engine")
 	}
-	recovery, closeMail, err := localRecovery(engine, cfg)
+	var recovery recoveryService
+	closeMail := func() {}
+	if cfg.RecoveryResend {
+		recovery, err = resendRecovery(engine, cfg, os.Getenv)
+	} else {
+		recovery, closeMail, err = localRecovery(engine, cfg)
+	}
 	if err != nil {
 		return err
 	}
@@ -68,7 +85,7 @@ func runAuthMail(ctx context.Context, logger *slog.Logger) error {
 	// One bounded claim per tick. Polling drives work, not retries of a claim.
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
-	logger.Info("development authentication mail ready; disposable identities only")
+	logger.Info("authentication mail worker ready", "development_capture", cfg.Development)
 	for {
 		select {
 		case <-ctx.Done():

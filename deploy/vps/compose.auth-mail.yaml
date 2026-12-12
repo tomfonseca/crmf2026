@@ -1,0 +1,56 @@
+# Standalone, opt-in project. Does not recreate the pilot API or PostgreSQL.
+name: crmf-auth-mail
+services:
+  auth-mail:
+    image: ${CRMF_AUTH_MAIL_IMAGE:?Use a reviewed immutable release image}
+    user: "65532:65532"
+    entrypoint: [/server]
+    command: [auth-mail]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    cpus: 0.5
+    mem_limit: 192m
+    stop_grace_period: 25s
+    ulimits: {core: {soft: 0, hard: 0}}
+    environment:
+      APP_ENV: production
+      AUTH_ENABLED: "true"
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: 128MiB
+      AUTH_DATABASE_URL: postgres://crmf_auth@postgres:5432/crmf_control?sslmode=disable&pool_max_conns=2
+      PGPASSFILE: /run/secrets/auth-mail.pgpass
+      AUTH_TENANT_ORIGIN: https://dash.crmfarma.app.br
+      AUTH_PLATFORM_ORIGIN: https://qg.crmfarma.app.br
+      AUTH_KEY_PROJECTION_FILE: /run/secrets/auth-key.json
+      AUTH_KEY_VERSION: ${AUTH_KEY_VERSION:?Use the existing auth custody version pin}
+      AUTH_KEY_SHA256: ${AUTH_KEY_SHA256:?Use the existing auth custody SHA-256 pin}
+      AUTH_RECOVERY_RESEND_ENABLED: "true"
+      AUTH_RECOVERY_RESEND_FROM: nao-responda@crmfarma.app.br
+      AUTH_RECOVERY_RESEND_KEY_FILE: /run/secrets/resend.key
+    volumes:
+      - type: bind
+        source: ${CRMF_AUTH_MAIL_PGPASS_FILE:?Private auth-only PostgreSQL password file}
+        target: /run/secrets/auth-mail.pgpass
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CRMF_AUTH_MAIL_PROJECTION_FILE:?Private auth custody projection for the worker}
+        target: /run/secrets/auth-key.json
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /etc/crmf/auth-mail/resend.key
+        target: /run/secrets/resend.key
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [database, egress]
+    logging: {driver: json-file, options: {max-size: 5m, max-file: "3"}}
+networks:
+  database:
+    external: true
+    name: crmf-pilot_database
+  egress:
+    driver: bridge
