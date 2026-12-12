@@ -35,7 +35,7 @@ func TestRecoveryQueuePersistentLimitsAndTerminalGuards(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			second, err := NewLocalRecovery(e, s.mailer)
+			second, err := NewLocalRecovery(e, fixtureLocalMailer(t, s))
 			if err != nil {
 				t.Fatal(err)
 			}

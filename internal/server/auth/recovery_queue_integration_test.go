@@ -49,6 +49,15 @@ func recoveryFixture(t *testing.T, handler http.HandlerFunc) (*sessionFixture, *
 	})
 	return f, e, s
 }
+func fixtureLocalMailer(t *testing.T, s *LocalRecovery) *LocalMailer {
+	t.Helper()
+	m, ok := s.mailer.(*LocalMailer)
+	if !ok {
+		t.Fatal("recovery fixture did not use the local mailer")
+	}
+	return m
+}
+
 func fixtureIP(f *sessionFixture) (ip netip.Addr) {
 	raw := [16]byte(f.user)
 	raw[0] = 0xfd
@@ -184,7 +193,7 @@ func TestRecoveryQueueUnknownWrongRealmAndCustody(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	alien, err := NewLocalRecovery(other, s.mailer)
+	alien, err := NewLocalRecovery(other, fixtureLocalMailer(t, s))
 	if err != nil {
 		t.Fatal(err)
 	}
