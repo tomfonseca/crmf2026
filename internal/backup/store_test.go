@@ -20,7 +20,12 @@ import (
 
 func testStore(t *testing.T) (*Store, string, age.Identity) {
 	t.Helper()
-	directory := t.TempDir()
+	// The production store requires a canonical path; runner temp paths may
+	// contain aliases or Windows short names.
+	directory, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if os.Chmod(directory, 0700) != nil {
 		t.Fatal("private fixture")
 	}
