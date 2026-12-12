@@ -17,21 +17,44 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// LocalRecovery is explicit development-only delivery. It deliberately accepts
-// only UUID@example.invalid recipients, never the existing operator. Production
-// needs a separately accepted provider; LocalMailer cannot be its fallback.
-type LocalRecovery struct {
+type RecoveryQueue struct {
 	engine *Engine
-	mailer *LocalMailer
+	mailer interface {
+		Send(context.Context, MailNotice) error
+	}
+	eligible func(string) bool
 }
 
-func NewLocalRecovery(e *Engine, m *LocalMailer) (*LocalRecovery, error) {
-	if e == nil || e.sessions == nil || e.secrets == nil || m == nil || m.client == nil {
+// NewRecoveryIntake has no delivery capability or credentials.
+func NewRecoveryIntake(e *Engine) (*RecoveryQueue, error) {
+	if e == nil || e.sessions == nil || e.secrets == nil {
 		return nil, ErrUnavailable
 	}
-	return &LocalRecovery{engine: e, mailer: m}, nil
+	return &RecoveryQueue{engine: e}, nil
 }
-func (*LocalRecovery) String() string { return "[local authentication recovery]" }
+
+// LocalRecovery retains the development-only disposable recipient guard.
+type LocalRecovery = RecoveryQueue
+
+func NewLocalRecovery(e *Engine, m *LocalMailer) (*LocalRecovery, error) {
+	q, err := NewRecoveryIntake(e)
+	if err != nil || m == nil || m.client == nil {
+		return nil, ErrUnavailable
+	}
+	q.mailer, q.eligible = m, disposableRecoveryRecipient
+	return q, nil
+}
+
+func NewResendRecovery(e *Engine, m *ResendMailer) (*RecoveryQueue, error) {
+	q, err := NewRecoveryIntake(e)
+	if err != nil || m == nil || m.key == "" {
+		return nil, ErrUnavailable
+	}
+	q.mailer, q.eligible = m, resendRecipient
+	return q, nil
+}
+
+func (*RecoveryQueue) String() string { return "[authentication recovery]" }
 
 func recoveryMAC(key []byte, purpose, value string) [32]byte {
 	mac := hmac.New(sha256.New, key)
@@ -61,7 +84,7 @@ func disposableRecoveryRecipient(email string) bool {
 // ineligible, wrong-realm, repeated and quota-limited inputs have the same
 // successful return. Errors are global storage/configuration failures, not
 // account eligibility. Caller must use exact Origin/CSRF and trusted IP.
-func (s *LocalRecovery) Request(ctx context.Context, email string, realm Realm, ip netip.Addr) error {
+func (s *RecoveryQueue) Request(ctx context.Context, email string, realm Realm, ip netip.Addr) error {
 	if (realm != Tenant && realm != Platform) || !ip.IsValid() || ip.Zone() != "" ||
 		len(email) > 254 || !utf8.ValidString(email) || strings.ContainsFunc(email, unicode.IsControl) {
 		return ErrInvalidMail
@@ -146,7 +169,10 @@ func (s *LocalRecovery) Request(ctx context.Context, email string, realm Realm, 
 // ProcessOne commits a one-way claim BEFORE any issuance or external write.
 // No retries/rescue: crash, cancellation or unknown send is terminal. An expired
 // claim is scrubbed by maintenance, never returned to pending.
-func (s *LocalRecovery) ProcessOne(ctx context.Context) (bool, error) {
+func (s *RecoveryQueue) ProcessOne(ctx context.Context) (bool, error) {
+	if s.mailer == nil || s.eligible == nil {
+		return false, ErrUnavailable
+	}
 	e := s.engine
 	q := authdb.New(e.sessions.pool)
 	job, err := q.ClaimRecoveryRequest(ctx, e.recoveryIndex("custody", ""))
@@ -168,7 +194,7 @@ func (s *LocalRecovery) ProcessOne(ctx context.Context) (bool, error) {
 	if err != nil {
 		return true, ErrUnavailable
 	}
-	if !disposableRecoveryRecipient(email) {
+	if !s.eligible(email) {
 		return true, nil
 	}
 	owner, err := q.LoginOwner(ctx, email)
@@ -187,7 +213,7 @@ func (s *LocalRecovery) ProcessOne(ctx context.Context) (bool, error) {
 	}
 	// Refuse a concurrently changed recipient rather than mailing someone other
 	// than the requesting owner. Issued but unsent proof simply expires.
-	if !strings.EqualFold(notice.To, email) || !disposableRecoveryRecipient(notice.To) {
+	if !strings.EqualFold(notice.To, email) || !s.eligible(notice.To) {
 		return true, nil
 	}
 	if err = s.mailer.Send(ctx, notice); err != nil {
@@ -195,7 +221,7 @@ func (s *LocalRecovery) ProcessOne(ctx context.Context) (bool, error) {
 	}
 	return true, nil
 }
-func (s *LocalRecovery) Ping(ctx context.Context) error {
+func (s *RecoveryQueue) Ping(ctx context.Context) error {
 	_, err := authdb.New(s.engine.sessions.pool).CountLiveRecoveryRequests(ctx, s.engine.recoveryIndex("custody", ""))
 	if err != nil {
 		return storageError(ctx)

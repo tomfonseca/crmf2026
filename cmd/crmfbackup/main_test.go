@@ -16,7 +16,11 @@ import (
 )
 
 func TestProbeUsesOnlyPinnedPublicRecipient(t *testing.T) {
-	dir := t.TempDir()
+	// Match the production requirement for a canonical backup directory.
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if os.Chmod(dir, 0700) != nil {
 		t.Fatal("mode")
 	}

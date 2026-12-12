@@ -1,5 +1,10 @@
 # Pedido de recuperação — captura local opt-in
 
+O adaptador Resend SMTP e o opt-in de produção estão disponíveis no código.
+A instalação, verificação do domínio e aceite de entrega real seguem separados:
+[runbook Resend na VPS](../runbooks/recovery-resend.md). As evidências abaixo são
+históricas do modo Mailpit, não do Resend.
+
 ## Escopo comprovado
 
 Dois realms: POST /v1/auth/password/forgot e /v1/hq/auth/password/forgot.

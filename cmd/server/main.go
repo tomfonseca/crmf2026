@@ -146,14 +146,14 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 			cancel()
 			return errors.New("initialize authentication engine")
 		}
-		recovery, closeRecovery, err := localRecovery(engine, cfg.Auth)
+		recovery, closeRecovery, err := recoveryIntake(engine, cfg.Auth)
 		if err != nil {
 			cancel()
 			return err
 		}
 		defer closeRecovery()
 		var invitations httpapi.InvitationBackend
-		if recovery != nil {
+		if cfg.Auth.RecoveryMailpitURL != "" {
 			invitations, err = auth.NewLocalInvitations(engine, app.InvitationUserQuota, cfg.Auth.Development)
 			if err != nil {
 				cancel()

@@ -12,7 +12,7 @@ import (
 )
 
 type Auth struct {
-	Enabled, Development                                             bool
+	Enabled, Development, RecoveryResend                             bool
 	DatabaseURL, KeyFile, KeyVaultSecretURL, ManagedIdentityClientID string
 	KeyProjectionFile, KeyVersion, KeySHA256                         string
 	TenantOrigin, PlatformOrigin                                     string
@@ -63,7 +63,17 @@ func LoadAuth(lookup func(string) string) (Auth, error) {
 	}
 	a.RecoveryMailpitURL = lookup("AUTH_RECOVERY_MAILPIT_URL")
 	if a.RecoveryMailpitURL != "" && !a.Development {
-		return Auth{}, errors.New("local recovery is development-only; production provider is not configured")
+		return Auth{}, errors.New("local recovery is development-only")
+	}
+	switch lookup("AUTH_RECOVERY_RESEND_ENABLED") {
+	case "", "false":
+	case "true":
+		if lookup("APP_ENV") != "production" || a.RecoveryMailpitURL != "" {
+			return Auth{}, errors.New("password recovery with Resend requires explicit production configuration without Mailpit")
+		}
+		a.RecoveryResend = true
+	default:
+		return Auth{}, errors.New("invalid AUTH_RECOVERY_RESEND_ENABLED")
 	}
 	return a, nil
 }
