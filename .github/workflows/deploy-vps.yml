@@ -97,7 +97,11 @@ jobs:
           cp -r web/apps/hq/dist "$RUNNER_TEMP/web-context/qg"
           cp -r web/apps/dash/dist "$RUNNER_TEMP/web-context/dash"
           docker build -f deploy/vps/Dockerfile.cd-web --build-arg EDGE_BASE="crmf-edge-base:$GITHUB_SHA" \
+            --build-context proxy-source=deploy/vps/proxy \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "crmf-edge:$GITHUB_SHA" "$RUNNER_TEMP/web-context"
+      - name: Verify edge modules and installed routing are preserved
+        if: steps.revision.outputs.current == 'true'
+        run: bash deploy/vps/verify-edge.sh "crmf-edge-base:$GITHUB_SHA" "crmf-edge:$GITHUB_SHA"
       - name: Scan runtime release
         if: steps.revision.outputs.current == 'true'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0

@@ -3,6 +3,16 @@
 # ever-growing FROM(previous-release) chain (or hit Docker's layer-depth limit).
 ARG EDGE_BASE
 FROM ${EDGE_BASE} AS installed
+
+# Compile the same standard Caddy modules as the CI edge from the reviewed
+# dependency locks. The installed edge supplies config/assets, not the binary.
+FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS proxy
+WORKDIR /proxy
+COPY --from=proxy-source go.mod go.sum ./
+RUN go mod download
+COPY --from=proxy-source main.go ./
+RUN CGO_ENABLED=0 GOMAXPROCS=2 go build -p 2 -trimpath -ldflags="-s -w -X github.com/caddyserver/caddy/v2.CustomVersion=v2.11.9-crmf.2" -o /out/caddy .
+
 FROM scratch
 COPY --from=installed / /
 ENV XDG_CONFIG_HOME=/config XDG_DATA_HOME=/data
@@ -11,6 +21,7 @@ USER 0:0
 # The installed edge was built from a base that lags behind Alpine fixes; upgrade it
 # here so the release scan (HIGH/CRITICAL, fixed only) does not inherit old busybox/openssl.
 RUN apk upgrade --no-cache
+COPY --from=proxy /out/caddy /usr/bin/caddy
 RUN rm -rf /srv/qg /srv/dash && mkdir -p /srv/qg /srv/dash
 COPY qg/ /srv/qg/
 COPY dash/ /srv/dash/
