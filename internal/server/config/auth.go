@@ -69,7 +69,7 @@ func LoadAuth(lookup func(string) string) (Auth, error) {
 	case "", "false":
 	case "true":
 		if lookup("APP_ENV") != "production" || a.RecoveryMailpitURL != "" {
-			return Auth{}, errors.New("Resend recovery requires explicit production configuration without Mailpit")
+			return Auth{}, errors.New("password recovery with Resend requires explicit production configuration without Mailpit")
 		}
 		a.RecoveryResend = true
 	default:

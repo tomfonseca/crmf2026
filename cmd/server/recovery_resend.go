@@ -11,7 +11,7 @@ import (
 )
 
 func resendRecovery(engine *auth.Engine, cfg config.Auth, lookup func(string) string) (*auth.RecoveryQueue, error) {
-	bad := errors.New("Resend auth-mail requires a verified sender and a private key projection")
+	bad := errors.New("auth-mail with Resend requires a verified sender and a private key projection")
 	path := lookup("AUTH_RECOVERY_RESEND_KEY_FILE")
 	if !cfg.RecoveryResend || cfg.Development || cfg.RecoveryMailpitURL != "" || !filepath.IsAbs(path) {
 		return nil, bad
