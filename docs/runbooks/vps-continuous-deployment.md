@@ -29,9 +29,12 @@ Se o CI falhar, a VPS permanece na release anterior, e é preciso corrigir o err
   credenciais de banco, chaves de autenticação ou dados ERP para o GitHub.
 - Para não trocar o roteamento real pela antiga manutenção `deployment_pending`,
   exporta a imagem edge instalada e a usa como base do build externo. Conserva
-  Caddy/configurações e arquivos fora de `/srv/qg` e `/srv/dash`; esses dois
-  diretórios são substituídos integralmente pelos novos bundles. Downloads não
-  podem residir nesses diretórios; confirmar isso na habilitação.
+  o Caddyfile, as configurações e os downloads fora de `/srv/qg` e `/srv/dash`;
+  esses dois diretórios são substituídos integralmente pelos novos bundles.
+  Downloads não podem residir nesses diretórios; confirmar isso na habilitação.
+  O executável Caddy é reconstruído com as dependências fixadas em
+  `deploy/vps/proxy`. Antes do scan, o CI compara módulos registrados, hash do
+  Caddyfile e configuração adaptada; diferença bloqueia a publicação.
 - Essa base precisa conter **somente** configurações públicas e estáticos:
   conferir antes da habilitação. Segredos/estado ACME devem permanecer em mounts,
   nunca em camadas de imagem. Os scans incluem vulnerabilidades e segredos.
