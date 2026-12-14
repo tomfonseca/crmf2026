@@ -10,7 +10,7 @@ class DashRouteAllowlist(unittest.TestCase):
         marker = "@dashboard path "
         self.assertEqual(config.count(marker), 1)
         routes = set(config.split(marker, 1)[1].splitlines()[0].split())
-        self.assertEqual(routes, {"/meu-desempenho", "/minhas-metas", "/usuarios"})
+        self.assertEqual(routes, {"/meu-desempenho", "/minhas-metas", "/usuarios", "/visao-geral", "/hoje"})
         self.assertIn('respond "Indicadores reais ainda indisponiveis neste ambiente." 503', config)
         self.assertIn('@private path /.git* /.env* /__* /src/* /node_modules/* /@* /vite*', config)
 

@@ -11,7 +11,7 @@ from urllib.request import Request, urlopen
 )
 class PilotDashPublic(unittest.TestCase):
     def test_real_dashboard_permalinks_serve_only_the_authenticated_spa_shell(self):
-        for path in ("/meu-desempenho", "/minhas-metas", "/usuarios"):
+        for path in ("/meu-desempenho", "/minhas-metas", "/usuarios", "/visao-geral", "/hoje"):
             with self.subTest(path=path):
                 request = Request("https://dash.crmfarma.app.br" + path)
                 with urlopen(request, timeout=8) as response:
